@@ -594,6 +594,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseDisabledNote => '裝置目前回報運行正常，不在斷電或防盜模式，沒有需要恢復的對象。';
 
   @override
+  String get lowVoltageProtectionActive => '低壓保護中';
+
+  @override
   String get antiTheftDialogTitle => '啟用防盜模式';
 
   @override

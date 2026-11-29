@@ -1,5 +1,10 @@
 // TWF (selector 0x20): we record the byte, we no longer interpret it.
 //
+// 🔵 One exception since 2026-11-29 (design 0111): bit1 on a battery or black
+// box is the pack's OWN low-voltage protection, shown as 「低壓保護中」. That is
+// a state the pack reports, not a fault we infer — so every banned wording
+// below still applies to it, and the two bit1 cases here check both.
+//
 // The app used to read value `0x20` as "the device is reporting a fault" and
 // raise a banner. Field captures on 2026-07-29 showed that value appears ONLY
 // on power banks, and only while charging — 449 occurrences on power banks,
@@ -205,6 +210,61 @@ void main() {
             pvlt: 13.3,
             twfRaw: 0x01,
           ));
+      expectNoFaultClaim();
+    });
+
+    // design 0111 — the one bit the app DOES read. A battery reporting its own
+    // low-voltage protection (TWF bit1) at a normal-looking rail voltage, as in
+    // 2026.11.29/003 (12.20 V, protection on). It is the pack's state, not a
+    // fault we infer, so none of the banned wordings may appear with it.
+    testWidgets('a battery (twf 0x02) shows its own low-voltage protection',
+        (tester) async {
+      final (s, ble) = await boot(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await settleTracked(tester);
+        await s.dispose();
+      });
+      await pump(tester, s);
+      await connect(
+          tester,
+          ble,
+          TelemetrySample(
+            timestamp: DateTime.utc(2026, 11, 29),
+            deviceType: 0x02,
+            pvlt: 12.2,
+            twfRaw: 0x02,
+          ));
+      await tester.scrollUntilVisible(
+          find.text('Low-voltage protection'), 300,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Low-voltage protection'), findsOneWidget);
+      expectNoFaultClaim();
+    });
+
+    // design 0111 — bit1 on a power bank is NOT this (2026-08-05 had one such
+    // frame, a zero-value burst right after reconnecting).
+    testWidgets('a power bank (twf 0x02) shows no protection line',
+        (tester) async {
+      final (s, ble) = await boot(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await settleTracked(tester);
+        await s.dispose();
+      });
+      await pump(tester, s);
+      await connect(
+          tester,
+          ble,
+          TelemetrySample(
+            timestamp: DateTime.utc(2026, 8, 5),
+            deviceType: 0x22,
+            pvlt: 4.09,
+            svlt: 9.06,
+            twfRaw: 0x02,
+          ));
+      expect(find.text('Low-voltage protection', skipOffstage: false),
+          findsNothing);
       expectNoFaultClaim();
     });
 

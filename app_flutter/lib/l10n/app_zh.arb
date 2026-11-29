@@ -160,6 +160,7 @@
   "cutOffLockDisabledNote": "只有在裝置回報運行正常時，才能送出斷電或上鎖指令。",
   "cutOffLockGenerationNote": "斷電與上鎖只開放序號 0168、0169 開頭的電池。",
   "releaseDisabledNote": "裝置目前回報運行正常，不在斷電或防盜模式，沒有需要恢復的對象。",
+  "lowVoltageProtectionActive": "低壓保護中",
   "antiTheftDialogTitle": "啟用防盜模式",
   "antiTheftDialogBody": "防盜模式尚未經完整驗證，僅在支援的型號顯示。確定要送出防盜指令嗎？",
   "antiTheftSentSnack": "已送出防盜指令",

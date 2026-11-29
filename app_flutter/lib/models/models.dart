@@ -19,6 +19,7 @@ export 'home_grid_ops.dart';
 export 'home_layout.dart';
 export 'vehicle.dart';
 export 'product_class.dart';
+export 'twf_status.dart';
 export 'declared_device_model.dart';
 export 'routing_decision.dart';
 export 'device_capabilities.dart';

@@ -56,6 +56,21 @@ The bit→meaning mapping in this section stays **unverified** — see §10 — 
 counts in the direction tables below were computed before the 2026-08-23 capture and
 still stand as written.
 
+> 🔵 **2026-11-29 — bit 1 (`0x02`) is the pack's own under-voltage protection.**
+> This is the one bit whose meaning is now stated here, and the one bit the app reads.
+> It has been seen set on the wire on **three independent batteries**, each time while
+> the pack's lowest cell was near the bottom of its range; on the third (2026-11-29) the
+> pack's output rail (`0x37`) read 0 V for part of the episode while `0x23` stayed `00`.
+> It is set **per cell**: the pack rail can read a normal ~12.2 V while it is on — which
+> is why the row above warns against decoding it from a voltage, and why that warning
+> still stands.
+>
+> Since 2026-11-29 OpenSmartBatt shows
+> 「低壓保護中」/ "Low-voltage protection" on a battery or black-box unit while this bit
+> is set, and nothing when it is clear. It is not used on power banks (where TWF means
+> something else, see below) or capacitors. The rest of this byte is still recorded and
+> not interpreted.
+
 > 🔴 **Value list corrected 2026-08-13 — `0x21` is the fourth value.** The
 > paragraph above previously read:
 >

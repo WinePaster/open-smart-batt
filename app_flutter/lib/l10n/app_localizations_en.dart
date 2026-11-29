@@ -621,6 +621,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The device reports it is running normally — not in cut-off or anti-theft mode, so there is nothing to restore.';
 
   @override
+  String get lowVoltageProtectionActive => 'Low-voltage protection';
+
+  @override
   String get antiTheftDialogTitle => 'Enable Anti-theft Mode';
 
   @override

@@ -1659,6 +1659,8 @@ class _SecondaryLiveSource implements DeviceLiveSource {
   @override
   int? get mode => _s.mode;
   @override
+  int? get twfRaw => _s.twfRaw;
+  @override
   String? get dealerCode => _s.dealerCode;
   @override
   String? get serial => _s.serial;

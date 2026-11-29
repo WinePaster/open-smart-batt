@@ -37,6 +37,7 @@ import '../../models/models.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
 import '../dashboard/dashboard_cards.dart';
+import '../dashboard/status_controls_shared.dart' show AdvisoryNote;
 import '../widgets/card_device_scope.dart';
 import '../widgets/industrial_card.dart';
 import '../util/relative_time.dart';
@@ -395,10 +396,10 @@ class _LiveReading extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = preview;
     final CardTelemetry tele;
-    final bool isBank;
+    final ProductClass cls;
     if (p != null) {
       tele = p.tele;
-      isBank = p.shellClass == ProductClass.powerBank;
+      cls = p.shellClass;
     } else {
       final conn = context.watch<ConnectionController>();
       // design 0103: a unit live on a SECONDARY link reads that link's data.
@@ -410,16 +411,30 @@ class _LiveReading extends StatelessWidget {
           : null;
       if (secondary != null) {
         tele = secondary;
-        isBank = ml!.classFor(deviceId) == ProductClass.powerBank;
+        cls = ml!.classFor(deviceId);
       } else {
         tele = context.watch<TelemetryController>();
-        isBank = conn.displayClass == ProductClass.powerBank;
+        cls = conn.displayClass;
       }
     }
+    final isBank = cls == ProductClass.powerBank;
     final value = isBank
         ? (tele.socPercent == null ? '--' : tele.socPercent.toString())
         : (tele.pvlt == null ? '--' : tele.pvlt!.toStringAsFixed(2));
-    return _BigValue(value: value, unit: isBank ? '%' : 'V', muted: false);
+    final big = _BigValue(value: value, unit: isBank ? '%' : 'V', muted: false);
+    // design 0111: the same line the device page's protection card leads with,
+    // so a pack protecting itself at a normal-looking rail voltage is visible
+    // from the home page too.
+    if (!lowVoltageProtectionActive(cls, tele.sample.twfRaw)) return big;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        big,
+        const SizedBox(height: 7),
+        AdvisoryNote(text: AppLocalizations.of(context).lowVoltageProtectionActive),
+      ],
+    );
   }
 }
 

@@ -296,10 +296,19 @@ class BatteryControls extends StatelessWidget {
     // capacitor-specific.
     final thresholdBreach =
         readingBreachesThreshold(tele, watchAlertThresholds(context, deviceId));
+    // design 0111: the pack's OWN low-voltage protection (TWF bit1). Per cell
+    // and with hysteresis, so the rail can read a normal 12.2 V while it is on
+    // — the threshold line above never sees it (2026.11.29/003). Shown only
+    // while reported; nothing is said when it is off.
+    final lowVoltageProtection = lowVoltageProtectionActive(label, tele.twfRaw);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (lowVoltageProtection) ...[
+          AdvisoryNote(text: l10n.lowVoltageProtectionActive),
+          const SizedBox(height: 11),
+        ],
         Row(
           children: [
             Expanded(

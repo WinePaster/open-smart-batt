@@ -38,6 +38,10 @@ abstract class PackReadings {
   String? get fullSerial;
   int? get temperatureC;
   double? get pvlt;
+
+  /// Raw TWF byte (`0x20`); read only through [lowVoltageProtectionActive]
+  /// (design 0111).
+  int? get twfRaw;
 }
 
 /// One unit's live link as the device page sees it (design 0106 §2.3).
@@ -191,6 +195,8 @@ class HandoffLiveSource implements DeviceLiveSource {
   int? get portFlagsRaw => sample.portFlagsRaw;
   @override
   int? get mode => sample.mode;
+  @override
+  int? get twfRaw => sample.twfRaw;
   @override
   String? get dealerCode => sample.dealerCode;
   @override

@@ -438,6 +438,10 @@
   "cutOffLockDisabledNote": "Cut-off and lock can only be sent while the device reports it is running normally.",
   "cutOffLockGenerationNote": "Cut-off and lock are only offered on batteries whose serial starts with 0168 or 0169.",
   "releaseDisabledNote": "The device reports it is running normally — not in cut-off or anti-theft mode, so there is nothing to restore.",
+  "lowVoltageProtectionActive": "Low-voltage protection",
+  "@lowVoltageProtectionActive": {
+    "description": "Shown while a battery or black box reports its own under-voltage protection (TWF bit1, design 0111). Shown only while active."
+  },
   "antiTheftDialogTitle": "Enable Anti-theft Mode",
   "antiTheftDialogBody": "Anti-theft mode is not fully verified and appears only on supported models. Are you sure you want to send the anti-theft command?",
   "antiTheftSentSnack": "Anti-theft command sent",

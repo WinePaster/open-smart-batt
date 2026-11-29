@@ -324,6 +324,11 @@ class TelemetryController extends ChangeNotifier
   @override
   int? get mode => _sample.mode;
 
+  /// Raw TWF byte (selector 0x20) — read only through
+  /// [lowVoltageProtectionActive] (design 0111).
+  @override
+  int? get twfRaw => _sample.twfRaw;
+
   /// Raw function-flag register (selector 0x3A), or null until one arrives.
   ///
   /// 🔴 Class-specific. Read it only through [CapacitorFunctionFlags] and only

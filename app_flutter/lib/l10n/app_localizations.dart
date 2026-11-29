@@ -1058,6 +1058,12 @@ abstract class AppLocalizations {
   /// **'The device reports it is running normally — not in cut-off or anti-theft mode, so there is nothing to restore.'**
   String get releaseDisabledNote;
 
+  /// Shown while a battery or black box reports its own under-voltage protection (TWF bit1, design 0111). Shown only while active.
+  ///
+  /// In en, this message translates to:
+  /// **'Low-voltage protection'**
+  String get lowVoltageProtectionActive;
+
   /// No description provided for @antiTheftDialogTitle.
   ///
   /// In en, this message translates to:

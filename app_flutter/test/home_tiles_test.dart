@@ -263,6 +263,49 @@ void main() {
           reason: 'B keeps its dated last reading; what it must not do is take '
               "A's live one");
     });
+
+    // design 0111 (2026.11.29/003): a battery protecting itself at a
+    // normal-looking 12.20 V says so on its home card, and stops saying so as
+    // soon as the pack clears the bit.
+    testWidgets('a live battery card shows its low-voltage protection line',
+        (tester) async {
+      final s = await boot(tester, devices: [
+        SavedDevice(
+          id: 'A',
+          productClass: ProductClass.smartBattery,
+          alias: 'HV',
+          lastSeen: DateTime.now(),
+        ),
+      ]);
+      addTearDown(() => teardown(tester, s));
+      ble.connectedId = 'A';
+      await pumpHome(tester, s);
+      await tester.runAsync(() async {
+        ble.emitLink(BleLinkState.ready);
+        ble.emitTelemetry(TelemetrySample(
+          timestamp: DateTime.now(),
+          deviceType: 0x02,
+          pvlt: 12.2,
+          twfRaw: 0x02,
+        ));
+      });
+      await settleTracked(tester);
+      await tester.pump();
+      expect(find.text('12.20'), findsOneWidget);
+      expect(find.text('Low-voltage protection'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        ble.emitTelemetry(TelemetrySample(
+          timestamp: DateTime.now(),
+          deviceType: 0x02,
+          pvlt: 12.7,
+          twfRaw: 0x00,
+        ));
+      });
+      await settleTracked(tester);
+      await tester.pump();
+      expect(find.text('Low-voltage protection'), findsNothing);
+    });
   });
 
   // ---------------------------------------------------------------------------
