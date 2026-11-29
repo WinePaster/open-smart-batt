@@ -33,3 +33,32 @@ bool lowVoltageProtectionActive(ProductClass cls, int? twf) =>
     twf != null &&
     (cls == ProductClass.smartBattery || cls == ProductClass.blackBox) &&
     (twf & twfUnderVoltageBit) != 0;
+
+/// Output rail at or below this is "cut" (the two field episodes read exactly
+/// 0.00 V on `0x37`; the one-second CSV mean on the way back up was 4.87 V).
+const double kProtectionCutSvltMax = 1.0;
+
+/// Cells at or above this pack voltage are still there — rules out the
+/// all-zero first burst after a reconnect (a power bank showed one, 2026-08-05).
+const double kProtectionCutPvltMin = 5.0;
+
+/// True while the pack's low-voltage protection has DISCONNECTED its output:
+/// [lowVoltageProtectionActive], the output rail (SVLT) at ~0 V, and the pack
+/// side (PVLT) still a real voltage.
+///
+/// 🔴 Not the same as [lowVoltageProtectionActive]. The bit alone does not mean
+/// the output is off: one battery held it set at a 12.19 V rail for a whole
+/// capture (2026-08-23), and in 2026.11.29/003 the rail came back at 21:00:48
+/// while the bit stayed set until 21:01:04. And `0x23` stays `00` throughout,
+/// so the run-mode byte says nothing either (design 0111 §9).
+bool outputCutByLowVoltageProtection(
+  ProductClass cls, {
+  required int? twf,
+  required double? pvlt,
+  required double? svlt,
+}) =>
+    lowVoltageProtectionActive(cls, twf) &&
+    svlt != null &&
+    svlt <= kProtectionCutSvltMax &&
+    pvlt != null &&
+    pvlt >= kProtectionCutPvltMin;

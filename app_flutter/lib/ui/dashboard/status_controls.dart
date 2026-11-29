@@ -262,9 +262,17 @@ class BatteryControls extends StatelessWidget {
     // Named `isCutOff`, not `cutOff`: the latter now shadows the cut-off action
     // this body invokes.
     final isCutOff = isCutOffMode(tele.mode);
+    // design 0111 §9 (P5, owner 「a+b」): the pack's own low-voltage protection
+    // has disconnected the output while `0x23` still reads normal. Before this,
+    // the badge said 「未斷電」 and 復電 was greyed out — pressed in the field
+    // (2026.11.29/003 §6) it sent nothing.
+    final label = src?.packLabel ??
+        context.select<ConnectionController, ProductClass>((c) => c.packLabel);
+    final protectionCut = outputCutByLowVoltageProtection(label,
+        twf: tele.twfRaw, pvlt: tele.pvlt, svlt: tele.svlt);
     // See `releaseActionEnabled` for the gate's asymmetry and why it leans the
     // way it does.
-    final canRelease = releaseActionEnabled(tele.mode);
+    final canRelease = releaseActionEnabled(tele.mode) || protectionCut;
     // 斷電 exists only where a composition root injected it (design 0104: OSB
     // Pro). Absent provider ⇒ null ⇒ off, so the community build and every
     // test harness that does not provide one render exactly what they did.
@@ -277,8 +285,6 @@ class BatteryControls extends StatelessWidget {
     final cutOffModeOk = cutOffActionEnabled(tele.mode);
     // design 0108 Q2 (owner: 「我覺得沒關係不限制」): the 0168／0169 limit is a
     // BATTERY rule (design 0104 Q1). A black box is not held to it.
-    final label = src?.packLabel ??
-        context.select<ConnectionController, ProductClass>((c) => c.packLabel);
     final cutOffGenOk = label == ProductClass.blackBox ||
         cutOffGenerationAllowed(tele.dealerCode);
     final lockOk = online && cutOffModeOk && cutOffGenOk;
@@ -326,12 +332,16 @@ class BatteryControls extends StatelessWidget {
                 label: l10n.commonCutOff,
                 // `--` while the byte is outside the pack space: "off" would be
                 // an assertion we cannot back (cf. [packRunModeOf]).
-                value: !known
-                    ? '--'
-                    : isCutOff
-                        ? l10n.statusBadgeCutOffOn
-                        : l10n.statusBadgeCutOffOff,
-                tone: isCutOff ? ControlTone.locked : ControlTone.neutral,
+                value: protectionCut
+                    ? l10n.statusBadgeCutOffOn
+                    : !known
+                        ? '--'
+                        : isCutOff
+                            ? l10n.statusBadgeCutOffOn
+                            : l10n.statusBadgeCutOffOff,
+                tone: isCutOff || protectionCut
+                    ? ControlTone.locked
+                    : ControlTone.neutral,
               ),
             ),
           ],

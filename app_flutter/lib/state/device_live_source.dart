@@ -39,6 +39,9 @@ abstract class PackReadings {
   int? get temperatureC;
   double? get pvlt;
 
+  /// Output rail SVLT — read by [outputCutByLowVoltageProtection] (design 0111 §9).
+  double? get svlt;
+
   /// Raw TWF byte (`0x20`); read only through [lowVoltageProtectionActive]
   /// (design 0111).
   int? get twfRaw;

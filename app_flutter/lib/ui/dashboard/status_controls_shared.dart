@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
+import '../../models/models.dart';
 import '../../protocol/protocol.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
@@ -660,6 +661,29 @@ Future<ModeWatch> watchModeAfterWrite(
   return ModeWatch.unchanged;
 }
 
+/// The success check for a 復電 sent while the pack's low-voltage protection
+/// had cut the output (design 0111 §9): `0x23` already reads normal and will
+/// not move, so what is watched is the output rail coming back.
+///
+/// [read] is SVLT. Same null rule as [watchModeAfterWrite]: a reading going
+/// away is a dropped link, never a success.
+Future<ModeWatch> watchOutputRestored(
+    double? Function() read, Duration window) async {
+  const step = Duration(milliseconds: 500);
+  final hadValue = read() != null;
+  final deadline = clock.now().add(window);
+  while (clock.now().isBefore(deadline)) {
+    await Future<void>.delayed(step);
+    final now = read();
+    if (now == null) {
+      if (hadValue) return ModeWatch.linkLost;
+      continue;
+    }
+    if (now > kProtectionCutSvltMax) return ModeWatch.changed;
+  }
+  return ModeWatch.unchanged;
+}
+
 /// Resolve release auth WITHOUT asking the user (design 0036 §4.2):
 ///   * `cb`    — from the device's own dealer code (selector 0x27), via
 ///     [CommandBuilder.cbFromFieldCb] (the 4-char rule: `01680102` → `0168` →
@@ -780,6 +804,13 @@ Future<void> releaseCutOff(
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonReleaseCutOff;
   final before = tele.mode;
+  // design 0111 §9: pressed because low-voltage protection cut the output, not
+  // because of a cut-off mode. Same write; success is the rail coming back.
+  final protectionCut = outputCutByLowVoltageProtection(
+      context.read<ConnectionController>().packLabel,
+      twf: tele.twfRaw,
+      pvlt: tele.pvlt,
+      svlt: tele.svlt);
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -811,6 +842,10 @@ Future<void> releaseCutOff(
     action: action,
     before: before,
     failedSnack: l10n.releaseFailedSnack,
+    reason: protectionCut ? 'uv-output-cut' : null,
+    watch: protectionCut
+        ? () => watchOutputRestored(() => tele.svlt, _releaseWindow)
+        : null,
   );
 }
 
@@ -847,6 +882,8 @@ Future<void> sendModeWithAuthPlan(
   required int? before,
   required String Function(String error) failedSnack,
   String? linkLostSnack,
+  String? reason,
+  Future<ModeWatch> Function()? watch,
 }) async {
   final conn = context.read<ConnectionController>();
   final l10n = AppLocalizations.of(context);
@@ -870,7 +907,8 @@ Future<void> sendModeWithAuthPlan(
   // credential, never its value: the auth is static and replayable.
   final modeHex = _modeHex(mode);
   conn.noteDetailEvent('mode-write: start mode=$modeHex '
-      'before=${_modeHex(before)} creds=${plan.length} source=$source');
+      'before=${_modeHex(before)} creds=${plan.length} source=$source'
+      '${reason == null ? '' : ' reason=$reason'}');
   var tries = 0;
   try {
     // 🔵 Owner's ruling 2026-11-10 (「多送一個授權也不影響」): before the first
@@ -894,7 +932,8 @@ Future<void> sendModeWithAuthPlan(
         await conn.switchMode(mode, cb: creds.cb, pwSum: creds.pwSum);
         await conn.pollMode(); // 0x23 read-back — match the eng-app pairing
       },
-      watch: () => watchModeAfterWrite(() => tele.mode, before, _releaseWindow),
+      watch: watch ??
+          () => watchModeAfterWrite(() => tele.mode, before, _releaseWindow),
     );
     conn.noteDetailEvent('mode-write: result=${run.result.name} '
         'mode=$modeHex writes=${run.writes} now=${_modeHex(tele.mode)}');

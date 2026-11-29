@@ -39,6 +39,7 @@ import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/state/state.dart';
 import 'package:open_smart_batt/theme/app_theme.dart';
 import 'package:open_smart_batt/ui/dashboard/dashboard_page.dart';
+import 'package:open_smart_batt/ui/dashboard/status_controls_shared.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _StubBle extends BleService {
@@ -240,6 +241,58 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       expect(find.text('Low-voltage protection'), findsOneWidget);
       expectNoFaultClaim();
+    });
+
+    // design 0111 §9 (P5 「a+b」) — 2026.11.29/003 §6: the protection cut the
+    // output (SVLT 0 V) while `0x23` read 00. The badge must say cut-off and
+    // 復電 must be pressable; in the field it was greyed out and sent nothing.
+    Future<void> uvCut(WidgetTester tester, {required double svlt}) async {
+      final (s, ble) = await boot(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await settleTracked(tester);
+        await s.dispose();
+      });
+      await pump(tester, s);
+      await connect(
+          tester,
+          ble,
+          TelemetrySample(
+            timestamp: DateTime.utc(2026, 11, 29),
+            deviceType: 0x02,
+            mode: 0x00,
+            pvlt: 12.2,
+            svlt: svlt,
+            twfRaw: 0x02,
+          ));
+      await tester.scrollUntilVisible(find.text('Restore Power'), 300,
+          scrollable: find.byType(Scrollable).first);
+    }
+
+    bool releaseEnabled(WidgetTester tester) => tester
+        .widget<ControlButton>(find.ancestor(
+            of: find.text('Restore Power'),
+            matching: find.byType(ControlButton)))
+        .onPressed != null;
+
+    String cutOffBadge(WidgetTester tester) => tester
+        .widget<StatusBadge>(find.byWidgetPredicate(
+            (w) => w is StatusBadge && w.label == 'Cut-off'))
+        .value;
+
+    testWidgets('protection cut the output: badge On, 復電 enabled',
+        (tester) async {
+      await uvCut(tester, svlt: 0.0);
+      expect(cutOffBadge(tester), 'On');
+      expect(releaseEnabled(tester), isTrue);
+      expectNoFaultClaim();
+    });
+
+    testWidgets('bit1 with the output still on: badge Off, 復電 disabled',
+        (tester) async {
+      await uvCut(tester, svlt: 12.19);
+      expect(cutOffBadge(tester), 'Off');
+      expect(releaseEnabled(tester), isFalse);
     });
 
     // design 0111 — bit1 on a power bank is NOT this (2026-08-05 had one such
