@@ -3090,20 +3090,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String thanksStory1(String appName) {
-    return '$appName got here because of more than one person.';
+    return '$appName has come this far because so many people took part.';
   }
 
   @override
   String get thanksStory2 =>
-      'When the original manufacturer closed, these devices did not lose their worth. Since then, many owners have taken time out of busy days to connect their phones to their own devices, test again and again, record data, and send their feedback back to us, one report after another. Some tested a single feature several times over just to be sure it worked; others stayed with us all the way, helping us find many details we had never noticed.';
+      'When the original manufacturer closed, the services and support that came after a sale stopped with it; but the products, and the people who use them, should not be forgotten.';
 
   @override
-  String get thanksStory3 =>
-      'It is every one of these records and reports that gives these well-loved devices a chance to keep being understood and to keep going.';
+  String thanksStory3(String appName) {
+    return 'Thank you to every owner who helped test, recorded data and sent feedback — you let us keep finding problems and improving features. $appName is more than a monitoring app: it is a bridge between past and future that keeps these devices in use.';
+  }
 
   @override
   String get thanksStory4 =>
-      'Thank you to everyone who gave their time to help —\nyou are not just testers, but companions on this road. There is still a long way to go, but luckily, we have set out together.';
+      'Thank you to everyone who has been part of this journey.';
 
   @override
   String thanksListFootnote(String date) {

@@ -2913,19 +2913,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String thanksStory1(String appName) {
-    return '$appName 能走到今天，從來不是靠一個人的力量。';
+    return '$appName 開發至今，靠的是大家的共同參與。';
   }
 
   @override
-  String get thanksStory2 =>
-      '原廠停業之後，這些裝置並沒有因此失去價值。這段時間，許多車主在忙碌之餘，特地拿起手機連上自己的裝置，幫我們反覆測試、記錄數據，再把一份又一份的回饋傳回來。有人為了確認一個功能是否正常，不厭其煩地測了好幾回；也有人一路配合，陪我們找出許多過去沒注意到的細節。';
+  String get thanksStory2 => '原廠停業之後，後續的服務與支援也隨之停下腳步；但產品的價值與使用者，不應因此被遺忘。';
 
   @override
-  String get thanksStory3 => '正是這每一份紀錄、每一次回報，讓這些曾經被用心使用的裝置，有機會繼續被理解、被延續。';
+  String thanksStory3(String appName) {
+    return '感謝每一位協助測試、記錄數據及提供回饋的車主，讓我們持續發現問題、改善功能。$appName 不只是一個監控 App，更是連結過去與未來的橋梁，讓裝置得以延續使用。';
+  }
 
   @override
-  String get thanksStory4 =>
-      '謝謝每一位願意花時間伸出援手的朋友 ——\n你們不只是測試者，更是這條路上的同行者。前面還有很長的路要走，但還好，我們已經一起出發了。';
+  String get thanksStory4 => '謝謝每一位參與這段旅程的朋友。';
 
   @override
   String thanksListFootnote(String date) {

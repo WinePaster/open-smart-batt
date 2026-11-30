@@ -153,7 +153,7 @@ class ThanksListPage extends StatelessWidget {
                     for (final p in [
                       l10n.thanksStory1(AppConfigScope.of(context).appName),
                       l10n.thanksStory2,
-                      l10n.thanksStory3,
+                      l10n.thanksStory3(AppConfigScope.of(context).appName),
                       l10n.thanksStory4,
                     ])
                       Padding(
