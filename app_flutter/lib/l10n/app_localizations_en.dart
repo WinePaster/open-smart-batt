@@ -3095,15 +3095,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thanksStory2 =>
-      'When the original manufacturer closed, these devices did not lose their worth. Since then, many owners have found what time they could to connect their phones to their own devices, help test, record data, and send records and feedback back to us, one after another. Some tested again and again just to make sure a feature worked; others worked with us time after time to find problems we had never noticed.';
+      'When the original manufacturer closed, these devices did not lose their worth. Since then, many owners have taken time out of busy days to connect their phones to their own devices, test again and again, record data, and send their feedback back to us, one report after another. Some tested a single feature several times over just to be sure it worked; others stayed with us all the way, helping us find many details we had never noticed.';
 
   @override
   String get thanksStory3 =>
-      'Every record and every report helps these devices keep being used and understood.';
+      'It is every one of these records and reports that gives these well-loved devices a chance to keep being understood and to keep going.';
 
   @override
   String get thanksStory4 =>
-      'Thank you to everyone who gave their time — you are not just testers, but part of keeping these devices going. The road is still long, but we have started.';
+      'Thank you to everyone who gave their time to help —\nyou are not just testers, but companions on this road. There is still a long way to go, but luckily, we have set out together.';
 
   @override
   String thanksListFootnote(String date) {
