@@ -4735,7 +4735,7 @@ abstract class AppLocalizations {
   /// design 0097. Second line for the demo battery in the picker sheet.
   ///
   /// In en, this message translates to:
-  /// **'12 V smart battery · try cut-off and restore'**
+  /// **'12 V smart battery · see cell voltages and protection status'**
   String get demoBatteryDesc;
 
   /// design 0097. Second line for the demo capacitor in the picker sheet. A capacitor has no cut-off, so the self-check is what it offers instead.

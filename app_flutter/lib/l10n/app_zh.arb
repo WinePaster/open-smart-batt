@@ -776,7 +776,7 @@
   "demoPickTitle": "選擇示範裝置",
   "demoBatteryName": "示範電池",
   "demoCapacitorName": "示範電容",
-  "demoBatteryDesc": "12 V 智慧電池 · 可試斷電與復電",
+  "demoBatteryDesc": "12 V 智慧電池 · 可看分串電壓與保護狀態",
   "demoCapacitorDesc": "超級電容 · 可試自我檢查",
   "demoBanner": "示範模式 · 資料為模擬，未連線任何裝置",
   "demoRowMeta": "模擬資料 · 不是真的裝置",

@@ -1885,7 +1885,7 @@
   "@demoCapacitorName": {
     "description": "design 0097. Display name of the simulated super-capacitor, wherever a device name is shown."
   },
-  "demoBatteryDesc": "12 V smart battery \u00b7 try cut-off and restore",
+  "demoBatteryDesc": "12 V smart battery \u00b7 see cell voltages and protection status",
   "@demoBatteryDesc": {
     "description": "design 0097. Second line for the demo battery in the picker sheet."
   },

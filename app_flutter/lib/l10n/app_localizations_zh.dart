@@ -2700,7 +2700,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get demoCapacitorName => '示範電容';
 
   @override
-  String get demoBatteryDesc => '12 V 智慧電池 · 可試斷電與復電';
+  String get demoBatteryDesc => '12 V 智慧電池 · 可看分串電壓與保護狀態';
 
   @override
   String get demoCapacitorDesc => '超級電容 · 可試自我檢查';

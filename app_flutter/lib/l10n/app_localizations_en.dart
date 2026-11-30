@@ -2863,7 +2863,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get demoCapacitorName => 'Demo capacitor';
 
   @override
-  String get demoBatteryDesc => '12 V smart battery · try cut-off and restore';
+  String get demoBatteryDesc =>
+      '12 V smart battery · see cell voltages and protection status';
 
   @override
   String get demoCapacitorDesc => 'Super-capacitor · try the self-check';
