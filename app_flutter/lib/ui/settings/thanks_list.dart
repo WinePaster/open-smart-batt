@@ -151,8 +151,8 @@ class ThanksListPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final p in [
-                      l10n.thanksStory1,
-                      l10n.thanksStory2(AppConfigScope.of(context).appName),
+                      l10n.thanksStory1(AppConfigScope.of(context).appName),
+                      l10n.thanksStory2,
                       l10n.thanksStory3,
                       l10n.thanksStory4,
                     ])

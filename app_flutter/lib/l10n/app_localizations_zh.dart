@@ -2912,20 +2912,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get thanksStory1 =>
-      '在 RCE Battery 結束營業的那一天，這些電池和電容並沒有壞 —— 只是突然沒有人看得見它們了。';
-
-  @override
-  String thanksStory2(String appName) {
-    return '$appName 能走到今天，靠的不是一個人。是一群車主，在停車場、在車庫、在下班的路上，把手機接上自己的電池，按下匯出，把一份又一份紀錄送回來。';
+  String thanksStory1(String appName) {
+    return '$appName 能走到今天，從來不是靠一個人的力量。';
   }
 
   @override
-  String get thanksStory3 =>
-      '有人半夜重接黑盒子的線，只為了確認電流出不出得來；有人一個月內回報了四十次；也有人只傳過一次，卻剛好讓我們找到藏了很久的錯。';
+  String get thanksStory2 =>
+      '原廠停業之後，這些裝置並沒有因此失去價值。這段時間，許多車主利用有限的時間，拿起手機連上自己的裝置，協助測試、記錄數據，把一份又一份的紀錄與回饋傳回來。有人反覆測試，只為了確認功能正常；也有人一次又一次配合，幫我們找出過去沒注意到的問題。';
 
   @override
-  String get thanksStory4 => '每一份回報，都讓這個 App 更懂這些硬體一點。謝謝你們，讓它們繼續被看見。';
+  String get thanksStory3 => '每一份紀錄、每一次回報，都讓這些裝置能繼續被使用、被理解。';
+
+  @override
+  String get thanksStory4 =>
+      '謝謝每一位願意花時間參與的朋友 —— 你們不只是測試者，更是這段延續之路的參與者。這條路還很長，但我們已經開始了。';
 
   @override
   String thanksListFootnote(String date) {

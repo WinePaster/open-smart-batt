@@ -87,7 +87,9 @@ void main() {
       expect(find.byType(ThanksListPage), findsOneWidget);
       expect(find.text('A1'), findsOneWidget);
       expect(find.text('12 次'), findsOneWidget);
-      expect(find.textContaining('在 RCE Battery 結束營業的那一天'), findsOneWidget);
+      expect(find.textContaining('能走到今天，從來不是靠一個人的力量'), findsOneWidget);
+      // Owner ruling 2026-12-01: the thanks page names no manufacturer.
+      expect(find.textContaining('RCE'), findsNothing);
       await t.scrollUntilVisible(find.textContaining('回報次數統計至 2026-11-25'), 200);
       expect(find.textContaining('回報次數統計至 2026-11-25'), findsOneWidget);
     });

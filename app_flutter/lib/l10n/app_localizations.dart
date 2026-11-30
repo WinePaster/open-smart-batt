@@ -5116,28 +5116,28 @@ abstract class AppLocalizations {
   /// **'{count}×'**
   String thanksListReports(int count);
 
-  /// No description provided for @thanksStory1.
+  /// pro design 0109; short text, owner ruling 2026-12-01 (the long text belongs to the partner card, design 0110). appName injected (FB-109: no brand literal in lib/).
   ///
   /// In en, this message translates to:
-  /// **'The day RCE Battery closed its doors, these batteries and capacitors did not break — they simply stopped being seen.'**
-  String get thanksStory1;
+  /// **'{appName} got here because of more than one person.'**
+  String thanksStory1(String appName);
 
-  /// pro design 0109. appName injected (FB-109: no brand literal in lib/).
+  /// No description provided for @thanksStory2.
   ///
   /// In en, this message translates to:
-  /// **'{appName} got here because of more than one person: riders and drivers who, in car parks, garages and on the way home from work, connected their phones to their own batteries, pressed export, and sent the records back to us, one after another.'**
-  String thanksStory2(String appName);
+  /// **'When the original manufacturer closed, these devices did not lose their worth. Since then, many owners have found what time they could to connect their phones to their own devices, help test, record data, and send records and feedback back to us, one after another. Some tested again and again just to make sure a feature worked; others worked with us time after time to find problems we had never noticed.'**
+  String get thanksStory2;
 
   /// No description provided for @thanksStory3.
   ///
   /// In en, this message translates to:
-  /// **'Someone rewired a black box in the middle of the night just to see whether the current would show up. Someone sent forty reports in one month. Someone sent only one — and it was the one that uncovered a bug that had been hiding for a long time.'**
+  /// **'Every record and every report helps these devices keep being used and understood.'**
   String get thanksStory3;
 
   /// No description provided for @thanksStory4.
   ///
   /// In en, this message translates to:
-  /// **'Every report taught this app a little more about the hardware. Thank you for keeping it seen.'**
+  /// **'Thank you to everyone who gave their time — you are not just testers, but part of keeping these devices going. The road is still long, but we have started.'**
   String get thanksStory4;
 
   /// No description provided for @thanksListFootnote.
