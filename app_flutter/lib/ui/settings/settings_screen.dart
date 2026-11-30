@@ -35,6 +35,7 @@ import '../../ble/ble.dart' show BleService;
 import 'conn_priority.dart';
 import 'g_calibration_wizard.dart';
 import 'measurement_explainer.dart';
+import 'partners_page.dart';
 import 'report_problem.dart';
 import 'g_meter_consent_dialog.dart';
 import 'speed_consent_dialog.dart';
@@ -1630,6 +1631,8 @@ class _AboutCard extends StatelessWidget {
             label: l10n.settingsProtocolDocLabel,
             onTap: () => _copy(context, kProtocolUrl),
           ),
+          // pro design 0110: EJ AUTO WORKSHOPS and MOOOORE.
+          const PartnersRow(),
           // pro design 0109: drawn only when the build carries the list.
           const ThanksListRow(),
           SettingsLinkRow(

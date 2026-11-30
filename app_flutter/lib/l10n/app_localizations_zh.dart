@@ -2931,4 +2931,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String thanksListFootnote(String date) {
     return '回報次數統計至 $date。依數字、英文字母、中文筆畫排序；後方為回報次數。名稱以回報時的顯示名稱為準，如需更改或不想列出，請透過「回報問題」告訴我們。';
   }
+
+  @override
+  String get settingsPartnersLabel => '協力廠商';
+
+  @override
+  String partnersLead(String appName) {
+    return '讓 $appName 得以成形的夥伴。';
+  }
+
+  @override
+  String get partnerEjIntro1 =>
+      'EJ AUTO WORKSHOPS 為 RCE 低碳動能代理經銷商，專於各式車輛機具電瓶、電池及電系產品的銷售、安裝與售後服務。';
+
+  @override
+  String partnerEjIntro2(String appName) {
+    return '參與此次 $appName 智慧監控系統的開發測試，提供實際使用回饋與應用經驗，協助產品持續優化，提升系統穩定性與使用體驗。';
+  }
+
+  @override
+  String get partnerEjIntro3 => '從產品銷售、技術應用到售後服務，持續提供更完善的支持。';
+
+  @override
+  String get partnerMooooreIntro1 => 'MOOOORE 專精於醫療資訊領域，擅長軟體與硬體設備的整合。';
+
+  @override
+  String get partnerMooooreIntro2 =>
+      '我們將同樣的技術與專業用在電池上：讓手機透過藍牙讀懂這些電池與電容，並持續維護與更新，讓車主在原廠停業之後，依然能繼續使用自己的裝置。';
+
+  @override
+  String get partnerLinkFacebook => 'Facebook';
+
+  @override
+  String get partnerLinkMap => 'Google 地圖';
+
+  @override
+  String get partnerLinkWebsite => '官網';
+
+  @override
+  String get partnerLinkContact => '聯絡我們';
 }

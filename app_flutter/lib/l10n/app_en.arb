@@ -2192,5 +2192,21 @@
   "@thanksStory3": {"description": "pro design 0109; owner ruling 2026-12-01 (EJ Car's text, merged). appName injected (FB-109).", "placeholders": {"appName": {"type": "String"}}},
   "thanksStory4": "Thank you to everyone who has been part of this journey.",
   "thanksListFootnote": "Report counts as of {date}. Sorted by digits, then letters, then Chinese stroke count; the number is how many reports each person sent. Names are shown as they were when reporting — to change yours or be left off, tell us through “Report a problem”.",
-  "@thanksListFootnote": {"placeholders": {"date": {"type": "String"}}}
+  "@thanksListFootnote": {"placeholders": {"date": {"type": "String"}}},
+  "settingsPartnersLabel": "Partners",
+  "@settingsPartnersLabel": {"description": "pro design 0110: Settings → About row and page title (between PROTOCOL.md and Thanks)."},
+  "partnersLead": "The partners who helped {appName} take shape.",
+  "@partnersLead": {"description": "pro design 0110. appName injected (FB-109).", "placeholders": {"appName": {"type": "String"}}},
+  "partnerEjIntro1": "EJ AUTO WORKSHOPS is an authorised dealer of RCE products, specialising in the sale, installation and after-sales service of batteries and electrical parts for all kinds of vehicles and machinery.",
+  "@partnerEjIntro1": {"description": "pro design 0110 §2.2: the distributor's own text (owner-approved edits only). The card title EJ AUTO WORKSHOPS is a proper noun and is not translated."},
+  "partnerEjIntro2": "It took part in testing {appName}, sharing real-world feedback and experience to help the app keep improving in stability and ease of use.",
+  "@partnerEjIntro2": {"placeholders": {"appName": {"type": "String"}}},
+  "partnerEjIntro3": "From sales and technical know-how to after-sales service, it keeps offering better support.",
+  "partnerMooooreIntro1": "MOOOORE specialises in medical informatics and in integrating software with hardware.",
+  "@partnerMooooreIntro1": {"description": "pro design 0110 §2.3 (owner's card, option A)."},
+  "partnerMooooreIntro2": "We bring the same skills to batteries: letting a phone read these batteries and capacitors over Bluetooth, and keeping the app maintained and updated, so owners can go on using their own devices after the manufacturer closed.",
+  "partnerLinkFacebook": "Facebook",
+  "partnerLinkMap": "Google Maps",
+  "partnerLinkWebsite": "Website",
+  "partnerLinkContact": "Contact us"
 }

@@ -3110,4 +3110,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String thanksListFootnote(String date) {
     return 'Report counts as of $date. Sorted by digits, then letters, then Chinese stroke count; the number is how many reports each person sent. Names are shown as they were when reporting — to change yours or be left off, tell us through “Report a problem”.';
   }
+
+  @override
+  String get settingsPartnersLabel => 'Partners';
+
+  @override
+  String partnersLead(String appName) {
+    return 'The partners who helped $appName take shape.';
+  }
+
+  @override
+  String get partnerEjIntro1 =>
+      'EJ AUTO WORKSHOPS is an authorised dealer of RCE products, specialising in the sale, installation and after-sales service of batteries and electrical parts for all kinds of vehicles and machinery.';
+
+  @override
+  String partnerEjIntro2(String appName) {
+    return 'It took part in testing $appName, sharing real-world feedback and experience to help the app keep improving in stability and ease of use.';
+  }
+
+  @override
+  String get partnerEjIntro3 =>
+      'From sales and technical know-how to after-sales service, it keeps offering better support.';
+
+  @override
+  String get partnerMooooreIntro1 =>
+      'MOOOORE specialises in medical informatics and in integrating software with hardware.';
+
+  @override
+  String get partnerMooooreIntro2 =>
+      'We bring the same skills to batteries: letting a phone read these batteries and capacitors over Bluetooth, and keeping the app maintained and updated, so owners can go on using their own devices after the manufacturer closed.';
+
+  @override
+  String get partnerLinkFacebook => 'Facebook';
+
+  @override
+  String get partnerLinkMap => 'Google Maps';
+
+  @override
+  String get partnerLinkWebsite => 'Website';
+
+  @override
+  String get partnerLinkContact => 'Contact us';
 }

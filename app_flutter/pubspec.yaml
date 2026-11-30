@@ -173,6 +173,8 @@ flutter:
   # written only by release builds — the names never enter this repository.
   assets:
     - assets/credits/
+    # pro design 0110: partner banners (2:1).
+    - assets/partners/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

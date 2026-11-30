@@ -5145,6 +5145,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Report counts as of {date}. Sorted by digits, then letters, then Chinese stroke count; the number is how many reports each person sent. Names are shown as they were when reporting — to change yours or be left off, tell us through “Report a problem”.'**
   String thanksListFootnote(String date);
+
+  /// pro design 0110: Settings → About row and page title (between PROTOCOL.md and Thanks).
+  ///
+  /// In en, this message translates to:
+  /// **'Partners'**
+  String get settingsPartnersLabel;
+
+  /// pro design 0110. appName injected (FB-109).
+  ///
+  /// In en, this message translates to:
+  /// **'The partners who helped {appName} take shape.'**
+  String partnersLead(String appName);
+
+  /// pro design 0110 §2.2: the distributor's own text (owner-approved edits only). The card title EJ AUTO WORKSHOPS is a proper noun and is not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'EJ AUTO WORKSHOPS is an authorised dealer of RCE products, specialising in the sale, installation and after-sales service of batteries and electrical parts for all kinds of vehicles and machinery.'**
+  String get partnerEjIntro1;
+
+  /// No description provided for @partnerEjIntro2.
+  ///
+  /// In en, this message translates to:
+  /// **'It took part in testing {appName}, sharing real-world feedback and experience to help the app keep improving in stability and ease of use.'**
+  String partnerEjIntro2(String appName);
+
+  /// No description provided for @partnerEjIntro3.
+  ///
+  /// In en, this message translates to:
+  /// **'From sales and technical know-how to after-sales service, it keeps offering better support.'**
+  String get partnerEjIntro3;
+
+  /// pro design 0110 §2.3 (owner's card, option A).
+  ///
+  /// In en, this message translates to:
+  /// **'MOOOORE specialises in medical informatics and in integrating software with hardware.'**
+  String get partnerMooooreIntro1;
+
+  /// No description provided for @partnerMooooreIntro2.
+  ///
+  /// In en, this message translates to:
+  /// **'We bring the same skills to batteries: letting a phone read these batteries and capacitors over Bluetooth, and keeping the app maintained and updated, so owners can go on using their own devices after the manufacturer closed.'**
+  String get partnerMooooreIntro2;
+
+  /// No description provided for @partnerLinkFacebook.
+  ///
+  /// In en, this message translates to:
+  /// **'Facebook'**
+  String get partnerLinkFacebook;
+
+  /// No description provided for @partnerLinkMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Maps'**
+  String get partnerLinkMap;
+
+  /// No description provided for @partnerLinkWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get partnerLinkWebsite;
+
+  /// No description provided for @partnerLinkContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get partnerLinkContact;
 }
 
 class _AppLocalizationsDelegate
