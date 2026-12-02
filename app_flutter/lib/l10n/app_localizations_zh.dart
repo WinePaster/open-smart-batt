@@ -2715,7 +2715,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get demoBannerEnd => '結束示範';
 
   @override
-  String get multiLinkSettingLabel => '多裝置同時連線（實驗）';
+  String get multiLinkSettingLabel => '多裝置連接管理';
 
   @override
   String get multiLinkSettingSub => '最多同時連 3 台；行動電源會單獨連線。開啟後可在下方「車輛」把裝置分到各台車。';
@@ -2803,7 +2803,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vehicleHintTitle => '可以把裝置分到車輛';
 
   @override
-  String get vehicleHintBodyOff => '在設定開啟「多裝置同時連線」，就能把每台車的裝置分在一起，主頁一次顯示一台車。';
+  String get vehicleHintBodyOff => '在設定開啟「多裝置連接管理」，就能把每台車的裝置分在一起，主頁一次顯示一台車。';
 
   @override
   String get vehicleHintBodyOn => '把每台車的裝置分在一起，主頁一次顯示一台車。';

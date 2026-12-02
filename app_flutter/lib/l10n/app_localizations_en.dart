@@ -2879,7 +2879,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get demoBannerEnd => 'End demo';
 
   @override
-  String get multiLinkSettingLabel => 'Multiple devices at once (experimental)';
+  String get multiLinkSettingLabel => 'Multi-device connection management';
 
   @override
   String get multiLinkSettingSub =>
@@ -2973,7 +2973,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vehicleHintBodyOff =>
-      'Turn on “Multiple devices at once” in Settings to keep each vehicle\'s devices together; the home page then shows one vehicle at a time.';
+      'Turn on “Multi-device connection management” in Settings to keep each vehicle\'s devices together; the home page then shows one vehicle at a time.';
 
   @override
   String get vehicleHintBodyOn =>

@@ -1905,7 +1905,7 @@
   "@demoBannerEnd": {
     "description": "design 0097. Button on the demo banner; disconnects the demo unit."
   },
-  "multiLinkSettingLabel": "Multiple devices at once (experimental)",
+  "multiLinkSettingLabel": "Multi-device connection management",
   "@multiLinkSettingLabel": {
     "description": "design 0103. Settings switch for the multi-link experiment. Exists only in a build made with --dart-define=OSB_MULTILINK=true (internal testers)."
   },
@@ -2038,7 +2038,7 @@
   "@vehicleHintTitle": {
     "description": "One-time hint at the top of the Saved devices list, telling existing users about vehicles. Shown once, only with 2+ non-power-bank devices saved and no vehicle yet."
   },
-  "vehicleHintBodyOff": "Turn on “Multiple devices at once” in Settings to keep each vehicle's devices together; the home page then shows one vehicle at a time.",
+  "vehicleHintBodyOff": "Turn on “Multi-device connection management” in Settings to keep each vehicle's devices together; the home page then shows one vehicle at a time.",
   "@vehicleHintBodyOff": {
     "description": "Body of the vehicle hint while the multi-device switch is off."
   },

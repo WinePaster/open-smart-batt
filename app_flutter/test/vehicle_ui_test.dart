@@ -612,7 +612,7 @@ void main() {
       await pump(tester, s, const SettingsScreen(),
           size: const Size(900, 9000));
       await settle(tester);
-      final label = find.text('Multiple devices at once (experimental)');
+      final label = find.text('Multi-device connection management');
       final row = find.ancestor(of: label, matching: find.byType(SettingsRow));
       expect(row, findsOneWidget);
       final sw = tester.widget<Switch>(

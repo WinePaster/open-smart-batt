@@ -4765,7 +4765,7 @@ abstract class AppLocalizations {
   /// design 0103. Settings switch for the multi-link experiment. Exists only in a build made with --dart-define=OSB_MULTILINK=true (internal testers).
   ///
   /// In en, this message translates to:
-  /// **'Multiple devices at once (experimental)'**
+  /// **'Multi-device connection management'**
   String get multiLinkSettingLabel;
 
   /// design 0103. Subtitle of the multi-link switch. Never say a power bank is 'not supported' (0046a §5.5).
@@ -4921,7 +4921,7 @@ abstract class AppLocalizations {
   /// Body of the vehicle hint while the multi-device switch is off.
   ///
   /// In en, this message translates to:
-  /// **'Turn on “Multiple devices at once” in Settings to keep each vehicle\'s devices together; the home page then shows one vehicle at a time.'**
+  /// **'Turn on “Multi-device connection management” in Settings to keep each vehicle\'s devices together; the home page then shows one vehicle at a time.'**
   String get vehicleHintBodyOff;
 
   /// Body of the vehicle hint while the multi-device switch is already on.
