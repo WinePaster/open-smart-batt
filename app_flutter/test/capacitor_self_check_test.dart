@@ -109,6 +109,13 @@ class _FakeBleService extends BleService {
   /// a unit that ignores it (2026-11-10).
   int? answerRestoreWithMode;
 
+  /// The id the app sees for this unit. NULL by default, as before 2026-12-06;
+  /// the repeat-question tests name the unit, because that mark is per unit.
+  String? unitId;
+
+  @override
+  String? get connectedDeviceId => unitId;
+
   /// What the unit reports now, as far as this fake knows — the `0x23`
   /// read-back answers with it.
   int? _current;
@@ -1192,6 +1199,127 @@ void main() {
 
       expect(fakeBle.writes.map(_hex), _attempt(_authA8, _restoreA8));
       expect(done, findsOneWidget);
+    });
+
+    // ---------------------------------------------------------------------
+    // 2026-12-06 (owner's ruling, analysis 2026.12.06-001): a unit whose last
+    // check failed gets ONE more question before the usual one. A unit was
+    // taken to a fifth failed check in one sitting and then refused the
+    // restore write; the app does not read the unit's counter, so it warns
+    // without a number.
+    // ---------------------------------------------------------------------
+    final repeatTitle = find.text('This capacitor failed its last check');
+
+    Future<void> tapCheck(WidgetTester tester) async {
+      await tester.tap(find.byWidgetPredicate(
+          (w) => w is ControlButton && w.label == 'Check Capacitor'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> failOnce(WidgetTester tester) async {
+      fakeBle.unitId = 'unit-1';
+      fakeBle.answerWriteWithMode = CapacitorStatus.selfCheckFailedGen2;
+      fakeBle.answerRestoreWithMode = CapacitorStatus.healthy;
+      await pressCheck(tester);
+      await until(tester, restored);
+      fakeBle.writes.clear();
+    }
+
+    testWidgets('a first check asks once — no repeat question', (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      await tapCheck(tester);
+      expect(repeatTitle, findsNothing);
+      expect(find.text('I understand — start it'), findsOneWidget);
+    });
+
+    testWidgets('the failed result says the unit may lock itself',
+        (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      fakeBle.answerWriteWithMode = CapacitorStatus.selfCheckFailedGen2;
+      fakeBle.answerRestoreWithMode = CapacitorStatus.healthy;
+      await pressCheck(tester);
+      await until(tester, restored);
+      expect(find.textContaining('may lock itself'), findsOneWidget);
+    });
+
+    testWidgets('after a failed check: the repeat question, and Cancel writes '
+        'NOTHING', (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      await failOnce(tester);
+
+      await tapCheck(tester);
+      expect(repeatTitle, findsOneWidget);
+      expect(find.text('I understand — start it'), findsNothing,
+          reason: 'the usual question comes after this one, not with it');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(fakeBle.writes, isEmpty);
+    });
+
+    testWidgets('after a failed check: confirming both questions sends the '
+        'check', (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      await failOnce(tester);
+
+      await tapCheck(tester);
+      await tester.tap(find.text('Check again anyway'));
+      await tester.pumpAndSettle();
+      expect(fakeBle.writes, isEmpty, reason: 'still one question to go');
+      await tester.tap(find.text('I understand — start it'));
+      await tester.pump();
+      // Not `until(restored)`: the first check's result is still on screen.
+      await step(tester, times: 40);
+      expect(fakeBle.writes.map(_hex).where((w) => w == _checkA8), hasLength(1));
+    });
+
+    testWidgets('a check that passes clears the mark', (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      await failOnce(tester);
+
+      // Second check, through both questions, and this one passes.
+      fakeBle.answerWriteWithMode = CapacitorStatus.selfCheckStarting;
+      await tapCheck(tester);
+      await tester.tap(find.text('Check again anyway'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I understand — start it'));
+      await tester.pump();
+      await step(tester, times: 4);
+      await tester.runAsync(() async {
+        fakeBle.emitMode(CapacitorStatus.healthy);
+        await Future<void>.delayed(Duration.zero);
+      });
+      await until(tester, find.textContaining('Self-check finished'));
+
+      await tapCheck(tester);
+      expect(repeatTitle, findsNothing);
+      expect(find.text('I understand — start it'), findsOneWidget);
+    });
+
+    testWidgets('the mark is per unit — another unit is asked once',
+        (tester) async {
+      await onlineAt(tester, CapacitorStatus.healthy);
+      await failOnce(tester);
+      fakeBle.unitId = 'unit-2';
+
+      await tapCheck(tester);
+      expect(repeatTitle, findsNothing);
+      expect(find.text('I understand — start it'), findsOneWidget);
+    });
+
+    testWidgets('B: a unit found failed and restored by the button gets the '
+        'repeat question too', (tester) async {
+      await onlineAt(tester, CapacitorStatus.selfCheckFailedGen2);
+      fakeBle.unitId = 'unit-1';
+      fakeBle.answerRestoreWithMode = CapacitorStatus.healthy;
+      await tester.tap(find.byWidgetPredicate((w) =>
+          w is ControlButton && w.label == 'Restore capacitor output'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore output'));
+      await tester.pump();
+      await until(tester, find.text('Capacitor output restored.'));
+
+      await tapCheck(tester);
+      expect(repeatTitle, findsOneWidget);
     });
 
     testWidgets('a healthy or running unit has no restore button',

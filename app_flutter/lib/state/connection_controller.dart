@@ -2595,6 +2595,30 @@ class ConnectionController extends ChangeNotifier {
   Future<void> capacitorRestoreOutput({required int cb, required int pwSum}) =>
       _ble.switchMode(ModeArg.capacitorNormal, cb: cb, pwSum: pwSum);
 
+  /// Units whose last self-check this app saw fail (or that were found holding
+  /// a fail code and restored), until a check on that unit passes.
+  ///
+  /// Owner's ruling 2026-12-06 (analysis 2026.12.06-001): a unit was driven to
+  /// a fifth failed check in one sitting and then stopped accepting the
+  /// restore write. The app does not read the unit's own counter, so this is
+  /// only what THIS run of the app has seen — in memory, never persisted. It
+  /// puts one extra confirmation in front of the next check and nothing else.
+  final Set<String> _selfCheckFailedUnits = <String>{};
+
+  /// Whether [deviceId]'s last self-check seen by this run of the app failed.
+  bool selfCheckFailedBefore(String? deviceId) =>
+      deviceId != null && _selfCheckFailedUnits.contains(deviceId);
+
+  /// Record how a self-check on [deviceId] ended. A pass clears the mark.
+  void noteSelfCheckResult(String? deviceId, {required bool failed}) {
+    if (deviceId == null) return;
+    if (failed) {
+      _selfCheckFailedUnits.add(deviceId);
+    } else {
+      _selfCheckFailedUnits.remove(deviceId);
+    }
+  }
+
   /// EXPERIMENTAL — send ONLY the mode sub-frame, skipping the auth frame.
   /// Unproven: the device MAY ignore commands without auth. Provided as a
   /// car-side fallback to test whether auth is actually required.

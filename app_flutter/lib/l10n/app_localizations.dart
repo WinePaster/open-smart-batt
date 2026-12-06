@@ -815,14 +815,32 @@ abstract class AppLocalizations {
   /// No description provided for @capacitorSelfCheckFailedResultSnack.
   ///
   /// In en, this message translates to:
-  /// **'The self-check did not pass, and the capacitor has not returned to normal output. You can press “Restore capacitor output” to try again; have it inspected by your dealer.'**
+  /// **'The self-check did not pass, and the capacitor has not returned to normal output. You can press “Restore capacitor output” to try again; if it never comes back, the unit may have locked itself after repeated failed checks — the app cannot undo that. Have it inspected by your dealer.'**
   String get capacitorSelfCheckFailedResultSnack;
 
   /// No description provided for @capacitorSelfCheckFailedRestoredSnack.
   ///
   /// In en, this message translates to:
-  /// **'The self-check did not pass — capacitor output has been restored. Have this capacitor inspected by your dealer.'**
+  /// **'The self-check did not pass — capacitor output has been restored. Do not keep re-checking: after several failed checks in a row the unit may lock itself, and the app cannot undo that. Have this capacitor inspected by your dealer.'**
   String get capacitorSelfCheckFailedRestoredSnack;
+
+  /// No description provided for @capacitorSelfCheckRepeatDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This capacitor failed its last check'**
+  String get capacitorSelfCheckRepeatDialogTitle;
+
+  /// No description provided for @capacitorSelfCheckRepeatDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The last self-check on this capacitor did not pass.\n\nAfter several failed checks in a row the unit may lock itself: its output stays cut and the app cannot undo that.\n\nUnless the cause has been dealt with, checking again is not recommended — have it inspected by your dealer first.'**
+  String get capacitorSelfCheckRepeatDialogBody;
+
+  /// No description provided for @capacitorSelfCheckRepeatDialogConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again anyway'**
+  String get capacitorSelfCheckRepeatDialogConfirm;
 
   /// No description provided for @controlRestoreCapacitorOutput.
   ///

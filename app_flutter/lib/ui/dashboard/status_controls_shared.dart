@@ -361,6 +361,41 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
   if (CapacitorStatus.isSelfCheckFailed(tele.mode)) {
     return CapacitorSelfCheckOutcome.notSent;
   }
+  // Owner's ruling 2026-12-06: a unit whose last check failed gets one more
+  // question before the usual one. Repeated failed checks can end with the
+  // unit refusing the restore write (analysis 2026.12.06-001) — the app cannot
+  // read how close a unit is to that, so it says so instead of counting.
+  final unit = conn.connectedDeviceId;
+  if (conn.selfCheckFailedBefore(unit)) {
+    final again = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.capacitorSelfCheckRepeatDialogTitle),
+        content: SingleChildScrollView(
+          child: Text(
+            l10n.capacitorSelfCheckRepeatDialogBody,
+            style: TextStyle(color: ctx.colors.muted, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.capacitorSelfCheckRepeatDialogConfirm),
+          ),
+        ],
+      ),
+    );
+    if (again != true) return CapacitorSelfCheckOutcome.notSent;
+    if (!context.mounted) return CapacitorSelfCheckOutcome.notSent;
+    // The dialog can sit open: the unit may have failed again on its own.
+    if (CapacitorStatus.isSelfCheckFailed(tele.mode)) {
+      return CapacitorSelfCheckOutcome.notSent;
+    }
+  }
   final baseline = CapacitorFunctionFlags.group(tele.funcFlagsRaw);
   bool backToBaseline() {
     if (baseline == null) return true;
@@ -487,8 +522,15 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
       await _restoreOnce(conn, tele, enteredWith)) {
     outcome = CapacitorSelfCheckOutcome.failedRestored;
   }
+  final failed = outcome == CapacitorSelfCheckOutcome.failed ||
+      outcome == CapacitorSelfCheckOutcome.failedRestored;
+  // A pass clears the mark; a check that is still running decides nothing.
+  if (failed || outcome == CapacitorSelfCheckOutcome.finished) {
+    conn.noteSelfCheckResult(unit, failed: failed);
+  }
   messenger.showSnackBar(SnackBar(
-    duration: const Duration(milliseconds: 5200),
+    // The failed copy carries the lock warning and needs the reading time.
+    duration: Duration(milliseconds: failed ? 9000 : 5200),
     content: Text(switch (outcome) {
       CapacitorSelfCheckOutcome.finished => l10n.capacitorSelfCheckDoneSnack,
       CapacitorSelfCheckOutcome.failedRestored =>
@@ -570,6 +612,8 @@ Future<bool> capacitorRestoreOutput(
     ),
   );
   if (confirmed != true) return false;
+  // Found holding a fail code: the next check on it gets the extra question.
+  conn.noteSelfCheckResult(conn.connectedDeviceId, failed: true);
   final plan = releaseAuthPlan(tele.dealerCode);
   if (plan == null) {
     messenger.showSnackBar(SnackBar(

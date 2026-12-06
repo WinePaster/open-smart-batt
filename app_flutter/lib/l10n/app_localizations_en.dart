@@ -458,11 +458,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get capacitorSelfCheckFailedResultSnack =>
-      'The self-check did not pass, and the capacitor has not returned to normal output. You can press “Restore capacitor output” to try again; have it inspected by your dealer.';
+      'The self-check did not pass, and the capacitor has not returned to normal output. You can press “Restore capacitor output” to try again; if it never comes back, the unit may have locked itself after repeated failed checks — the app cannot undo that. Have it inspected by your dealer.';
 
   @override
   String get capacitorSelfCheckFailedRestoredSnack =>
-      'The self-check did not pass — capacitor output has been restored. Have this capacitor inspected by your dealer.';
+      'The self-check did not pass — capacitor output has been restored. Do not keep re-checking: after several failed checks in a row the unit may lock itself, and the app cannot undo that. Have this capacitor inspected by your dealer.';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogTitle =>
+      'This capacitor failed its last check';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogBody =>
+      'The last self-check on this capacitor did not pass.\n\nAfter several failed checks in a row the unit may lock itself: its output stays cut and the app cannot undo that.\n\nUnless the cause has been dealt with, checking again is not recommended — have it inspected by your dealer first.';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogConfirm => 'Check again anyway';
 
   @override
   String get controlRestoreCapacitorOutput => 'Restore capacitor output';

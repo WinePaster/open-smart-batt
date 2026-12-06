@@ -440,11 +440,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get capacitorSelfCheckFailedResultSnack =>
-      '檢測未通過，而且電容沒有回到正常輸出。可以按「恢復電容輸出」再試一次，並建議送經銷商檢查。';
+      '檢測未通過，而且電容沒有回到正常輸出。可以按「恢復電容輸出」再試一次；若一直無法恢復，裝置可能已因連續未通過而自行鎖定，App 無法解除，請送經銷商檢查。';
 
   @override
   String get capacitorSelfCheckFailedRestoredSnack =>
-      '檢測未通過 —— 已恢復電容輸出。建議送經銷商檢查這顆電容。';
+      '檢測未通過 —— 已恢復電容輸出。請不要反覆檢測：連續未通過數次後，裝置可能會自行鎖定，鎖定後 App 無法解除。建議送經銷商檢查這顆電容。';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogTitle => '這顆電容上次檢測未通過';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogBody =>
+      '這顆電容上一次檢測沒有通過。\n\n連續未通過數次後，裝置可能會自行鎖定：輸出保持切斷，而且 App 無法解除。\n\n除非問題已經排除，否則不建議再檢測；建議先送經銷商檢查。';
+
+  @override
+  String get capacitorSelfCheckRepeatDialogConfirm => '仍要再檢測';
 
   @override
   String get controlRestoreCapacitorOutput => '恢復電容輸出';
