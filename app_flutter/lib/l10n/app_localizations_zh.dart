@@ -212,7 +212,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get captureMarkHeading => '標記你正在做的事';
 
   @override
-  String get captureMarkSub => '在診斷日誌寫入一行，讓我們分得出哪一段讀數對應哪個情境。';
+  String get captureMarkSub => '在日誌標記現在的情境，方便對照讀數。';
 
   @override
   String captureMarkSaved(String label) {
@@ -1288,22 +1288,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsConnectionHeading => '連線';
 
   @override
+  String get settingsInfoButtonLabel => '說明';
+
+  @override
   String get settingsAutoReconnectLabel => '自動連線';
 
   @override
-  String get settingsAutoReconnectSub =>
-      '斷線時自己連回，點進某台裝置時也會自己連上。開 App 時要不要自己連，由「多裝置連接管理」決定。關閉後只連你按的。';
+  String get settingsAutoReconnectInfo =>
+      '開 App 時要不要自動連，看下面的「多裝置連接管理」。簡易模式例外：會連上次那台。';
+
+  @override
+  String get settingsAutoReconnectSub => '斷線自動重連、點進裝置自動連；關閉則只連你按的。';
 
   @override
   String get settingsBackgroundMonitorLabel => '背景持續監看';
 
   @override
-  String get settingsBackgroundMonitorSubAndroid =>
-      '螢幕關閉或切到其他 App 時仍持續記錄，連線期間會顯示一則常駐通知。若開啟後資料仍會停更，請到系統設定把本 App 排除在電池最佳化之外。';
+  String get settingsBackgroundMonitorInfoAndroid =>
+      '連線時會有一則常駐通知。若資料仍會停更，請到系統設定把本 App 排除在電池最佳化之外。';
 
   @override
-  String get settingsBackgroundMonitorSubIos =>
-      'App 在背景或螢幕關閉時，連線可維持的時段會照常記錄。背景執行受 iOS 系統排程與低耗電模式影響，不保證連線一直維持；連線中斷的時段不會有紀錄。開啟會增加耗電。';
+  String get settingsBackgroundMonitorSubAndroid => '關螢幕或切到其他 App 時仍繼續記錄。';
+
+  @override
+  String get settingsBackgroundMonitorInfoIos =>
+      '受 iOS 排程與低耗電模式影響，不保證一直連著；斷線的時段不會有紀錄。';
+
+  @override
+  String get settingsBackgroundMonitorSubIos => '在背景時，連線可維持的時段照常記錄；較耗電。';
 
   @override
   String get settingsKeepAwakeLabel => '連線時保持螢幕喚醒';
@@ -1315,8 +1327,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsScanRssiLabel => '搜尋訊號門檻';
 
   @override
-  String get settingsScanRssiSub =>
-      '只影響「搜尋裝置」清單：訊號比門檻弱的裝置不顯示。已存裝置與自動連線不受影響。數字越接近 0，訊號越強。';
+  String get settingsScanRssiInfo => '只影響搜尋清單；已存裝置與自動連線不受影響。數字越接近 0，訊號越強。';
+
+  @override
+  String get settingsScanRssiSub => '比門檻弱的裝置不列入搜尋清單。';
 
   @override
   String get settingsScanRssiOff => '不限制';
@@ -1357,7 +1371,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAppModeLabel => '模式';
 
   @override
-  String get settingsAppModeSub => '簡易模式會把「主頁」從底部選單移除，速度偵測與 G 值錶也會一併停用。';
+  String get settingsAppModeSub => '簡易模式沒有主頁，速度與 G 值錶停用。';
 
   @override
   String get settingsAppModePersonal => '個人';
@@ -1399,8 +1413,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAllowLandscapeLabel => '允許橫式畫面';
 
   @override
-  String get settingsAllowLandscapeSub =>
-      '讓手機或小尺寸車機可以橫放使用；平板與大部分車機的大螢幕本來就可以橫式。';
+  String get settingsAllowLandscapeInfo => '平板和多數車機的大螢幕本來就能橫放。';
+
+  @override
+  String get settingsAllowLandscapeSub => '讓手機或小車機也能橫放。';
 
   @override
   String get settingsAccentThemeLabel => '主題色彩';
@@ -1537,7 +1553,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGMeterLabel => 'G 值錶';
 
   @override
-  String get settingsGMeterSub => '在主頁加上一張前後／橫向 G 值卡。需要先做一次校準。預設關閉。';
+  String get settingsGMeterSub => '主頁加一張 G 值卡，需先校準。預設關閉。';
 
   @override
   String get settingsGCalibrationLabel => '校準車架';
@@ -1646,8 +1662,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRetentionLabel => '歷史保留期限';
 
   @override
-  String get settingsRetentionSub =>
-      '連線時一律記錄；此設定決定舊資料保留多久。調短會立即刪除超出範圍的紀錄，且無法復原。';
+  String get settingsRetentionInfo => '連線時一定會記錄；這裡只決定留多久。';
+
+  @override
+  String get settingsRetentionSub => '舊紀錄留多久。調短會立刻刪除，無法復原。';
 
   @override
   String get retention30Days => '30 天';
@@ -1666,7 +1684,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsHistorySizeSub(String used, String perYear) {
-    return '目前 $used，照這個速度大約每年增加 $perYear。上面的保留期限可以控制它。';
+    return '目前 $used，約每年增加 $perYear。';
   }
 
   @override
@@ -1730,8 +1748,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRawPacketLogLabel => '記錄原始藍牙封包';
 
   @override
-  String get settingsRawPacketLogSub =>
-      '記錄 TX/RX 原始 hex，供回報問題或協助破解未知指令。預設開啟。內容含裝置自身的藍牙位址。';
+  String get settingsRawPacketLogInfo => '記錄收發的原始資料，用來回報問題或解讀未知指令。預設開啟。';
+
+  @override
+  String get settingsRawPacketLogSub => '記錄原始封包供回報問題；含裝置藍牙位址。';
 
   @override
   String get settingsLogMaxSizeLabel => '日誌容量上限';
@@ -1785,7 +1805,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReportLabel => '回報問題';
 
   @override
-  String get settingsReportSub => '把紀錄和你的說明打包成一個檔，用 LINE 或 Email 傳給我們';
+  String get settingsReportSub => '打包紀錄和說明，用 LINE 或 Email 傳給我們';
 
   @override
   String get reportDialogTitle => '回報問題';
@@ -2729,8 +2749,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get multiLinkSettingLabel => '多裝置連接管理';
 
   @override
-  String get multiLinkSettingSub =>
-      '開著時，開 App 會自己連上身邊已存的裝置，最多同時 3 台；行動電源會單獨連線。開啟後可在下方「車輛」把裝置分到各台車。';
+  String get multiLinkSettingInfo => '行動電源會單獨連線。開啟後可在下方「車輛」把裝置分到各台車。';
+
+  @override
+  String get multiLinkSettingSub => '開 App 自動連上附近已存的裝置，最多 3 台。';
 
   @override
   String get multiLinkPowerBankDialogTitle => '行動電源單獨連線';
@@ -2804,7 +2826,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vehicleSettingsLabel => '車輛';
 
   @override
-  String get vehicleSettingsSub => '把裝置分到車輛：主頁一次顯示並連線一台車（最多 5 台車、每台 3 個裝置）。';
+  String get vehicleSettingsSub => '把裝置分到各台車；主頁一次顯示並連一台車。';
 
   @override
   String vehicleSettingsSummary(String names, int count) {

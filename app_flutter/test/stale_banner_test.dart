@@ -109,10 +109,14 @@ void main() {
   });
 
   group('the platform-specific explanation lives in Settings', () {
+    // design 0114: each variant is a one-line caption plus the ⓘ text behind
+    // it; the promises below hold for the pair, as the user can read both.
     test('the two variants say different things and name their platform', () {
       final en = AppLocalizationsEn();
-      final ios = en.settingsBackgroundMonitorSubIos;
-      final android = en.settingsBackgroundMonitorSubAndroid;
+      final ios = '${en.settingsBackgroundMonitorSubIos} '
+          '${en.settingsBackgroundMonitorInfoIos}';
+      final android = '${en.settingsBackgroundMonitorSubAndroid} '
+          '${en.settingsBackgroundMonitorInfoAndroid}';
       expect(ios, isNot(android));
       // The iOS copy must not send the user hunting for an Android setting —
       // that was the whole defect.
@@ -129,10 +133,16 @@ void main() {
       // with the system's limits and the honest gaps said out loud. This
       // replaces the old "points at something that actually works" test; what
       // works changed, and so did what may be claimed.
-      final en = AppLocalizationsEn().settingsBackgroundMonitorSubIos;
-      final zh = AppLocalizationsZh().settingsBackgroundMonitorSubIos;
-      expect(en, contains('as long as the connection can be maintained'));
-      expect(zh, contains('連線可維持'));
+      final enL = AppLocalizationsEn();
+      final zhL = AppLocalizationsZh();
+      final en = '${enL.settingsBackgroundMonitorSubIos} '
+          '${enL.settingsBackgroundMonitorInfoIos}';
+      final zh = '${zhL.settingsBackgroundMonitorSubIos} '
+          '${zhL.settingsBackgroundMonitorInfoIos}';
+      // The promise itself stays on the visible line (design 0114 Q3).
+      expect(enL.settingsBackgroundMonitorSubIos,
+          contains('as long as the connection can be maintained'));
+      expect(zhL.settingsBackgroundMonitorSubIos, contains('連線可維持'));
       // The limits are named, not hidden.
       expect(en, contains('Low Power Mode'));
       expect(zh, contains('低耗電模式'));

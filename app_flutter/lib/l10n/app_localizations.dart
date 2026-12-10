@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureMarkSub.
   ///
   /// In en, this message translates to:
-  /// **'Writes one line into the diagnostic log so we can tell which reading belongs to which situation.'**
+  /// **'Marks the current situation in the log, to match it to readings.'**
   String get captureMarkSub;
 
   /// No description provided for @captureMarkSaved.
@@ -2156,16 +2156,28 @@ abstract class AppLocalizations {
   /// **'Connection'**
   String get settingsConnectionHeading;
 
+  /// design 0114. Tooltip and screen-reader hint of the ⓘ on a settings row.
+  ///
+  /// In en, this message translates to:
+  /// **'More info'**
+  String get settingsInfoButtonLabel;
+
   /// No description provided for @settingsAutoReconnectLabel.
   ///
   /// In en, this message translates to:
   /// **'Auto-connect'**
   String get settingsAutoReconnectLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsAutoReconnectSub settings row; the row keeps the one-line settingsAutoReconnectSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Whether it connects when the app starts is set by “Multi-device connection management” below. Simple mode is the exception: it connects the last-used device.'**
+  String get settingsAutoReconnectInfo;
+
   /// No description provided for @settingsAutoReconnectSub.
   ///
   /// In en, this message translates to:
-  /// **'Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.'**
+  /// **'Reconnects after a drop and connects when you open a device. Off: only what you tap.'**
   String get settingsAutoReconnectSub;
 
   /// No description provided for @settingsBackgroundMonitorLabel.
@@ -2174,16 +2186,28 @@ abstract class AppLocalizations {
   /// **'Keep monitoring in the background'**
   String get settingsBackgroundMonitorLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsBackgroundMonitorSubAndroid settings row; the row keeps the one-line settingsBackgroundMonitorSubAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'A notification stays up while connected. If readings still stop, exclude this app from battery optimisation in system settings.'**
+  String get settingsBackgroundMonitorInfoAndroid;
+
   /// No description provided for @settingsBackgroundMonitorSubAndroid.
   ///
   /// In en, this message translates to:
-  /// **'Keeps recording while the screen is off or you switch apps; a persistent notification is shown while connected. If readings still stop, exclude this app from battery optimisation in system settings.'**
+  /// **'Keeps recording with the screen off or in another app.'**
   String get settingsBackgroundMonitorSubAndroid;
+
+  /// design 0114. Opened from the ⓘ on the settingsBackgroundMonitorSubIos settings row; the row keeps the one-line settingsBackgroundMonitorSubIos.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS scheduling and Low Power Mode decide, so the link may drop; time without it is not recorded.'**
+  String get settingsBackgroundMonitorInfoIos;
 
   /// No description provided for @settingsBackgroundMonitorSubIos.
   ///
   /// In en, this message translates to:
-  /// **'While the app is in the background or the screen is off, recording continues for as long as the connection can be maintained. Background execution is subject to iOS scheduling and Low Power Mode, so the link is not guaranteed to stay up; periods where it is down are not recorded. Enabling this increases battery use.'**
+  /// **'Records in the background as long as the connection can be maintained; uses more battery.'**
   String get settingsBackgroundMonitorSubIos;
 
   /// No description provided for @settingsKeepAwakeLabel.
@@ -2204,10 +2228,16 @@ abstract class AppLocalizations {
   /// **'Search signal threshold'**
   String get settingsScanRssiLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsScanRssiSub settings row; the row keeps the one-line settingsScanRssiSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the Search list is affected; saved devices and auto-connect are not. Closer to 0 means a stronger signal.'**
+  String get settingsScanRssiInfo;
+
   /// No description provided for @settingsScanRssiSub.
   ///
   /// In en, this message translates to:
-  /// **'Only affects the Search list: devices weaker than this are not shown. Saved devices and auto-connect are not affected. The closer to 0, the stronger the signal.'**
+  /// **'Devices weaker than this stay out of the Search list.'**
   String get settingsScanRssiSub;
 
   /// No description provided for @settingsScanRssiOff.
@@ -2273,7 +2303,7 @@ abstract class AppLocalizations {
   /// It names ALL THREE consequences, not just the tab. Design 0063 Q3 ruled the two features are genuinely disabled rather than merely hidden, so a sub-line mentioning only the tab would leave the user to discover the rest by finding two switches they cannot touch. This row sits FIRST in the card because it changes the availability of two rows below it, and a control should be read before what it governs.
   ///
   /// In en, this message translates to:
-  /// **'Simple mode removes 主頁 (Home) from the bottom menu, and turns off speed detection and the G meter with it.'**
+  /// **'Simple mode has no Home; speed and the G meter are off.'**
   String get settingsAppModeSub;
 
   /// No description provided for @settingsAppModePersonal.
@@ -2354,10 +2384,16 @@ abstract class AppLocalizations {
   /// **'Allow landscape'**
   String get settingsAllowLandscapeLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsAllowLandscapeSub settings row; the row keeps the one-line settingsAllowLandscapeSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Tablets and most large car screens can always turn.'**
+  String get settingsAllowLandscapeInfo;
+
   /// No description provided for @settingsAllowLandscapeSub.
   ///
   /// In en, this message translates to:
-  /// **'Lets the app turn sideways on this phone or a small car screen. Large screens (tablets, most car screens) can always turn.'**
+  /// **'Lets a phone or a small car screen turn sideways.'**
   String get settingsAllowLandscapeSub;
 
   /// No description provided for @settingsAccentThemeLabel.
@@ -2621,7 +2657,7 @@ abstract class AppLocalizations {
   /// Sub-line of the G meter switch. It names the calibration because a user who turns this on and sees nothing has hit exactly that. 🔴 REWRITTEN 2026-08-09 (design 0051): it used to name the 'Riding' watchface, which no longer carries this card — or exists as a choice. Same reasoning as settingsSpeedDetectionSub.
   ///
   /// In en, this message translates to:
-  /// **'Add a longitudinal / lateral G card to the home page. Needs a one-off calibration. Off by default.'**
+  /// **'Adds a G card to Home; needs a calibration. Off by default.'**
   String get settingsGMeterSub;
 
   /// Label of the calibration row, under the switch. It both starts a first calibration and redoes an existing one (design 0045 section 3.5 - the wizard lives in Settings, never on the dashboard).
@@ -2828,10 +2864,16 @@ abstract class AppLocalizations {
   /// **'Keep history for'**
   String get settingsRetentionLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsRetentionSub settings row; the row keeps the one-line settingsRetentionSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording while connected never stops; this only sets how long records are kept.'**
+  String get settingsRetentionInfo;
+
   /// No description provided for @settingsRetentionSub.
   ///
   /// In en, this message translates to:
-  /// **'Telemetry is always recorded while connected; this decides how long it is kept. Shortening it deletes older records immediately and cannot be undone.'**
+  /// **'How long old records stay. Shortening deletes at once, with no undo.'**
   String get settingsRetentionSub;
 
   /// No description provided for @retention30Days.
@@ -2867,7 +2909,7 @@ abstract class AppLocalizations {
   /// Both figures are estimates from this phone's own data - rows so far, and the rate they arrived at. Never shown as 0.
   ///
   /// In en, this message translates to:
-  /// **'Currently {used}; grows by roughly {perYear} a year at this rate. The retention setting above controls this.'**
+  /// **'Currently {used}; about {perYear} more a year.'**
   String settingsHistorySizeSub(String used, String perYear);
 
   /// Used when there is under a day of history, which is too short a span to extrapolate a yearly rate from honestly.
@@ -2978,10 +3020,16 @@ abstract class AppLocalizations {
   /// **'Log raw Bluetooth packets'**
   String get settingsRawPacketLogLabel;
 
+  /// design 0114. Opened from the ⓘ on the settingsRawPacketLogSub settings row; the row keeps the one-line settingsRawPacketLogSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw sent and received data, for bug reports or decoding unknown commands. On by default.'**
+  String get settingsRawPacketLogInfo;
+
   /// No description provided for @settingsRawPacketLogSub.
   ///
   /// In en, this message translates to:
-  /// **'Logs raw TX/RX hex for reporting issues or helping decode unknown commands. On by default. Includes the device\'s own Bluetooth address.'**
+  /// **'Logs raw packets for bug reports; includes the device\'s Bluetooth address.'**
   String get settingsRawPacketLogSub;
 
   /// No description provided for @settingsLogMaxSizeLabel.
@@ -3077,7 +3125,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReportSub.
   ///
   /// In en, this message translates to:
-  /// **'Packs your records and a note into one file to send us by LINE or email'**
+  /// **'Packs records and a note to send us by LINE or email'**
   String get settingsReportSub;
 
   /// No description provided for @reportDialogTitle.
@@ -4786,10 +4834,16 @@ abstract class AppLocalizations {
   /// **'Multi-device connection management'**
   String get multiLinkSettingLabel;
 
+  /// design 0114. Opened from the ⓘ on the multiLinkSettingSub settings row; the row keeps the one-line multiLinkSettingSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A power bank connects on its own. Once on, group devices under “Vehicles” below.'**
+  String get multiLinkSettingInfo;
+
   /// design 0103. Subtitle of the multi-link switch. Never say a power bank is 'not supported' (0046a §5.5).
   ///
   /// In en, this message translates to:
-  /// **'When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.'**
+  /// **'Starting the app connects nearby saved devices, up to 3.'**
   String get multiLinkSettingSub;
 
   /// design 0103 D2. Title of the prompt shown before opening a power bank's page while other devices are connected.
@@ -4921,7 +4975,7 @@ abstract class AppLocalizations {
   /// design 0106. Subtitle of the Vehicles settings row.
   ///
   /// In en, this message translates to:
-  /// **'Group devices by vehicle: the home page shows and connects one vehicle at a time (up to 5 vehicles, 3 devices each).'**
+  /// **'Group devices by vehicle; Home shows and connects one vehicle at a time.'**
   String get vehicleSettingsSub;
 
   /// design 0106 mock ⑨. Subtitle of the Vehicles settings row once a car exists: the car names, then how many.

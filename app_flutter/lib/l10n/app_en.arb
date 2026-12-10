@@ -145,7 +145,7 @@
     }
   },
   "captureMarkHeading": "Mark what you are doing",
-  "captureMarkSub": "Writes one line into the diagnostic log so we can tell which reading belongs to which situation.",
+  "captureMarkSub": "Marks the current situation in the log, to match it to readings.",
   "captureMarkSaved": "Marked: {label}",
   "@captureMarkSaved": {
     "placeholders": {
@@ -1009,15 +1009,35 @@
   "historyStatusEvent": "Event",
   "historyChartInsufficientData": "Too short a span to chart yet",
   "settingsConnectionHeading": "Connection",
+  "settingsInfoButtonLabel": "More info",
+  "@settingsInfoButtonLabel": {
+    "description": "design 0114. Tooltip and screen-reader hint of the ⓘ on a settings row."
+  },
   "settingsAutoReconnectLabel": "Auto-connect",
-  "settingsAutoReconnectSub": "Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.",
+  "settingsAutoReconnectInfo": "Whether it connects when the app starts is set by “Multi-device connection management” below. Simple mode is the exception: it connects the last-used device.",
+  "@settingsAutoReconnectInfo": {
+    "description": "design 0114. Opened from the ⓘ on the settingsAutoReconnectSub settings row; the row keeps the one-line settingsAutoReconnectSub."
+  },
+  "settingsAutoReconnectSub": "Reconnects after a drop and connects when you open a device. Off: only what you tap.",
   "settingsBackgroundMonitorLabel": "Keep monitoring in the background",
-  "settingsBackgroundMonitorSubAndroid": "Keeps recording while the screen is off or you switch apps; a persistent notification is shown while connected. If readings still stop, exclude this app from battery optimisation in system settings.",
-  "settingsBackgroundMonitorSubIos": "While the app is in the background or the screen is off, recording continues for as long as the connection can be maintained. Background execution is subject to iOS scheduling and Low Power Mode, so the link is not guaranteed to stay up; periods where it is down are not recorded. Enabling this increases battery use.",
+  "settingsBackgroundMonitorInfoAndroid": "A notification stays up while connected. If readings still stop, exclude this app from battery optimisation in system settings.",
+  "@settingsBackgroundMonitorInfoAndroid": {
+    "description": "design 0114. Opened from the ⓘ on the settingsBackgroundMonitorSubAndroid settings row; the row keeps the one-line settingsBackgroundMonitorSubAndroid."
+  },
+  "settingsBackgroundMonitorSubAndroid": "Keeps recording with the screen off or in another app.",
+  "settingsBackgroundMonitorInfoIos": "iOS scheduling and Low Power Mode decide, so the link may drop; time without it is not recorded.",
+  "@settingsBackgroundMonitorInfoIos": {
+    "description": "design 0114. Opened from the ⓘ on the settingsBackgroundMonitorSubIos settings row; the row keeps the one-line settingsBackgroundMonitorSubIos."
+  },
+  "settingsBackgroundMonitorSubIos": "Records in the background as long as the connection can be maintained; uses more battery.",
   "settingsKeepAwakeLabel": "Keep screen awake while connected",
   "settingsKeepAwakeSub": "Screen won't turn off automatically, handy for viewing while riding (active when connected)",
   "settingsScanRssiLabel": "Search signal threshold",
-  "settingsScanRssiSub": "Only affects the Search list: devices weaker than this are not shown. Saved devices and auto-connect are not affected. The closer to 0, the stronger the signal.",
+  "settingsScanRssiInfo": "Only the Search list is affected; saved devices and auto-connect are not. Closer to 0 means a stronger signal.",
+  "@settingsScanRssiInfo": {
+    "description": "design 0114. Opened from the ⓘ on the settingsScanRssiSub settings row; the row keeps the one-line settingsScanRssiSub."
+  },
+  "settingsScanRssiSub": "Devices weaker than this stay out of the Search list.",
   "settingsScanRssiOff": "Any",
   "settingsScanRssiValue": "{dbm} dBm",
   "@settingsScanRssiValue": {
@@ -1062,7 +1082,7 @@
   "@settingsAppModeLabel": {
     "description": "design 0063. Deliberately just 'Mode' rather than 'App mode' or 'Display mode': it is the first row of the Display card and the sub-line says what it does. 🔴 The VALUE labels are the ones that were argued over — see settingsAppModeAdvanced."
   },
-  "settingsAppModeSub": "Simple mode removes 主頁 (Home) from the bottom menu, and turns off speed detection and the G meter with it.",
+  "settingsAppModeSub": "Simple mode has no Home; speed and the G meter are off.",
   "@settingsAppModeSub": {
     "description": "It names ALL THREE consequences, not just the tab. Design 0063 Q3 ruled the two features are genuinely disabled rather than merely hidden, so a sub-line mentioning only the tab would leave the user to discover the rest by finding two switches they cannot touch. This row sits FIRST in the card because it changes the availability of two rows below it, and a control should be read before what it governs."
   },
@@ -1091,7 +1111,11 @@
   "@settingsAllowLandscapeLabel": {
     "description": "Design 0105 Q2 = B: an off-by-default switch that lets a phone (or a small car head unit) turn to landscape. Windows whose shortest side is 600 dp or more allow landscape without it (Q3 = A)."
   },
-  "settingsAllowLandscapeSub": "Lets the app turn sideways on this phone or a small car screen. Large screens (tablets, most car screens) can always turn.",
+  "settingsAllowLandscapeInfo": "Tablets and most large car screens can always turn.",
+  "@settingsAllowLandscapeInfo": {
+    "description": "design 0114. Opened from the ⓘ on the settingsAllowLandscapeSub settings row; the row keeps the one-line settingsAllowLandscapeSub."
+  },
+  "settingsAllowLandscapeSub": "Lets a phone or a small car screen turn sideways.",
   "settingsAccentThemeLabel": "Accent colour",
   "settingsAccentThemeSub": "Two colours, not one — the second is what charts draw temperature with",
   "accentThemeAmber": "Amber",
@@ -1200,7 +1224,7 @@
   "@settingsGMeterLabel": {
     "description": "Label of the G meter master switch (design 0045 Q2). Independent of speed detection: it uses the accelerometer, not GPS."
   },
-  "settingsGMeterSub": "Add a longitudinal / lateral G card to the home page. Needs a one-off calibration. Off by default.",
+  "settingsGMeterSub": "Adds a G card to Home; needs a calibration. Off by default.",
   "@settingsGMeterSub": {
     "description": "Sub-line of the G meter switch. It names the calibration because a user who turns this on and sees nothing has hit exactly that. 🔴 REWRITTEN 2026-08-09 (design 0051): it used to name the 'Riding' watchface, which no longer carries this card — or exists as a choice. Same reasoning as settingsSpeedDetectionSub."
   },
@@ -1321,7 +1345,11 @@
   "settingsLanguageSystem": "System",
   "settingsDataHeading": "Data",
   "settingsRetentionLabel": "Keep history for",
-  "settingsRetentionSub": "Telemetry is always recorded while connected; this decides how long it is kept. Shortening it deletes older records immediately and cannot be undone.",
+  "settingsRetentionInfo": "Recording while connected never stops; this only sets how long records are kept.",
+  "@settingsRetentionInfo": {
+    "description": "design 0114. Opened from the ⓘ on the settingsRetentionSub settings row; the row keeps the one-line settingsRetentionSub."
+  },
+  "settingsRetentionSub": "How long old records stay. Shortening deletes at once, with no undo.",
   "retention30Days": "30 days",
   "retention90Days": "90 days",
   "retention365Days": "1 year",
@@ -1330,7 +1358,7 @@
   "@settingsHistorySizeLabel": {
     "description": "design 0061 T8c. Per-second storage costs roughly 360 MB a unit a year against 6 MB before, and existing phones keep 'forever', so the retention control above this needs a number beside it to be a real choice."
   },
-  "settingsHistorySizeSub": "Currently {used}; grows by roughly {perYear} a year at this rate. The retention setting above controls this.",
+  "settingsHistorySizeSub": "Currently {used}; about {perYear} more a year.",
   "@settingsHistorySizeSub": {
     "description": "Both figures are estimates from this phone's own data - rows so far, and the rate they arrived at. Never shown as 0.",
     "placeholders": {
@@ -1376,7 +1404,11 @@
   "rawLogContentsDialogBody": "Raw packet logging is on, so this file includes the frames the device sent — and one of them is the device reporting its own Bluetooth hardware address.\n\nThis is your own hardware, not personal data, and the device already broadcasts it to anything in range. It is kept in the file on purpose: removing it would break the frame checksums that make a capture usable as evidence.\n\nJust be aware of it before posting the file somewhere public.",
   "rawLogContentsContinue": "Got it, export",
   "settingsRawPacketLogLabel": "Log raw Bluetooth packets",
-  "settingsRawPacketLogSub": "Logs raw TX/RX hex for reporting issues or helping decode unknown commands. On by default. Includes the device's own Bluetooth address.",
+  "settingsRawPacketLogInfo": "Raw sent and received data, for bug reports or decoding unknown commands. On by default.",
+  "@settingsRawPacketLogInfo": {
+    "description": "design 0114. Opened from the ⓘ on the settingsRawPacketLogSub settings row; the row keeps the one-line settingsRawPacketLogSub."
+  },
+  "settingsRawPacketLogSub": "Logs raw packets for bug reports; includes the device's Bluetooth address.",
   "settingsLogMaxSizeLabel": "Log size limit",
   "settingsLogMaxSizeSub": "Automatically rotates and overwrites when exceeded",
   "settingsLogMaxUnlimited": "Unlimited",
@@ -1418,7 +1450,7 @@
   "@settingsReportLabel": {
     "description": "design 0100 \u2014 Settings \u203a Data, first row: one tap packs the CSV, the diagnostic log and a note into one zip."
   },
-  "settingsReportSub": "Packs your records and a note into one file to send us by LINE or email",
+  "settingsReportSub": "Packs records and a note to send us by LINE or email",
   "reportDialogTitle": "Report a problem",
   "reportDialogBody": "This makes one zip file holding your data records (CSV), the diagnostic log, and the note you write below. After \u201cSend\u201d, choose the app to send it with.",
   "reportNoteHint": "What happened? (which vehicle, which battery, when)",
@@ -1912,7 +1944,11 @@
   "@multiLinkSettingLabel": {
     "description": "design 0103. Settings switch for multi-device links. In every build since 2026-11-13 (0103 stage 6); a new install starts with it on, an upgrade keeps the user's choice (design 0113)."
   },
-  "multiLinkSettingSub": "When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.",
+  "multiLinkSettingInfo": "A power bank connects on its own. Once on, group devices under “Vehicles” below.",
+  "@multiLinkSettingInfo": {
+    "description": "design 0114. Opened from the ⓘ on the multiLinkSettingSub settings row; the row keeps the one-line multiLinkSettingSub."
+  },
+  "multiLinkSettingSub": "Starting the app connects nearby saved devices, up to 3.",
   "@multiLinkSettingSub": {
     "description": "design 0103. Subtitle of the multi-link switch. Never say a power bank is 'not supported' (0046a \u00a75.5)."
   },
@@ -2021,7 +2057,7 @@
   "@vehicleSettingsLabel": {
     "description": "design 0106. Settings row under the multi-device switch; opens the vehicle list. Only shown while the switch is on."
   },
-  "vehicleSettingsSub": "Group devices by vehicle: the home page shows and connects one vehicle at a time (up to 5 vehicles, 3 devices each).",
+  "vehicleSettingsSub": "Group devices by vehicle; Home shows and connects one vehicle at a time.",
   "@vehicleSettingsSub": {
     "description": "design 0106. Subtitle of the Vehicles settings row."
   },

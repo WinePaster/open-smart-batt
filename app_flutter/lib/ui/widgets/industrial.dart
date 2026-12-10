@@ -10,7 +10,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:open_smart_batt/l10n/app_localizations.dart';
+
 import '../../theme/app_theme.dart';
+import 'info_sheet.dart';
 
 export 'industrial_card.dart' show IndustrialCard, CardHeading;
 
@@ -315,10 +318,17 @@ class SettingsRow extends StatelessWidget {
     this.subHighlight = false,
     required this.trailing,
     this.last = false,
+    this.info,
   });
 
   final String label;
   final String? sub;
+
+  /// design 0114: the longer explanation, behind an ⓘ next to [label]. Tapping
+  /// anywhere in the text area (label, ⓘ, [sub]) opens it in an info sheet
+  /// titled [label]; [trailing] keeps its own taps, so opening the
+  /// explanation never flips a switch. Null keeps the row exactly as it was.
+  final String? info;
 
   /// Render the (tail of the) sub-caption in amber — used for "DEFAULT OFF".
   final bool subHighlight;
@@ -338,32 +348,90 @@ class SettingsRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 13, color: context.colors.text),
-                ),
-                if (sub != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    sub!,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.5,
-                      color: subHighlight
-                          ? context.accent.accent
-                          : context.colors.muted,
+            child: _infoTap(
+              context,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (info == null)
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: context.colors.text,
+                      ),
+                    )
+                  else
+                    // The ⓘ rides inside the label's own text (a WidgetSpan),
+                    // so on a narrow row it wraps like one more character
+                    // instead of overflowing (text_size_test, 320 pt).
+                    Text.rich(
+                      TextSpan(
+                        text: label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.colors.text,
+                        ),
+                        children: [
+                          const TextSpan(text: ' '),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Tooltip(
+                              message: AppLocalizations.of(
+                                context,
+                              ).settingsInfoButtonLabel,
+                              child: Icon(
+                                Icons.info_outline,
+                                key: const ValueKey('settings-row-info'),
+                                size: 16,
+                                color: context.colors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  if (sub != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      sub!,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.5,
+                        color: subHighlight
+                            ? context.accent.accent
+                            : context.colors.muted,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 12),
           trailing,
         ],
+      ),
+    );
+  }
+
+  /// The text area itself when there is no [info]; otherwise the same area as
+  /// one button that opens it — far larger than the 16 dp icon, which is only
+  /// the cue (design 0114 R2).
+  Widget _infoTap(BuildContext context, Widget child) {
+    final text = info;
+    if (text == null) return child;
+    return Semantics(
+      button: true,
+      hint: AppLocalizations.of(context).settingsInfoButtonLabel,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => showInfoSheet(
+          context,
+          title: label,
+          body: Text(text, style: infoSheetBodyStyle(context)),
+        ),
+        child: child,
       ),
     );
   }

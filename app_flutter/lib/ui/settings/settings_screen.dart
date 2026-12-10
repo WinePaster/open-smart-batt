@@ -103,11 +103,82 @@ class _ConnectionCard extends StatelessWidget {
           SettingsRow(
             label: l10n.settingsAutoReconnectLabel,
             sub: l10n.settingsAutoReconnectSub,
+            info: l10n.settingsAutoReconnectInfo,
             trailing: _Toggle(
               value: s.autoReconnect,
               onChanged: s.setAutoReconnect,
             ),
           ),
+          // design 0103: the multi-device switch — here, directly under
+          // 自動連線, since design 0114 Q5 (it used to sit under 診斷 / 開發者
+          // from its experiment days; 自動連線's ⓘ now points at it).
+          // Every build carries it since
+          // 0103 stage 6 (2026-11-13); `multiLink` is null only in a build made
+          // with --dart-define=OSB_MULTILINK=false. A new install starts with
+          // it on, an upgrade keeps the user's choice (design 0113).
+          //
+          // Listens to the controller itself rather than looking it up as a
+          // provider: a surface mounted without the provider (a test harness, a
+          // future route outside the shell) must not throw in a flag-on build.
+          if (context.watch<ConnectionController>().multiLink case final ml?)
+            Builder(builder: (context) {
+              // design 0107: simple mode withholds multi-link the way it
+              // withholds speed detection (design 0063 Q9) — the row shows the
+              // STORED switch, cannot be flipped, and says why.
+              final simple = context.select<SettingsController, bool>(
+                  (s) => s.mode == AppMode.advanced);
+              return SettingsRow(
+                label: l10n.multiLinkSettingLabel,
+                sub: simple
+                    ? l10n.settingsDisabledByAdvancedMode
+                    : l10n.multiLinkSettingSub,
+                info: simple ? null : l10n.multiLinkSettingInfo,
+                trailing: ListenableBuilder(
+                  listenable: ml,
+                  builder: (_, _) => _Toggle(
+                      value: ml.enabled,
+                      onChanged: simple ? null : ml.setEnabled),
+                ),
+              );
+            }),
+          // design 0106 Phase 4 (mock ⑨): the vehicle list, directly under the
+          // switch it depends on — and only while that switch is on, so a user
+          // who never turned the experiment on sees no new row (mock ⑧).
+          if (context.watch<ConnectionController>().multiLink case final ml?)
+            ListenableBuilder(
+              listenable: ml,
+              // design 0107: hidden while simple mode holds vehicles off.
+              builder: (context, _) => !ml.active
+                  ? const SizedBox.shrink()
+                  // Mock ⑨: a plain settings row (it belongs to the switch
+                  // above it, not to the cyan tool links below), whose caption
+                  // turns into 「A 車、B 車 · 2 台」 once a car exists.
+                  : InkWell(
+                      key: const ValueKey('settings-vehicles'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const VehiclesPage()),
+                      ),
+                      child: Builder(builder: (context) {
+                        final cars =
+                            context.watch<VehicleController?>()?.cars ??
+                                const <Vehicle>[];
+                        return SettingsRow(
+                          label: l10n.vehicleSettingsLabel,
+                          sub: cars.isEmpty
+                              ? l10n.vehicleSettingsSub
+                              : l10n.vehicleSettingsSummary(
+                                  [
+                                    for (final v in cars)
+                                      vehicleDisplayName(l10n, v),
+                                  ].join('、'),
+                                  cars.length),
+                          trailing: Icon(Icons.chevron_right,
+                              size: 16, color: context.colors.muted),
+                        );
+                      }),
+                    ),
+            ),
           // Background execution and keeping the screen on are two different
           // things. They shared one setting while the wakelock was the only
           // mitigation available; now they are separate.
@@ -124,6 +195,9 @@ class _ConnectionCard extends StatelessWidget {
             sub: Platform.isIOS
                 ? l10n.settingsBackgroundMonitorSubIos
                 : l10n.settingsBackgroundMonitorSubAndroid,
+            info: Platform.isIOS
+                ? l10n.settingsBackgroundMonitorInfoIos
+                : l10n.settingsBackgroundMonitorInfoAndroid,
             trailing: _Toggle(
               value: s.backgroundMonitoring,
               onChanged: s.setBackgroundMonitoring,
@@ -165,6 +239,7 @@ class _ScanRssiRow extends StatelessWidget {
       child: _StepperRow(
         label: l10n.settingsScanRssiLabel,
         sub: l10n.settingsScanRssiSub,
+        info: l10n.settingsScanRssiInfo,
         value: v == null ? l10n.settingsScanRssiOff : l10n.settingsScanRssiValue('$v'),
         last: true,
         onDown: at > 0 ? () => s.setScanRssiMin(steps[at - 1]) : null,
@@ -248,6 +323,7 @@ class _DisplayCard extends StatelessWidget {
             key: const ValueKey('settings-allow-landscape'),
             label: l10n.settingsAllowLandscapeLabel,
             sub: l10n.settingsAllowLandscapeSub,
+            info: l10n.settingsAllowLandscapeInfo,
             trailing: _Toggle(
               value: s.allowLandscape,
               onChanged: s.setAllowLandscape,
@@ -875,10 +951,14 @@ class _StepperRow extends StatelessWidget {
     required this.onDown,
     required this.onUp,
     this.last = false,
+    this.info,
   });
 
   final String label;
   final String sub;
+
+  /// design 0114: passed through to [SettingsRow.info].
+  final String? info;
   final String value;
   final VoidCallback? onDown;
   final VoidCallback? onUp;
@@ -890,6 +970,7 @@ class _StepperRow extends StatelessWidget {
     return SettingsRow(
       label: label,
       sub: sub,
+      info: info,
       last: last,
       trailing: Container(
         decoration: BoxDecoration(
@@ -1117,6 +1198,7 @@ class _DataCardState extends State<_DataCard> {
           SettingsRow(
             label: l10n.settingsRetentionLabel,
             sub: l10n.settingsRetentionSub,
+            info: l10n.settingsRetentionInfo,
             trailing: SegmentedControl<RetentionPolicy>(
               selected: s.retention,
               onChanged: s.setRetention,
@@ -1436,6 +1518,7 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
           SettingsRow(
             label: l10n.settingsRawPacketLogLabel,
             sub: l10n.settingsRawPacketLogSub,
+            info: l10n.settingsRawPacketLogInfo,
             subHighlight: true,
             trailing: _Toggle(
               value: s.rawPacketLog,
@@ -1458,72 +1541,6 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
               ],
             ),
           ),
-          // design 0103: the multi-device switch. Every build carries it since
-          // 0103 stage 6 (2026-11-13); `multiLink` is null only in a build made
-          // with --dart-define=OSB_MULTILINK=false. A new install starts with
-          // it on, an upgrade keeps the user's choice (design 0113).
-          //
-          // Listens to the controller itself rather than looking it up as a
-          // provider: a surface mounted without the provider (a test harness, a
-          // future route outside the shell) must not throw in a flag-on build.
-          if (context.watch<ConnectionController>().multiLink case final ml?)
-            Builder(builder: (context) {
-              // design 0107: simple mode withholds multi-link the way it
-              // withholds speed detection (design 0063 Q9) — the row shows the
-              // STORED switch, cannot be flipped, and says why.
-              final simple = context.select<SettingsController, bool>(
-                  (s) => s.mode == AppMode.advanced);
-              return SettingsRow(
-                label: l10n.multiLinkSettingLabel,
-                sub: simple
-                    ? l10n.settingsDisabledByAdvancedMode
-                    : l10n.multiLinkSettingSub,
-                trailing: ListenableBuilder(
-                  listenable: ml,
-                  builder: (_, _) => _Toggle(
-                      value: ml.enabled,
-                      onChanged: simple ? null : ml.setEnabled),
-                ),
-              );
-            }),
-          // design 0106 Phase 4 (mock ⑨): the vehicle list, directly under the
-          // switch it depends on — and only while that switch is on, so a user
-          // who never turned the experiment on sees no new row (mock ⑧).
-          if (context.watch<ConnectionController>().multiLink case final ml?)
-            ListenableBuilder(
-              listenable: ml,
-              // design 0107: hidden while simple mode holds vehicles off.
-              builder: (context, _) => !ml.active
-                  ? const SizedBox.shrink()
-                  // Mock ⑨: a plain settings row (it belongs to the switch
-                  // above it, not to the cyan tool links below), whose caption
-                  // turns into 「A 車、B 車 · 2 台」 once a car exists.
-                  : InkWell(
-                      key: const ValueKey('settings-vehicles'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => const VehiclesPage()),
-                      ),
-                      child: Builder(builder: (context) {
-                        final cars =
-                            context.watch<VehicleController?>()?.cars ??
-                                const <Vehicle>[];
-                        return SettingsRow(
-                          label: l10n.vehicleSettingsLabel,
-                          sub: cars.isEmpty
-                              ? l10n.vehicleSettingsSub
-                              : l10n.vehicleSettingsSummary(
-                                  [
-                                    for (final v in cars)
-                                      vehicleDisplayName(l10n, v),
-                                  ].join('、'),
-                                  cars.length),
-                          trailing: Icon(Icons.chevron_right,
-                              size: 16, color: context.colors.muted),
-                        );
-                      }),
-                    ),
-            ),
           // The guided capture run lives in Diagnostics rather than on the
           // dashboard because it is a deliberate procedure, not a quick action —
           // the dashboard bar covers spontaneous marking.

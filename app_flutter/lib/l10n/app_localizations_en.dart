@@ -220,7 +220,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureMarkSub =>
-      'Writes one line into the diagnostic log so we can tell which reading belongs to which situation.';
+      'Marks the current situation in the log, to match it to readings.';
 
   @override
   String captureMarkSaved(String label) {
@@ -1373,23 +1373,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsConnectionHeading => 'Connection';
 
   @override
+  String get settingsInfoButtonLabel => 'More info';
+
+  @override
   String get settingsAutoReconnectLabel => 'Auto-connect';
 
   @override
+  String get settingsAutoReconnectInfo =>
+      'Whether it connects when the app starts is set by “Multi-device connection management” below. Simple mode is the exception: it connects the last-used device.';
+
+  @override
   String get settingsAutoReconnectSub =>
-      'Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.';
+      'Reconnects after a drop and connects when you open a device. Off: only what you tap.';
 
   @override
   String get settingsBackgroundMonitorLabel =>
       'Keep monitoring in the background';
 
   @override
+  String get settingsBackgroundMonitorInfoAndroid =>
+      'A notification stays up while connected. If readings still stop, exclude this app from battery optimisation in system settings.';
+
+  @override
   String get settingsBackgroundMonitorSubAndroid =>
-      'Keeps recording while the screen is off or you switch apps; a persistent notification is shown while connected. If readings still stop, exclude this app from battery optimisation in system settings.';
+      'Keeps recording with the screen off or in another app.';
+
+  @override
+  String get settingsBackgroundMonitorInfoIos =>
+      'iOS scheduling and Low Power Mode decide, so the link may drop; time without it is not recorded.';
 
   @override
   String get settingsBackgroundMonitorSubIos =>
-      'While the app is in the background or the screen is off, recording continues for as long as the connection can be maintained. Background execution is subject to iOS scheduling and Low Power Mode, so the link is not guaranteed to stay up; periods where it is down are not recorded. Enabling this increases battery use.';
+      'Records in the background as long as the connection can be maintained; uses more battery.';
 
   @override
   String get settingsKeepAwakeLabel => 'Keep screen awake while connected';
@@ -1402,8 +1417,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsScanRssiLabel => 'Search signal threshold';
 
   @override
+  String get settingsScanRssiInfo =>
+      'Only the Search list is affected; saved devices and auto-connect are not. Closer to 0 means a stronger signal.';
+
+  @override
   String get settingsScanRssiSub =>
-      'Only affects the Search list: devices weaker than this are not shown. Saved devices and auto-connect are not affected. The closer to 0, the stronger the signal.';
+      'Devices weaker than this stay out of the Search list.';
 
   @override
   String get settingsScanRssiOff => 'Any';
@@ -1446,7 +1465,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAppModeSub =>
-      'Simple mode removes 主頁 (Home) from the bottom menu, and turns off speed detection and the G meter with it.';
+      'Simple mode has no Home; speed and the G meter are off.';
 
   @override
   String get settingsAppModePersonal => 'Personal';
@@ -1490,8 +1509,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAllowLandscapeLabel => 'Allow landscape';
 
   @override
+  String get settingsAllowLandscapeInfo =>
+      'Tablets and most large car screens can always turn.';
+
+  @override
   String get settingsAllowLandscapeSub =>
-      'Lets the app turn sideways on this phone or a small car screen. Large screens (tablets, most car screens) can always turn.';
+      'Lets a phone or a small car screen turn sideways.';
 
   @override
   String get settingsAccentThemeLabel => 'Accent colour';
@@ -1637,7 +1660,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsGMeterSub =>
-      'Add a longitudinal / lateral G card to the home page. Needs a one-off calibration. Off by default.';
+      'Adds a G card to Home; needs a calibration. Off by default.';
 
   @override
   String get settingsGCalibrationLabel => 'Calibrate mount';
@@ -1754,8 +1777,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRetentionLabel => 'Keep history for';
 
   @override
+  String get settingsRetentionInfo =>
+      'Recording while connected never stops; this only sets how long records are kept.';
+
+  @override
   String get settingsRetentionSub =>
-      'Telemetry is always recorded while connected; this decides how long it is kept. Shortening it deletes older records immediately and cannot be undone.';
+      'How long old records stay. Shortening deletes at once, with no undo.';
 
   @override
   String get retention30Days => '30 days';
@@ -1774,7 +1801,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsHistorySizeSub(String used, String perYear) {
-    return 'Currently $used; grows by roughly $perYear a year at this rate. The retention setting above controls this.';
+    return 'Currently $used; about $perYear more a year.';
   }
 
   @override
@@ -1841,8 +1868,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRawPacketLogLabel => 'Log raw Bluetooth packets';
 
   @override
+  String get settingsRawPacketLogInfo =>
+      'Raw sent and received data, for bug reports or decoding unknown commands. On by default.';
+
+  @override
   String get settingsRawPacketLogSub =>
-      'Logs raw TX/RX hex for reporting issues or helping decode unknown commands. On by default. Includes the device\'s own Bluetooth address.';
+      'Logs raw packets for bug reports; includes the device\'s Bluetooth address.';
 
   @override
   String get settingsLogMaxSizeLabel => 'Log size limit';
@@ -1898,7 +1929,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReportSub =>
-      'Packs your records and a note into one file to send us by LINE or email';
+      'Packs records and a note to send us by LINE or email';
 
   @override
   String get reportDialogTitle => 'Report a problem';
@@ -2893,8 +2924,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get multiLinkSettingLabel => 'Multi-device connection management';
 
   @override
+  String get multiLinkSettingInfo =>
+      'A power bank connects on its own. Once on, group devices under “Vehicles” below.';
+
+  @override
   String get multiLinkSettingSub =>
-      'When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.';
+      'Starting the app connects nearby saved devices, up to 3.';
 
   @override
   String get multiLinkPowerBankDialogTitle => 'Power bank connects on its own';
@@ -2972,7 +3007,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vehicleSettingsSub =>
-      'Group devices by vehicle: the home page shows and connects one vehicle at a time (up to 5 vehicles, 3 devices each).';
+      'Group devices by vehicle; Home shows and connects one vehicle at a time.';
 
   @override
   String vehicleSettingsSummary(String names, int count) {

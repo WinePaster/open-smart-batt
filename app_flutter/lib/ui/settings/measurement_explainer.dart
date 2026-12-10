@@ -35,6 +35,7 @@ import 'package:flutter/material.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/info_sheet.dart';
 
 /// One paragraph: an optional 🔴 marker, a bold lead, and the body.
 class _Para {
@@ -67,59 +68,49 @@ Future<void> showGForceMeasurementExplainer(BuildContext context) {
 
 Future<void> _show(BuildContext context, String title, List<_Para> paras) {
   final colors = context.colors;
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: colors.panel,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
+  // design 0114: the sheet frame is shared with the settings rows' ⓘ.
+  return showInfoSheet(
+    context,
+    title: title,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final p in paras) ...[
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title,
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: colors.text)),
-              const SizedBox(height: 16),
-              for (final p in paras) ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // The flag is literally named `warn`: this is a caution
-                    // tone, not the accent (design 0064). Not in the design's
-                    // classification list — found during the work.
-                    if (p.warn) ...[
-                      const Icon(Icons.priority_high,
-                          size: 15, color: AppSemantics.warn),
-                      const SizedBox(width: 6),
-                    ],
-                    Expanded(
-                      child: Text(p.lead,
-                          style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: p.warn ? AppSemantics.warn : colors.text)),
-                    ),
-                  ],
+              // The flag is literally named `warn`: this is a caution
+              // tone, not the accent (design 0064). Not in the design's
+              // classification list — found during the work.
+              if (p.warn) ...[
+                const Icon(
+                  Icons.priority_high,
+                  size: 15,
+                  color: AppSemantics.warn,
                 ),
-                const SizedBox(height: 5),
-                Text(p.body,
-                    style: TextStyle(
-                        fontSize: 12.5, height: 1.75, color: colors.muted)),
-                const SizedBox(height: 18),
+                const SizedBox(width: 6),
               ],
+              Expanded(
+                child: Text(
+                  p.lead,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.warn ? AppSemantics.warn : colors.text,
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
+          const SizedBox(height: 5),
+          Text(
+            p.body,
+            style: TextStyle(fontSize: 12.5, height: 1.75, color: colors.muted),
+          ),
+          const SizedBox(height: 18),
+        ],
+      ],
     ),
   );
 }
