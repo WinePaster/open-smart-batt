@@ -1458,9 +1458,10 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
               ],
             ),
           ),
-          // design 0103: the multi-link experiment's switch. The row exists only
-          // in a build made with --dart-define=OSB_MULTILINK=true — `multiLink`
-          // is null in every other build, so normal users never see it.
+          // design 0103: the multi-device switch. Every build carries it since
+          // 0103 stage 6 (2026-11-13); `multiLink` is null only in a build made
+          // with --dart-define=OSB_MULTILINK=false. A new install starts with
+          // it on, an upgrade keeps the user's choice (design 0113).
           //
           // Listens to the controller itself rather than looking it up as a
           // provider: a surface mounted without the provider (a test harness, a

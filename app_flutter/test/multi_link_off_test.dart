@@ -2,8 +2,10 @@
 //
 // 🔵 2026-11-13 (0103 stage 6): every build now CARRIES the switch, and the
 // switch defaults OFF. These tests pin that the switch being off — the state
-// every user starts in — is the old single-link path, in the three shapes 0103
-// asks for:
+// every upgrading user who never turned it on is in — is the old single-link
+// path, in the three shapes 0103 asks for (🔵 2026-12-11, design 0113: a NEW
+// install starts with it on; that is `multi_link_new_install_test.dart`, and
+// an injected database, as here, is never treated as one):
 //   1. the default build carries the switch, off; a build made with
 //      `OSB_MULTILINK=false` has no controller and no hook at all;
 //   2. connecting a second unit still tears the first down — one link, ever;

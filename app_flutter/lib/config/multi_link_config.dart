@@ -20,9 +20,10 @@ library;
 ///
 /// 🔵 2026-11-13, design 0103 stage 6 (owner: 「現在多裝置 實驗按鈕要成為常態」):
 /// every build carries it by default. It used to exist only in a build made
-/// with `--dart-define=OSB_MULTILINK=true`. The SWITCH itself still defaults
-/// OFF (a marker file), so a user who never turns it on keeps the single-link
-/// path exactly — §3.1.2, pinned by `multi_link_off_test.dart`.
+/// with `--dart-define=OSB_MULTILINK=true`. The SWITCH is a marker file: off
+/// keeps the single-link path exactly — §3.1.2, pinned by
+/// `multi_link_off_test.dart`. 🔵 2026-12-11, design 0113: a NEW install
+/// starts with it on (`AppServices.create`); an upgrade keeps its choice.
 /// `--dart-define=OSB_MULTILINK=false` still builds without it.
 const bool kMultiLinkBuild =
     bool.fromEnvironment('OSB_MULTILINK', defaultValue: true);
@@ -94,6 +95,10 @@ abstract final class MultiLinkConfig {
   /// Marker files (`AckMarker`), not settings columns: the experiment must
   /// not change the database schema, or installing a normal build over this
   /// one would be a schema DOWNGRADE.
+  ///
+  /// The `experiment` in [enabledMarker]'s name is history (0103 started as
+  /// an experiment). ⛔ Do not rename it: a new name reads as "no marker",
+  /// i.e. it would switch off everyone who has it on (design 0113 §2.3).
   static const String enabledMarker = 'multilink_experiment_on';
   static const String skipPowerBankPromptMarker =
       'multilink_powerbank_prompt_skip';

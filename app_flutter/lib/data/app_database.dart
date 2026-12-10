@@ -686,10 +686,16 @@ class DatabaseDowngradeException implements Exception {
 /// Open once at app start (or inject a custom [databaseFactory] + [path] in
 /// tests, e.g. sqflite_common_ffi) and hand the [db] to the repositories.
 class AppDatabase {
-  AppDatabase._(this.db);
+  AppDatabase._(this.db, {this.createdFresh = false});
 
   /// The live sqflite handle. Repositories operate on this directly.
   final Database db;
+
+  /// True when this [open] CREATED the file (sqflite ran `onCreate`) rather
+  /// than opening or upgrading an existing one — i.e. a new install, or one
+  /// whose data the user wiped. design 0113: a new install starts with the
+  /// multi-device switch on; an upgrade keeps whatever the user had.
+  final bool createdFresh;
 
   /// Open (creating/migrating as needed).
   ///
@@ -701,17 +707,21 @@ class AppDatabase {
   }) async {
     final fac = factory ?? databaseFactory;
     final dbPath = path ?? await defaultPath(factory: fac);
+    var created = false;
     final db = await fac.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
         version: Db.schemaVersion,
         onConfigure: _onConfigure,
-        onCreate: _onCreate,
+        onCreate: (db, version) {
+          created = true;
+          return _onCreate(db, version);
+        },
         onUpgrade: _onUpgrade,
         onDowngrade: _onDowngrade,
       ),
     );
-    return AppDatabase._(db);
+    return AppDatabase._(db, createdFresh: created);
   }
 
   /// Where the database lives when no explicit path is given.

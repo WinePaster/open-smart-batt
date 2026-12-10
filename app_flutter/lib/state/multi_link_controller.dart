@@ -458,6 +458,18 @@ class MultiLinkController extends ChangeNotifier {
   ProductClass classFor(String deviceId) =>
       _devices.deviceFor(deviceId)?.productClass ?? ProductClass.unknown;
 
+  /// design 0113: a NEW install starts with the switch on. Called by
+  /// `AppServices.create` before [load], only when the database was just
+  /// created — so it writes the marker [load] is about to read, and nothing
+  /// else: the switch then comes up through the ordinary path.
+  ///
+  /// Never called on an upgrade. On disk "never touched" and "turned off"
+  /// are the same thing (no marker), so turning upgraders on would also turn
+  /// on everyone who switched it off on purpose (2026.11.22/002).
+  ///
+  /// A failed write leaves no marker, i.e. the switch off — today's default.
+  Future<void> enableForNewInstall() => _enabledMarker.markAcknowledged();
+
   /// Read the persisted switch and start if it is on.
   Future<void> load() async {
     _enabled = await _enabledMarker.acknowledged();

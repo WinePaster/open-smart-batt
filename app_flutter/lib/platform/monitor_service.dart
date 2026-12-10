@@ -210,8 +210,11 @@ class AndroidMonitorService implements MonitorService {
     // engine both are false, so it never reaches the `stop()` branch.
     //
     // Unconditional, because at construction this process is definitionally not
-    // connected: the app never auto-connects at launch (every `connect()` /
-    // `connectToSaved()` caller is a user tap). With no orphan this is a no-op.
+    // connected: nothing connects before `AppServices.create` has finished,
+    // and this runs inside it. (The launch connects that do exist — the
+    // multi-device presence scan, and simple mode's last-used unit, design
+    // 0107 §9 / 0113 — start only after `multiLink.load()`.) With no orphan
+    // this is a no-op.
     //
     // Here rather than in ConnectionController on purpose: "the platform may
     // hold a service from a previous process" is a platform fact, and

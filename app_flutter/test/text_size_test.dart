@@ -575,7 +575,15 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await settle(tester);
       final row = find.byKey(const ValueKey('settings-text-size'));
-      await tester.ensureVisible(row);
+      // Scrolled to, not `ensureVisible`: the settings list builds lazily, so
+      // a row past the cache extent has no element yet (design 0113 made the
+      // 連線 card taller, and at OS × 1.3 that was enough to push it out).
+      await tester.scrollUntilVisible(row, 200,
+          scrollable: find
+              .descendant(
+                  of: find.byType(SettingsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
       await settle(tester);
       await tester.tap(find.descendant(of: row, matching: find.text('小')));
       await settle(tester);

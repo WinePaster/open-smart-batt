@@ -1010,7 +1010,7 @@
   "historyChartInsufficientData": "Too short a span to chart yet",
   "settingsConnectionHeading": "Connection",
   "settingsAutoReconnectLabel": "Auto-connect",
-  "settingsAutoReconnectSub": "Connects by itself after a drop or when you open a device. Off: only what you tap.",
+  "settingsAutoReconnectSub": "Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.",
   "settingsBackgroundMonitorLabel": "Keep monitoring in the background",
   "settingsBackgroundMonitorSubAndroid": "Keeps recording while the screen is off or you switch apps; a persistent notification is shown while connected. If readings still stop, exclude this app from battery optimisation in system settings.",
   "settingsBackgroundMonitorSubIos": "While the app is in the background or the screen is off, recording continues for as long as the connection can be maintained. Background execution is subject to iOS scheduling and Low Power Mode, so the link is not guaranteed to stay up; periods where it is down are not recorded. Enabling this increases battery use.",
@@ -1910,9 +1910,9 @@
   },
   "multiLinkSettingLabel": "Multi-device connection management",
   "@multiLinkSettingLabel": {
-    "description": "design 0103. Settings switch for the multi-link experiment. Exists only in a build made with --dart-define=OSB_MULTILINK=true (internal testers)."
+    "description": "design 0103. Settings switch for multi-device links. In every build since 2026-11-13 (0103 stage 6); a new install starts with it on, an upgrade keeps the user's choice (design 0113)."
   },
-  "multiLinkSettingSub": "Up to 3 devices at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.",
+  "multiLinkSettingSub": "When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.",
   "@multiLinkSettingSub": {
     "description": "design 0103. Subtitle of the multi-link switch. Never say a power bank is 'not supported' (0046a \u00a75.5)."
   },

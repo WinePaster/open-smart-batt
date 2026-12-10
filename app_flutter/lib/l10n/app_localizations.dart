@@ -2165,7 +2165,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAutoReconnectSub.
   ///
   /// In en, this message translates to:
-  /// **'Connects by itself after a drop or when you open a device. Off: only what you tap.'**
+  /// **'Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.'**
   String get settingsAutoReconnectSub;
 
   /// No description provided for @settingsBackgroundMonitorLabel.
@@ -4780,7 +4780,7 @@ abstract class AppLocalizations {
   /// **'End demo'**
   String get demoBannerEnd;
 
-  /// design 0103. Settings switch for the multi-link experiment. Exists only in a build made with --dart-define=OSB_MULTILINK=true (internal testers).
+  /// design 0103. Settings switch for multi-device links. In every build since 2026-11-13 (0103 stage 6); a new install starts with it on, an upgrade keeps the user's choice (design 0113).
   ///
   /// In en, this message translates to:
   /// **'Multi-device connection management'**
@@ -4789,7 +4789,7 @@ abstract class AppLocalizations {
   /// design 0103. Subtitle of the multi-link switch. Never say a power bank is 'not supported' (0046a §5.5).
   ///
   /// In en, this message translates to:
-  /// **'Up to 3 devices at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.'**
+  /// **'When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.'**
   String get multiLinkSettingSub;
 
   /// design 0103 D2. Title of the prompt shown before opening a power bank's page while other devices are connected.

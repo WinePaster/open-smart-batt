@@ -1291,7 +1291,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAutoReconnectLabel => '自動連線';
 
   @override
-  String get settingsAutoReconnectSub => '斷線或打開裝置頁時自己連上。關閉後只連你按的。';
+  String get settingsAutoReconnectSub =>
+      '斷線時自己連回，點進某台裝置時也會自己連上。開 App 時要不要自己連，由「多裝置連接管理」決定。關閉後只連你按的。';
 
   @override
   String get settingsBackgroundMonitorLabel => '背景持續監看';
@@ -2728,7 +2729,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get multiLinkSettingLabel => '多裝置連接管理';
 
   @override
-  String get multiLinkSettingSub => '最多同時連 3 台；行動電源會單獨連線。開啟後可在下方「車輛」把裝置分到各台車。';
+  String get multiLinkSettingSub =>
+      '開著時，開 App 會自己連上身邊已存的裝置，最多同時 3 台；行動電源會單獨連線。開啟後可在下方「車輛」把裝置分到各台車。';
 
   @override
   String get multiLinkPowerBankDialogTitle => '行動電源單獨連線';

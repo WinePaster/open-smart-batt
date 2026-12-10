@@ -1377,7 +1377,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAutoReconnectSub =>
-      'Connects by itself after a drop or when you open a device. Off: only what you tap.';
+      'Reconnects by itself after a drop, and connects when you open a device. Whether it connects when the app starts is up to “Multi-device connection management”. Off: only what you tap.';
 
   @override
   String get settingsBackgroundMonitorLabel =>
@@ -2894,7 +2894,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get multiLinkSettingSub =>
-      'Up to 3 devices at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.';
+      'When on, starting the app connects the saved devices nearby, up to 3 at once; a power bank connects on its own. Once on, use “Vehicles” below to group devices by vehicle.';
 
   @override
   String get multiLinkPowerBankDialogTitle => 'Power bank connects on its own';

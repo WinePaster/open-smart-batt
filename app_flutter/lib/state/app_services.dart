@@ -324,6 +324,13 @@ class AppServices {
     // devices are loaded, so its first reconcile sees them.
     if (multiLink != null) {
       connection.bindMultiLink(multiLink);
+      // design 0113: a new install starts with the switch on (the database
+      // was just created); an upgrade keeps what the user had. Only for the
+      // database opened HERE — production never injects one (`main.dart`),
+      // and a caller that does owns its own setup, the switch included.
+      if (appDatabase == null && db.createdFresh) {
+        await multiLink.enableForNewInstall();
+      }
       await multiLink.load();
     }
 
