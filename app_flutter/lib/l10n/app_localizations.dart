@@ -257,7 +257,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerDoNotRelock.
   ///
   /// In en, this message translates to:
-  /// **'After clearing the power cut-off, do not re-lock; the capacitor\'s own over-voltage / under-voltage / over-temperature protections remain active.'**
+  /// **'After clearing the power cut-off, do not re-lock; the device\'s own over-voltage / under-voltage / over-temperature protections remain active.'**
   String get disclaimerDoNotRelock;
 
   /// No description provided for @disclaimerAcknowledgeButton.
@@ -1187,7 +1187,7 @@ abstract class AppLocalizations {
   /// No description provided for @releaseDialogWarnBox.
   ///
   /// In en, this message translates to:
-  /// **'After releasing, do not re-lock; the capacitor\'s own over-voltage / under-voltage / over-temperature protection stays active.'**
+  /// **'After releasing, do not re-lock; the device\'s own over-voltage / under-voltage / over-temperature protection stays active.'**
   String get releaseDialogWarnBox;
 
   /// No description provided for @releaseDialogConfirm.
@@ -3371,7 +3371,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAboutDialogWarning.
   ///
   /// In en, this message translates to:
-  /// **'Do not re-lock after releasing the power cut-off; the capacitor\'s own over-voltage / under-voltage / over-temperature protection remains active.'**
+  /// **'Do not re-lock after releasing the power cut-off; the device\'s own over-voltage / under-voltage / over-temperature protection remains active.'**
   String get settingsAboutDialogWarning;
 
   /// No description provided for @dashboardTelemetryStalled.

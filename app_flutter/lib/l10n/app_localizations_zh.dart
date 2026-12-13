@@ -121,7 +121,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '本專案非 RCE 官方產品、與原廠無任何關係，僅供已購買硬體之車主個人、非商業用途。';
 
   @override
-  String get disclaimerDoNotRelock => '解除斷電後請勿重新上鎖；電容本身過壓／低壓／過溫保護仍持續有效。';
+  String get disclaimerDoNotRelock => '解除斷電後請勿重新上鎖；裝置本身的過壓／低壓／過溫保護仍持續有效。';
 
   @override
   String get disclaimerAcknowledgeButton => '我了解，開始使用';
@@ -661,7 +661,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseDialogSkipAuthToggle => '實驗：只送 mode、跳過驗證（未證實，備案）';
 
   @override
-  String get releaseDialogWarnBox => '解除後請勿重新上鎖；電容本身過壓／低壓／過溫保護仍持續有效。';
+  String get releaseDialogWarnBox => '解除後請勿重新上鎖；裝置本身的過壓／低壓／過溫保護仍持續有效。';
 
   @override
   String get releaseDialogConfirm => '確認解除';
@@ -1940,7 +1940,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '本 App 為社群獨立開發的開源工具，基於公開逆向研究，透過藍牙與您已購買的 RCE 智慧電容／電池通訊。\n\n本專案非 RCE 官方產品、與原廠無任何關係，僅供已購買硬體之車主個人、非商業用途。';
 
   @override
-  String get settingsAboutDialogWarning => '解除斷電後請勿重新上鎖；電容本身過壓／低壓／過溫保護仍持續有效。';
+  String get settingsAboutDialogWarning => '解除斷電後請勿重新上鎖；裝置本身的過壓／低壓／過溫保護仍持續有效。';
 
   @override
   String get dashboardTelemetryStalled =>

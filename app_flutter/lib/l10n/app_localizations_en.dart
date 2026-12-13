@@ -127,7 +127,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get disclaimerDoNotRelock =>
-      'After clearing the power cut-off, do not re-lock; the capacitor\'s own over-voltage / under-voltage / over-temperature protections remain active.';
+      'After clearing the power cut-off, do not re-lock; the device\'s own over-voltage / under-voltage / over-temperature protections remain active.';
 
   @override
   String get disclaimerAcknowledgeButton => 'I understand, get started';
@@ -697,7 +697,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get releaseDialogWarnBox =>
-      'After releasing, do not re-lock; the capacitor\'s own over-voltage / under-voltage / over-temperature protection stays active.';
+      'After releasing, do not re-lock; the device\'s own over-voltage / under-voltage / over-temperature protection stays active.';
 
   @override
   String get releaseDialogConfirm => 'Confirm Release';
@@ -2072,7 +2072,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutDialogWarning =>
-      'Do not re-lock after releasing the power cut-off; the capacitor\'s own over-voltage / under-voltage / over-temperature protection remains active.';
+      'Do not re-lock after releasing the power cut-off; the device\'s own over-voltage / under-voltage / over-temperature protection remains active.';
 
   @override
   String get dashboardTelemetryStalled =>
