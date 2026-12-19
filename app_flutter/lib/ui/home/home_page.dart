@@ -102,7 +102,10 @@ class HomePage extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final multi = WideLayout.isLandscape(size) || WideLayout.wideEnough(size);
 
-    Widget planned(int columns, double content) => HomePlanned(
+    // [spread]: the columns' total width when there are fewer sections than
+    // columns fit (see below); null keeps the 560-per-column cap.
+    Widget planned(int columns, double content, {double? spread}) =>
+        HomePlanned(
           tiles: layout.tiles,
           widths: HomePlanWidths.forContent(content),
           builder: (context, placed) {
@@ -110,9 +113,9 @@ class HomePage extends StatelessWidget {
               for (final block in HomeLayout.blocksOf(placed))
                 _section(block, placed),
             ];
-            final body = columns == 1
+            final body = columns == 1 && spread == null
                 ? _singleColumn(sections, editRow)
-                : _multiColumn(sections, editRow, columns);
+                : _multiColumn(sections, editRow, columns, spread: spread);
             if (header == null) return body;
             return Column(
               children: [header, Expanded(child: body)],
@@ -128,7 +131,22 @@ class HomePage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final avail = constraints.maxWidth - 2 * _hPad;
-        final columns = WideLayout.columnsFor(avail, largeText: largeText);
+        final fit = WideLayout.columnsFor(avail, largeText: largeText);
+        // 🔵 2026-12-19 (feedback 2026.12.19/004, owner ruling): FEWER
+        // SECTIONS THAN COLUMNS ⇒ only as many columns as sections, and they
+        // share the width the full count would have used. A home of one
+        // section (two half cards) used to sit in the left column with the
+        // rest of a head unit — or a phone in landscape full screen — empty
+        // (0105 implementation note: 「只有一張卡時坐在三欄的左欄」).
+        // Sections are still never split (Q4 = A); only the width changes.
+        final sections = HomeLayout.blocksOf(layout.tiles).length;
+        if (sections >= 1 && sections < fit) {
+          final span = avail.clamp(0.0, WideLayout.maxWidthFor(fit));
+          final content =
+              (span - (sections - 1) * WideLayout.columnGap) / sections;
+          return planned(sections, content, spread: span);
+        }
+        final columns = fit;
         // The width a full-width card is drawn at — what the plan heights of
         // design 0106 §6.3 are measured against.
         final content = columns == 1
@@ -165,7 +183,15 @@ class HomePage extends StatelessWidget {
   /// [WideLayout.columnMaxWidth], filled IN ORDER by [FlowColumns]. The
   /// "edit layout" row stays the last thing on the page, under the columns,
   /// at the single-column width.
-  Widget _multiColumn(List<Widget> sections, Widget? editRow, int columns) {
+  ///
+  /// [spread] replaces the per-column cap with this total width (fewer
+  /// sections than columns fit — see the LayoutBuilder in `build`).
+  Widget _multiColumn(
+    List<Widget> sections,
+    Widget? editRow,
+    int columns, {
+    double? spread,
+  }) {
     return ListView(
       key: const ValueKey('home-multi-column'),
       padding: const EdgeInsets.fromLTRB(_hPad, 10, _hPad, 14),
@@ -173,7 +199,7 @@ class HomePage extends StatelessWidget {
         Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: WideLayout.maxWidthFor(columns),
+              maxWidth: spread ?? WideLayout.maxWidthFor(columns),
             ),
             child: FlowColumns(
               columns: columns,

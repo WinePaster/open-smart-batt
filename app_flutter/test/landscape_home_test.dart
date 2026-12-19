@@ -12,7 +12,7 @@
 //   4. The real shell at every 0105 §4.9 window: rail-adjusted column counts
 //      for 大／小 × OS 1.0／1.3; order; 560 cap; design 0084 half tiles stay
 //      side by side inside one column; two units on a head unit fit one
-//      screen.
+//      screen; 🔵 2026-12-19 fewer sections than columns spread across.
 //   5. No overflow a 360 dp portrait phone does not already have.
 //
 // CLEAN-ROOM: expectations derive from this project's own source and docs.
@@ -395,13 +395,78 @@ void main() {
       }
     });
 
+    // 🔵 2026-12-19 (feedback 2026.12.19/004): one section — two half cards
+    // — used to sit in the left column of a head unit with the rest empty.
+    // Fewer sections than columns ⇒ that many columns, sharing the width.
+    for (final win in [Win.unit1024, Win.unit1280, Win.unit1920]) {
+      testWidgets('$win: one section of two halves spreads across the width', (
+        t,
+      ) async {
+        setWindow(t, win.size);
+        final s = await makeHarnessServices(t);
+        await t.runAsync(
+          () => s.settings.setHomeLayout(
+            HomeLayout(const [
+              HomeTile.module(
+                DisplayModule.readouts,
+                deviceId: _bat,
+                span: HomeSpan.half,
+              ),
+              HomeTile.module(
+                DisplayModule.readouts,
+                deviceId: _cap,
+                span: HomeSpan.half,
+              ),
+            ]).encode(),
+          ),
+        );
+        await pumpShell(t, s);
+        expect(_flow(t)?.columns, 1);
+        final left = t.getRect(_tile((x) => x.deviceId == _bat));
+        final right = t.getRect(_tile((x) => x.deviceId == _cap));
+        // Side by side, and together far wider than one 560 column.
+        expect(left.right, lessThanOrEqualTo(right.left));
+        expect(right.right - left.left, greaterThan(560 + 100));
+        // Nothing past the window.
+        expect(right.right, lessThanOrEqualTo(win.size.width));
+      });
+    }
+
+    testWidgets('two sections on a 1280 head unit: two columns, full width', (
+      t,
+    ) async {
+      setWindow(t, Win.unit1280.size);
+      final s = await makeHarnessServices(t);
+      await t.runAsync(
+        () => s.settings.setHomeLayout(
+          HomeLayout(const [
+            HomeTile.device(_bat),
+            HomeTile.device(_cap),
+          ]).encode(),
+        ),
+      );
+      await pumpShell(t, s);
+      expect(_flow(t)?.columns, 2);
+      final a = t.getRect(_tile((x) => x.deviceId == _bat));
+      final b = t.getRect(_tile((x) => x.deviceId == _cap));
+      expect(a.right, lessThanOrEqualTo(b.left));
+      expect(b.right - a.left, greaterThan(2 * 560 - 100));
+    });
+
     testWidgets('the default layout for three saved units flows too', (
       t,
     ) async {
       setWindow(t, Win.unit1920.size);
       final s = await makeHarnessServices(t);
       await pumpShell(t, s);
-      expect(_flow(t)?.columns, 3);
+      // 🔵 2026-12-19: the default layout is ONE section (auto halves seated
+      // in two columns), so it spreads as one column across the width rather
+      // than sitting in the left third of a 3-column grid.
+      expect(_flow(t)?.columns, 1);
+      expect(
+        t.getRect(find.byType(FlowColumns)).width,
+        greaterThan(560 + 100),
+      );
       expect(find.byType(HomeTileView), findsWidgets);
     });
 
@@ -413,7 +478,8 @@ void main() {
       await pumpShell(t, s);
       await t.runAsync(() => s.connection.connect(DemoKind.battery.id));
       await settleHarness(t);
-      expect(_flow(t)?.columns, 3);
+      // One section (see the test above) ⇒ one spread column.
+      expect(_flow(t)?.columns, 1);
       expect(t.takeException(), isNull);
       await t.runAsync(s.connection.disconnect);
       await settleHarness(t);
