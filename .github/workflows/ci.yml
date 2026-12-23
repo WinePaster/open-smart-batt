@@ -112,6 +112,41 @@ jobs:
           TZ: Asia/Taipei
         run: flutter test -j 2
 
+  # Line coverage, for observation only (2026-12-24 review, INFRA-10): no
+  # threshold, and it can never turn CI red — the `test` job above is the gate.
+  # A separate job so that job does not get slower. coverage/lcov.info is kept
+  # as an artifact for 30 days.
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: sqlite3 for ffi
+        run: sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: pub get
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter pub get
+      - name: flutter test --coverage
+        working-directory: ${{ env.APP_DIR }}
+        continue-on-error: true
+        env:
+          TZ: Asia/Taipei
+        run: flutter test -j 2 --coverage
+      - name: upload coverage/lcov.info
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-lcov
+          path: ${{ env.APP_DIR }}/coverage/lcov.info
+          retention-days: 30
+          if-no-files-found: warn
+
   # iOS compile smoke test. Independent of the Android job above; added by the
   # iOS port (does NOT alter analyze-build).
   ios-build:

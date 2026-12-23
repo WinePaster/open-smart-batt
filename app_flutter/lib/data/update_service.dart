@@ -8,6 +8,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 /// A newer release found on GitHub.
@@ -96,6 +97,11 @@ class UpdateService {
     }
     return false;
   }
+
+  /// [_isNewer], reachable from tests (2026-12-24 review, INFRA-10).
+  @visibleForTesting
+  static bool isNewerForTesting(String tag, String current) =>
+      _isNewer(tag, current);
 
   static List<int> _parse(String v) {
     final core = v.replaceFirst(RegExp('^v'), '').split('-').first;
