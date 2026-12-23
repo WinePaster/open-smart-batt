@@ -23,6 +23,7 @@ import 'ui/devices/devices_page.dart';
 import 'ui/history/history_screen.dart';
 import 'ui/home/home_editor_page.dart';
 import 'ui/home/home_page.dart';
+import 'ui/home/home_visibility_gate.dart';
 import 'ui/home/power_bank_exclusive_dialog.dart';
 import 'ui/settings/settings_screen.dart';
 import 'ui/startup_failure.dart';
@@ -1159,13 +1160,22 @@ class _RootShellState extends State<RootShell> {
               // page it resets is one they could not see a moment ago.
               // Losing it on every tab switch — what §3.4 was protecting
               // against — would be a different matter entirely.
+              //
+              // 🔵 In personal mode the page stays mounted on the other tabs
+              // (that is what keeps its scroll offset), so the gate holds the
+              // two telemetry controllers' notifications while 主頁 is not the
+              // selected tab or a page covers the shell (2026-12-24 review,
+              // HOME-03; `home_visibility_gate.dart`).
               if (_mode == AppMode.advanced)
                 const SizedBox.shrink()
               else
-                HomePage(
-                  onOpenDevices: () => _setTab(_Tab.devices),
-                  onEdit: _openHomeEditor,
-                  onOpenDetail: _openDetailFromHome,
+                HomeVisibilityGate(
+                  visible: _tab == _Tab.home,
+                  child: HomePage(
+                    onOpenDevices: () => _setTab(_Tab.devices),
+                    onEdit: _openHomeEditor,
+                    onOpenDetail: _openDetailFromHome,
+                  ),
                 ),
               // The dashboard's stale-telemetry banner links to Settings,
               // and the dashboard now lives inside a route this page pushes
