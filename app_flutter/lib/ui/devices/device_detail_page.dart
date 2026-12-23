@@ -947,8 +947,10 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                   // what makes one placement serve all four.
                   //
                   // ⚠️ Not in the OFFLINE branch below: with no link there are no
-                  // frames, the evaluator was cleared on disconnect (§3.3.2), and
-                  // a banner there could only be re-stating something we stopped
+                  // frames, this unit's evaluator state was cleared when its link
+                  // dropped (§3.3.2 — primary or secondary alike since the
+                  // 2026-12-24 review; before that a secondary's was not), and a
+                  // banner there could only be re-stating something we stopped
                   // observing.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(15, 3, 15, 0),

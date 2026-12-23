@@ -400,7 +400,15 @@ class AlertController extends ChangeNotifier implements TelemetryAlertSink {
     _syncEvents(deviceId, thresholds);
   }
 
-  /// The link dropped — forget everything about every unit (§3.3.2).
+  /// [deviceId]'s link dropped — forget everything about THAT unit (§3.3.2).
+  ///
+  /// 🔴 **Only that unit.** Its machines, its raised events, its 「本次連線不再
+  /// 提醒」 and its collapsed banner are all promises about one connection, and
+  /// with several links alive (design 0103) one connection ending ends nobody
+  /// else's. This used to clear every unit, and only on a primary drop: a
+  /// still-connected secondary lost its event and its silence each time the
+  /// primary dropped, while a secondary that dropped and came back kept its
+  /// spent budget and got no notification at all (2026-12-24 review).
   ///
   /// 🔴 **No "all clear" notification is sent, and that is the specification.**
   /// We did not watch the reading come back; we stopped watching. Telling a
@@ -416,20 +424,17 @@ class AlertController extends ChangeNotifier implements TelemetryAlertSink {
   /// erase the evidence of the alert from a phone whose owner has not looked at
   /// it yet, which is the one outcome that makes the whole feature pointless.
   @override
-  void onLinkLost() {
-    _evaluator.clearAll();
+  void onLinkLost(String deviceId) {
+    _evaluator.clearDevice(deviceId);
     // The per-event budget goes with it: a unit that reconnects still breaching
     // opens a NEW event with its full three notifications, rather than being
     // silenced on the strength of ones sent about a different connection.
-    final had = _events.isNotEmpty ||
-        _sessionSilenced.isNotEmpty ||
-        _bannerCollapsed.isNotEmpty;
-    _events.clear();
-    _sessionSilenced.clear();
+    final hadEvents = _events.remove(deviceId)?.isNotEmpty ?? false;
+    final hadSilence = _sessionSilenced.remove(deviceId);
     // design 0086 Q2: collapsing the banner is a promise about THIS link, so it
     // ends where the link does — same contract, same clearing point.
-    _bannerCollapsed.clear();
-    if (had) notifyListeners();
+    final hadCollapse = _bannerCollapsed.remove(deviceId) != null;
+    if (hadEvents || hadSilence || hadCollapse) notifyListeners();
   }
 
   // ---- permission ---------------------------------------------------------

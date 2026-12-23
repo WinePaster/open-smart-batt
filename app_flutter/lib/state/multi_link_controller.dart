@@ -1045,6 +1045,8 @@ class MultiLinkController extends ChangeNotifier {
     }
     if (s == BleLinkState.disconnected) {
       if (wasOnline) _tele.flushHistoryFor(l.id);
+      // Its alert episode ends with the link; a retry that lands is a new one.
+      _tele.secondaryLinkLost(l.id);
       l.pausedForPowerBank = false;
       l.demoted = false;
       l.demoteTimer?.cancel();
@@ -1508,6 +1510,9 @@ class MultiLinkController extends ChangeNotifier {
         note: 'multilink: release id=${shortDeviceHash(id)} reason=$reason',
         deviceId: id));
     if (wasOnline) _tele.flushHistoryFor(id);
+    // Here and not only in [_onLinkState]: the `disconnected` the teardown
+    // below publishes is dropped there, the link being out of [_links].
+    _tele.secondaryLinkLost(id);
     try {
       await l.ble.disconnect();
     } catch (_) {

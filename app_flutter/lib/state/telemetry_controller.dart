@@ -150,8 +150,19 @@ abstract class TelemetryAlertSink {
   /// One decoded frame, attributed to the unit the session is recording.
   void onSample(String? deviceId, TelemetrySample sample);
 
-  /// The last link dropped: forget every machine, and say nothing (§3.3.2).
-  void onLinkLost();
+  /// [deviceId]'s link dropped: forget that unit's machines, and say nothing
+  /// (§3.3.2).
+  ///
+  /// 🔴 **One unit, never "everyone".** With several links alive (design 0103,
+  /// on by default) a link ending is a fact about THAT unit only: the primary
+  /// dropping says nothing about a secondary that is still sending, and a
+  /// secondary dropping is a connection ending just as much as the primary's
+  /// is. This used to take no argument and clear every unit on a PRIMARY drop
+  /// alone, which cost a still-connected secondary its event and its session
+  /// silence, and let a reconnected secondary inherit a spent budget
+  /// (2026-12-24 review). Called for the primary from [_onLinkState] and for a
+  /// secondary from [secondaryLinkLost].
+  void onLinkLost(String deviceId);
 }
 
 class TelemetryController extends ChangeNotifier
@@ -215,6 +226,28 @@ class TelemetryController extends ChangeNotifier
   /// objects exist, and neither has to learn about the other's domain to be
   /// tested on its own.
   void bindAlerts(TelemetryAlertSink sink) => _alerts = sink;
+
+  /// The unit the PRIMARY link is up for, as last seen while it was up; null
+  /// once its `disconnected` has been handled.
+  ///
+  /// 🔑 Captured, not read at the drop. `ConnectionController` subscribes to
+  /// the same link stream first and closes the session in its own
+  /// `disconnected` handler, so by the time [_onLinkState] runs
+  /// `_session.deviceId` is already null — and "whatever is current at the
+  /// drop" is not the question anyway: the question is whose connection just
+  /// ended (2026-12-24 review).
+  String? _primaryLinkDeviceId;
+
+  /// Record [deviceId] as the primary link's unit. A different unit replacing
+  /// it without a `disconnected` in between still ends the first one's
+  /// connection, so that one is reset here rather than left with a live
+  /// episode nobody will close.
+  void _notePrimaryLinkDevice(String? deviceId) {
+    if (deviceId == null) return;
+    final prev = _primaryLinkDeviceId;
+    if (prev != null && prev != deviceId) _alerts?.onLinkLost(prev);
+    _primaryLinkDeviceId = deviceId;
+  }
 
   StreamSubscription<TelemetrySample>? _telemetrySub;
   StreamSubscription<BlePacketEvent>? _packetSub;
@@ -828,6 +861,8 @@ class TelemetryController extends ChangeNotifier
     // Attribution is the recording SESSION for the reason stated above — the
     // same id the history row about to be written carries — so a reading can
     // never be judged against one unit's thresholds and filed under another's.
+    // The same id is what the drop will reset — see [_primaryLinkDeviceId].
+    _notePrimaryLinkDevice(_session.deviceId);
     _alerts?.onSample(_session.deviceId, s);
   }
 
@@ -1471,6 +1506,16 @@ class TelemetryController extends ChangeNotifier
   /// Close [deviceId]'s open history second — its secondary link dropped.
   void flushHistoryFor(String deviceId) => _flushBucket(deviceId);
 
+  /// [deviceId]'s secondary link dropped or was released: its alert episode
+  /// ends with it (design 0080 §3.3.2), exactly as a primary's does in
+  /// [_onLinkState], and nobody else's does.
+  ///
+  /// Separate from [flushHistoryFor] because that one is only called for a
+  /// link that was online, and a reset has no such precondition: clearing a
+  /// unit with nothing raised is a no-op, while skipping one that has
+  /// something raised is the 2026-12-24 review's bug.
+  void secondaryLinkLost(String deviceId) => _alerts?.onLinkLost(deviceId);
+
   void _onPacket(BlePacketEvent e) {
     if (!_settings.rawPacketLog) return;
     // The event names the link it crossed. Prefer that over "whichever unit is
@@ -1524,6 +1569,16 @@ class TelemetryController extends ChangeNotifier
   }
 
   void _onLinkState(BleLinkState s) {
+    // The three states `ConnectionController` opens the session on, so the
+    // session already names the unit by the time this listener runs (it
+    // subscribed first). Captured on every one of them, not only on `ready`,
+    // because frames flow from `connecting` on and can raise an alert before
+    // `ready` arrives.
+    if (s == BleLinkState.connecting ||
+        s == BleLinkState.connected ||
+        s == BleLinkState.ready) {
+      _notePrimaryLinkDevice(_session.deviceId);
+    }
     if (s == BleLinkState.ready) {
       // Grace period before the first frame, for the unit that just came up.
       // The frame count restarts with it: "has this CONNECTION heard anything"
@@ -1555,13 +1610,19 @@ class TelemetryController extends ChangeNotifier
         _sample = TelemetrySample.empty();
         notifyListeners();
       }
-      // design 0080 §3.3.2 — every alert machine resets and the per-event
-      // counters go to zero. 🔴 Nothing is EMITTED by this: there is no "alert
-      // cleared" message, because we did not observe it clear, we stopped
-      // observing. Same honesty rule as design 0038, and the same reason the
-      // trend buffer above is cleared rather than left to be redrawn against
-      // the next unit's axis.
-      _alerts?.onLinkLost();
+      // design 0080 §3.3.2 — this unit's alert machines reset and its
+      // per-event counters go to zero. 🔴 Nothing is EMITTED by this: there is
+      // no "alert cleared" message, because we did not observe it clear, we
+      // stopped observing. Same honesty rule as design 0038, and the same
+      // reason the trend buffer above is cleared rather than left to be
+      // redrawn against the next unit's axis.
+      //
+      // 🔑 THIS link's unit only, captured while it was up — a secondary that
+      // is still connected keeps its episode (2026-12-24 review); see
+      // [_primaryLinkDeviceId] for why the session cannot be asked here.
+      final lost = _primaryLinkDeviceId;
+      _primaryLinkDeviceId = null;
+      if (lost != null) _alerts?.onLinkLost(lost);
     }
     // After the flush above, so the purge it schedules follows the last write.
     _onDemoLinkState(s);

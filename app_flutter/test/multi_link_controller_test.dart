@@ -20,9 +20,12 @@
 //       window (a connect stops the scan)
 //   2026.11.23/002  a dropped secondary's retry holds the Android foreground
 //       service (no primary), until it comes back or is released
+//   2026-12-24 review  an alert episode ends with ITS link (primary or
+//       secondary, dropped or released) and nobody else's
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothAdapterState;
 import 'package:flutter_test/flutter_test.dart';
@@ -303,7 +306,8 @@ void main() {
       Set<String>? nearby,
       bool adapterOn = false,
       bool autoReconnect = true,
-      MonitorService? monitor}) async {
+      MonitorService? monitor,
+      AlertNotifier? alertNotifier}) async {
     final db = await AppDatabase.open(
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfi,
@@ -316,6 +320,7 @@ void main() {
       multiLinkBleFactory: () => _FakeSecondary(log, secondaries),
       multiLinkClock: () => now,
       monitor: monitor,
+      alertNotifier: alertNotifier,
     );
     _settleTarget = s;
     for (final d in devices) {
@@ -611,6 +616,148 @@ void main() {
     // And the cards read the right link.
     expect(ml.telemetryFor('A')!.pvlt, 13.1);
     expect(ml.telemetryFor('B')!.pvlt, 12.2);
+  });
+
+  // 2026-12-24 review: the alert reset on a link drop was global — a PRIMARY
+  // drop cleared every unit, a secondary drop cleared nothing. Design 0080
+  // §3.3.2's promise is per connection: a reconnect opens a fresh episode with
+  // a full budget for THAT unit, and a link ending ends nobody else's.
+  group('alerts: a link drop resets that unit only', () {
+    // The evaluator measures wall-clock persistence through `package:clock`,
+    // so each test runs inside `withClock`: every stream subscription is made
+    // in that zone (boot happens inside it), so the frames delivered to them
+    // read this clock. Separate from [now], which is the multi-link clock.
+    final t0 = DateTime(2026, 11, 13, 12);
+    late DateTime alertNow;
+    late NoopAlertNotifier notifier;
+
+    setUp(() {
+      alertNow = t0;
+      notifier = NoopAlertNotifier();
+    });
+
+    /// A `0x02` battery under the app's 11.50 V limit (design 0098). The
+    /// device type is load-bearing: an unknown wire class switches the whole
+    /// unit off (design 0080 §7.5.6 C-2) and every assertion would pass for
+    /// the wrong reason.
+    TelemetrySample breach() => TelemetrySample(
+          timestamp: t0,
+          deviceType: 0x02,
+          pvlt: 10.82,
+          warnOv: 15.0,
+          warnUv: 11.0,
+          warnOt: 80,
+          mode: 0,
+        );
+
+    Future<void> feedSecondary(String id, Duration at) async {
+      alertNow = t0.add(at);
+      sec(id).sample(breach());
+      await _settle();
+    }
+
+    test('a secondary that spent its budget, dropped and came back still '
+        'breaching gets #1 again, after the sustain', () {
+      return withClock(Clock(() => alertNow), () async {
+        final ml = await boot([bat('A')], alertNotifier: notifier);
+        await s.settings.setAlertsEnabled(true);
+        expect(ml.onlineIds, {'A'});
+
+        await feedSecondary('A', Duration.zero);
+        await feedSecondary('A', const Duration(seconds: 5)); // #1
+        await feedSecondary('A', const Duration(minutes: 15, seconds: 5)); // #2
+        await feedSecondary('A', const Duration(minutes: 30, seconds: 5)); // #3
+        await feedSecondary('A', const Duration(minutes: 45, seconds: 5));
+        expect(notifier.posted, hasLength(3));
+        expect(s.alerts.evaluator.phaseOf('A', AlertKind.underVoltage),
+            AlertPhase.silent,
+            reason: 'precondition: the first connection spent its budget');
+
+        sec('A').drop();
+        await _settle();
+        await sec('A').connect('A');
+        await _settle();
+        expect(ml.onlineIds, {'A'});
+
+        // The new connection's first frame only starts the stopwatch: a
+        // fresh episode waits for the sustain like any other, rather than
+        // firing at once on a state carried over from the last link.
+        await feedSecondary('A', const Duration(minutes: 50));
+        expect(notifier.posted, hasLength(3));
+        await feedSecondary('A', const Duration(minutes: 50, seconds: 5));
+        expect(notifier.posted, hasLength(4),
+            reason: 'a reconnect is a new episode with a full budget');
+        expect(s.alerts.evaluator.phaseOf('A', AlertKind.underVoltage),
+            AlertPhase.firing);
+      });
+    });
+
+    test('a primary drop leaves a still-connected secondary untouched', () {
+      return withClock(Clock(() => alertNow), () async {
+        final ml = await boot([bat('P'), bat('A')],
+            primaryId: 'P', alertNotifier: notifier);
+        await s.settings.setAlertsEnabled(true);
+        expect(ml.onlineIds, {'A'});
+
+        await feedSecondary('A', Duration.zero);
+        await feedSecondary('A', const Duration(seconds: 5));
+        s.alerts.setSessionSilenced('A', true);
+        s.alerts.setBannerCollapsed('A', true);
+        // The primary's own unit raises too, so its reset is visible.
+        s.alerts.setSessionSilenced('P', true);
+        primary._teleOut.add(breach());
+        await _settle();
+        alertNow = t0.add(const Duration(seconds: 10));
+        primary._teleOut.add(breach());
+        await _settle();
+        expect(s.alerts.eventsFor('P'), hasLength(1),
+            reason: 'precondition: the primary has an episode to lose');
+        expect(s.alerts.eventsFor('A'), hasLength(1));
+
+        primary.connectedId = null;
+        primary.emitLink(BleLinkState.disconnected);
+        await _settle();
+
+        // The primary's connection is over: its episode and its silence go.
+        expect(s.alerts.eventsFor('P'), isEmpty);
+        expect(s.alerts.evaluator.phaseOf('P', AlertKind.underVoltage),
+            AlertPhase.normal);
+        expect(s.alerts.isSessionSilenced('P'), isFalse);
+        // A's is not — its link never dropped.
+        expect(s.alerts.evaluator.phaseOf('A', AlertKind.underVoltage),
+            AlertPhase.firing);
+        expect(s.alerts.eventsFor('A'), hasLength(1));
+        expect(s.alerts.isSessionSilenced('A'), isTrue,
+            reason: '「本次連線不再提醒」 is about A\'s connection');
+        expect(s.alerts.isBannerCollapsed('A'), isTrue);
+        expect(notifier.posted, hasLength(1),
+            reason: 'A\'s #1 only: P was silenced, and A is not re-announced');
+      });
+    });
+
+    test('a released secondary ends its episode too', () {
+      return withClock(Clock(() => alertNow), () async {
+        final ml = await boot([bat('A'), bat('B')], alertNotifier: notifier);
+        await s.settings.setAlertsEnabled(true);
+        expect(ml.onlineIds, {'A', 'B'});
+        await feedSecondary('A', Duration.zero);
+        await feedSecondary('B', Duration.zero);
+        await feedSecondary('A', const Duration(seconds: 5));
+        await feedSecondary('B', const Duration(seconds: 5));
+        s.alerts.setSessionSilenced('A', true);
+        s.alerts.setSessionSilenced('B', true);
+
+        // The release path removes the link before its teardown publishes
+        // `disconnected`, so that state never reaches the per-link handler.
+        await ml.releaseByUser('A');
+        await _settle();
+
+        expect(s.alerts.eventsFor('A'), isEmpty);
+        expect(s.alerts.isSessionSilenced('A'), isFalse);
+        expect(s.alerts.eventsFor('B'), hasLength(1));
+        expect(s.alerts.isSessionSilenced('B'), isTrue);
+      });
+    });
   });
 
   test('a unit that turns out to be a power bank is let go', () async {

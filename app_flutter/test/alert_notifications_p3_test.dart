@@ -266,7 +266,7 @@ void main() {
       feed(_unitA, _battery(pvlt: 10.82), const Duration(seconds: 5));
       expect(notifier.posted, hasLength(1));
 
-      services.alerts.onLinkLost();
+      services.alerts.onLinkLost(_unitA);
 
       expect(services.alerts.eventsFor(_unitA), isEmpty);
       expect(services.alerts.evaluator.activeAlerts(_unitA), isEmpty);
@@ -288,6 +288,37 @@ void main() {
       expect(notifier.posted, hasLength(2));
     });
 
+    test('🔴 a link drop resets THAT unit only (2026-12-24 review)', () async {
+      // Two units, both raised, both silenced for the session, both banners
+      // collapsed. One link ending is a fact about one unit: the other's
+      // episode, silence and banner belong to a connection still running.
+      await boot(seed: const [
+        SavedDevice(id: _unitA, alias: 'a'),
+        SavedDevice(id: _unitB, alias: 'b'),
+      ]);
+      for (final id in [_unitA, _unitB]) {
+        feed(id, _battery(pvlt: 10.82), Duration.zero);
+        feed(id, _battery(pvlt: 10.82), const Duration(seconds: 5));
+        services.alerts.setSessionSilenced(id, true);
+        services.alerts.setBannerCollapsed(id, true);
+      }
+      expect(notifier.posted, hasLength(2));
+
+      services.alerts.onLinkLost(_unitA);
+
+      expect(services.alerts.eventsFor(_unitA), isEmpty);
+      expect(services.alerts.evaluator.activeAlerts(_unitA), isEmpty);
+      expect(services.alerts.isSessionSilenced(_unitA), isFalse);
+      expect(services.alerts.isBannerCollapsed(_unitA), isFalse);
+
+      expect(services.alerts.eventsFor(_unitB), hasLength(1));
+      expect(services.alerts.evaluator.phaseOf(_unitB, AlertKind.underVoltage),
+          AlertPhase.firing);
+      expect(services.alerts.isSessionSilenced(_unitB), isTrue);
+      expect(services.alerts.isBannerCollapsed(_unitB), isTrue);
+      expect(notifier.posted, hasLength(2), reason: 'and nothing was said');
+    });
+
     test('🔴 "not again this connection" survives the page and dies with the link',
         () async {
       // §7.6.4 hand-over 1. P2 parked this on the settings page's State, so it
@@ -301,7 +332,7 @@ void main() {
       expect(notifier.posted, isEmpty);
       expect(services.alerts.isSessionSilenced(_unitA), isTrue);
 
-      services.alerts.onLinkLost();
+      services.alerts.onLinkLost(_unitA);
       expect(services.alerts.isSessionSilenced(_unitA), isFalse,
           reason: 'the promise was about a connection, and it is over');
     });
@@ -434,11 +465,31 @@ void main() {
       expect(sink.samples, isEmpty);
     });
 
-    test('a disconnect calls onLinkLost exactly once', () async {
+    test('a disconnect calls onLinkLost exactly once, for the unit whose '
+        'link it was', () async {
       session.begin(_unitA);
+      ble.link(BleLinkState.ready);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // `ConnectionController` hears the drop first and closes the session
+      // before this controller does — so the id has to have been captured
+      // while the link was up (2026-12-24 review).
+      session.end();
       ble.link(BleLinkState.disconnected);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(sink.lost, 1);
+      expect(sink.lost, [_unitA]);
+    });
+
+    test('a frame before `ready` is enough to know whose link dropped',
+        () async {
+      // Frames flow from `connecting` on, so an alert can be raised before
+      // `ready`; the drop must still reset that unit.
+      session.begin(_unitA);
+      ble.emit(_battery(pvlt: 13.31));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      session.end();
+      ble.link(BleLinkState.disconnected);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(sink.lost, [_unitA]);
     });
   });
 
@@ -619,7 +670,7 @@ void main() {
       expect(services.alerts.isBannerCollapsed(_unitA), isTrue);
 
       // 擁有者逐字「只有這次連線有效」⇒ 與 _sessionSilenced 同一個清除點。
-      services.alerts.onLinkLost();
+      services.alerts.onLinkLost(_unitA);
       expect(services.alerts.isBannerCollapsed(_unitA), isFalse);
     });
 
@@ -701,14 +752,14 @@ class _PageOpener extends StatelessWidget {
 
 class _RecordingSink implements TelemetryAlertSink {
   final List<(String?, TelemetrySample)> samples = [];
-  int lost = 0;
+  final List<String> lost = [];
 
   @override
   void onSample(String? deviceId, TelemetrySample sample) =>
       samples.add((deviceId, sample));
 
   @override
-  void onLinkLost() => lost++;
+  void onLinkLost(String deviceId) => lost.add(deviceId);
 }
 
 /// The strings `main.dart` hands over on the first frame, restated here so the
