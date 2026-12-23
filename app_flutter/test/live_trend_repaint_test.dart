@@ -12,11 +12,19 @@
 //        each input `paint` reads.
 //   P2 — a parent that rebuilds with fresh, equal tracks and an unchanged
 //        buffer paints nothing; a new sample paints each plot once.
+//   P3 — a repaint whose axis numbers read the same as last time lays none
+//        of them out again (they used to be laid out on every paint and never
+//        disposed).
+//   P4 — reusing them changes no pixel, and every one the chart laid out is
+//        disposed by the time it is gone.
 //
 // Paints are counted through the source: [TrendTrackPainter.paint] asks the
 // buffer for its range once per paint and nothing else in the chart does.
 //
 // CLEAN-ROOM: assertions derive from this project's own source and the review.
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_smart_batt/l10n/app_localizations.dart';
@@ -78,6 +86,24 @@ List<TrendTrack> _freshTracks() => [
         minSpan: 0.5,
       ),
     ];
+
+/// The chart under a parent that rebuilds it, with fresh tracks, whenever
+/// [rebuild] moves — the dashboard shell's shape.
+Widget _host(TrendSource source, ValueNotifier<int> rebuild) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: AppTheme.dark(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ValueListenableBuilder<int>(
+            valueListenable: rebuild,
+            builder: (_, _, _) =>
+                LiveTrendChart(buffer: source, tracks: _freshTracks()),
+          ),
+        ),
+      ),
+    );
 
 void main() {
   final t0 = DateTime(2026, 12, 24, 10, 0, 0);
@@ -181,21 +207,7 @@ void main() {
     final rebuild = ValueNotifier(0);
     addTearDown(rebuild.dispose);
 
-    await t.pumpWidget(MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: AppTheme.dark(),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: ValueListenableBuilder<int>(
-            valueListenable: rebuild,
-            builder: (_, _, _) =>
-                LiveTrendChart(buffer: source, tracks: _freshTracks()),
-          ),
-        ),
-      ),
-    ));
+    await t.pumpWidget(_host(source, rebuild));
     await t.pump(const Duration(milliseconds: 120));
     expect(source.rangeQueries, 2, reason: 'the first frame paints both plots');
 
@@ -214,5 +226,119 @@ void main() {
     expect(source.rangeQueries, 2,
         reason: 'one new sample, one paint per plot');
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'P3 — axis numbers that read the same are not laid out again',
+      (t) async {
+    final buffer = seeded();
+    final source = _CountingSource(buffer);
+    final rebuild = ValueNotifier(0);
+    addTearDown(rebuild.dispose);
+    TrendTrackPainter.debugLabelLayouts = 0;
+
+    await t.pumpWidget(_host(source, rebuild));
+    await t.pump(const Duration(milliseconds: 120));
+    expect(TrendTrackPainter.debugLabelLayouts, 6,
+        reason: 'first paint: three axis numbers on each of two plots');
+
+    // Inside both ranges: every plot repaints, no axis number moves.
+    TrendTrackPainter.debugLabelLayouts = 0;
+    source.rangeQueries = 0;
+    buffer.add(_s(t0.add(const Duration(seconds: 30)),
+        pvlt: 13.25, current: -5.0));
+    rebuild.value++;
+    await t.pump(const Duration(milliseconds: 120));
+    expect(source.rangeQueries, 2, reason: 'the new sample was painted');
+    expect(TrendTrackPainter.debugLabelLayouts, 0,
+        reason: 'the six axis numbers read exactly as before');
+
+    // A voltage outside its range moves that plot's numbers, and only those.
+    TrendTrackPainter.debugLabelLayouts = 0;
+    buffer.add(_s(t0.add(const Duration(seconds: 31)),
+        pvlt: 14.5, current: -5.0));
+    rebuild.value++;
+    await t.pump(const Duration(milliseconds: 120));
+    expect(TrendTrackPainter.debugLabelLayouts, 3,
+        reason: 'the voltage axis changed; the current axis did not');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  group('P4 — the kept axis numbers', () {
+    Future<Uint8List> bytes(WidgetTester t, TrendTrackPainter p) async {
+      const size = Size(400, 120);
+      late Uint8List out;
+      await t.runAsync(() async {
+        final rec = ui.PictureRecorder();
+        p.paint(Canvas(rec), size);
+        final img = await rec
+            .endRecording()
+            .toImage(size.width.round(), size.height.round());
+        out = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!
+            .buffer
+            .asUint8List();
+        img.dispose();
+      });
+      return out;
+    }
+
+    testWidgets('paint the same pixels as numbers laid out afresh', (t) async {
+      final buffer = seeded();
+      final labels = TrendAxisLabels();
+      addTearDown(labels.dispose);
+      TrendTrackPainter painter({TrendAxisLabels? labels}) => TrendTrackPainter(
+            buffer: buffer,
+            track: _freshTracks().first,
+            revision: buffer.revision,
+            gridColor: const Color(0xFF2A3039),
+            axisColor: const Color(0xFF838D9C),
+            labels: labels,
+          );
+      final fresh = await bytes(t, painter());
+      TrendTrackPainter.debugLabelLayouts = 0;
+      final firstKept = await bytes(t, painter(labels: labels));
+      final reused = await bytes(t, painter(labels: labels));
+      expect(TrendTrackPainter.debugLabelLayouts, 3,
+          reason: 'the second paint drew the three numbers it already had');
+      expect(firstKept, fresh);
+      expect(reused, fresh);
+    });
+
+    testWidgets('are all disposed once the chart is gone', (t) async {
+      final created = <TextPainter>[];
+      void onEvent(ObjectEvent e) {
+        final o = e.object;
+        if (e is! ObjectCreated || o is! TextPainter) return;
+        final style = o.text?.style;
+        // The axis numbers' style, and nothing else in this tree uses it.
+        if (style?.fontSize == 10 &&
+            (style?.fontFeatures?.contains(const FontFeature.tabularFigures()) ??
+                false)) {
+          created.add(o);
+        }
+      }
+
+      FlutterMemoryAllocations.instance.addListener(onEvent);
+      addTearDown(() => FlutterMemoryAllocations.instance.removeListener(onEvent));
+
+      final buffer = seeded();
+      final rebuild = ValueNotifier(0);
+      addTearDown(rebuild.dispose);
+      await t.pumpWidget(_host(buffer, rebuild));
+      await t.pump(const Duration(milliseconds: 120));
+      // Move the voltage axis twice, so some numbers are dropped mid-life.
+      for (final v in [14.5, 15.5]) {
+        buffer.add(_s(t0.add(const Duration(seconds: 40)), pvlt: v, current: -5));
+        rebuild.value++;
+        await t.pump(const Duration(milliseconds: 120));
+      }
+      expect(created.length, 12, reason: '6 at first, then 3 per move');
+      final dropped = created.where((tp) => tp.debugDisposed).length;
+      expect(dropped, 6,
+          reason: 'the voltage numbers of the first two paints were dropped');
+
+      await t.pumpWidget(const SizedBox());
+      expect(created.where((tp) => !tp.debugDisposed), isEmpty);
+    });
   });
 }

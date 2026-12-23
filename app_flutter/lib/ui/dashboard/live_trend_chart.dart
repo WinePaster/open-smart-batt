@@ -86,6 +86,10 @@ class _LiveTrendChartState extends State<LiveTrendChart> {
   int _paintedRevision = -1;
   bool _routeIsCurrent = true;
 
+  /// Each plot's laid-out axis numbers, kept across this chart's painters and
+  /// disposed with it (2026-12-24 review, DASH-05).
+  final Map<TrendField, TrendAxisLabels> _labels = {};
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -123,6 +127,9 @@ class _LiveTrendChartState extends State<LiveTrendChart> {
   @override
   void dispose() {
     _ticker?.cancel();
+    for (final labels in _labels.values) {
+      labels.dispose();
+    }
     super.dispose();
   }
 
@@ -178,6 +185,8 @@ class _LiveTrendChartState extends State<LiveTrendChart> {
                   revision: buffer.revision,
                   gridColor: colors.line,
                   axisColor: colors.muted,
+                  labels:
+                      _labels.putIfAbsent(track.field, TrendAxisLabels.new),
                 ),
                 child: const SizedBox.expand(),
               ),

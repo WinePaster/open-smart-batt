@@ -299,6 +299,62 @@ class TrendTrackHeader extends StatelessWidget {
   }
 }
 
+/// One plot's axis numbers, laid out once per distinct string and colour, and
+/// disposed by whoever owns the plot (2026-12-24 review, DASH-05).
+///
+/// A painter lives for one build — the chart makes a new one every time — so
+/// what is laid out has to be kept by something that outlives it: the chart's
+/// State holds one of these per track and disposes it with itself. Only the
+/// strings the LAST paint drew are kept, so it holds three, not a history.
+class TrendAxisLabels {
+  Color? _color;
+  Map<String, TextPainter> _kept = {};
+  Map<String, TextPainter> _used = {};
+
+  /// [text] in [color], laid out now only if the last paint did not draw it.
+  TextPainter _labelFor(String text, Color color) {
+    if (color != _color) {
+      _disposeAll();
+      _color = color;
+    }
+    return _used[text] ??= _kept.remove(text) ?? _layout(text, color);
+  }
+
+  /// Called once a paint has drawn all its numbers: what it did not draw goes.
+  void _paintDone() {
+    for (final tp in _kept.values) {
+      tp.dispose();
+    }
+    _kept = _used;
+    _used = {};
+  }
+
+  void _disposeAll() {
+    for (final tp in [..._kept.values, ..._used.values]) {
+      tp.dispose();
+    }
+    _kept = {};
+    _used = {};
+  }
+
+  void dispose() => _disposeAll();
+}
+
+TextPainter _layout(String text, Color color) {
+  TrendTrackPainter.debugLabelLayouts++;
+  return TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        color: color,
+        fontSize: 10,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+}
+
 class TrendTrackPainter extends CustomPainter {
   TrendTrackPainter({
     required this.buffer,
@@ -306,6 +362,7 @@ class TrendTrackPainter extends CustomPainter {
     required this.revision,
     required this.gridColor,
     required this.axisColor,
+    this.labels,
   });
 
   final TrendSource buffer;
@@ -314,9 +371,17 @@ class TrendTrackPainter extends CustomPainter {
   final Color gridColor;
   final Color axisColor;
 
+  /// Where this plot's axis numbers are kept between paints. Null ⇒ each paint
+  /// lays its three out and disposes them once drawn.
+  final TrendAxisLabels? labels;
+
   /// Plot insets. Shared so the two shells cannot drift apart by a pixel —
   /// design 0093 §3.1 (FB-74 / design 0065 §6 R5: one unit, two pictures).
   static const double padLeft = 38, padRight = 8, padTop = 8, padBottom = 10;
+
+  /// How many axis numbers have been laid out, for tests.
+  @visibleForTesting
+  static int debugLabelLayouts = 0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -349,11 +414,18 @@ class TrendTrackPainter extends CustomPainter {
     final grid = Paint()
       ..color = gridColor
       ..strokeWidth = 1;
+    final labels = this.labels ?? TrendAxisLabels();
     for (var i = 0; i <= 2; i++) {
       final value = lo + (hi - lo) * i / 2;
       final gy = y(value).roundToDouble() + 0.5;
       canvas.drawLine(Offset(padLeft, gy), Offset(size.width - padRight, gy), grid);
-      _label(canvas, value.toStringAsFixed(track.decimals), padLeft - 4, gy);
+      _label(canvas, labels, value.toStringAsFixed(track.decimals),
+          padLeft - 4, gy);
+    }
+    if (this.labels == null) {
+      labels.dispose();
+    } else {
+      labels._paintDone();
     }
     if (track.spanZero && lo < 0 && hi > 0) {
       _dashedZero(canvas, size, y(0).roundToDouble() + 0.5);
@@ -406,18 +478,9 @@ class TrendTrackPainter extends CustomPainter {
     }
   }
 
-  void _label(Canvas canvas, String text, double right, double centerY) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: axisColor,
-          fontSize: 10,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+  void _label(Canvas canvas, TrendAxisLabels labels, String text,
+      double right, double centerY) {
+    final tp = labels._labelFor(text, axisColor);
     tp.paint(canvas, Offset(right - tp.width, centerY - tp.height / 2));
   }
 
