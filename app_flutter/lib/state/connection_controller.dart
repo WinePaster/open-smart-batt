@@ -1561,6 +1561,19 @@ class ConnectionController extends ChangeNotifier {
   bool get isAdapterUnauthorized =>
       _adapter == BluetoothAdapterState.unauthorized;
 
+  /// True when the radio state is KNOWN to make Bluetooth unusable — what the
+  /// devices page's "Bluetooth is off / not allowed" banner is shown for
+  /// (2026-12-24 review, DEVHIST-06).
+  ///
+  /// [adapterBlocksConnect]'s two states, plus `unavailable` (no usable
+  /// Bluetooth hardware), which is just as final. ⛔ Not `!isAdapterOn`: the
+  /// state starts at `unknown`, and iOS reports `unknown` for a few hundred ms
+  /// before `poweredOn` (see [adapterBlocksConnect]); reading that as "off"
+  /// flashed the banner on every cold start. `turningOn` is the same.
+  bool get isAdapterUnusable =>
+      adapterBlocksConnect(_adapter) ||
+      _adapter == BluetoothAdapterState.unavailable;
+
   /// Remote id of the connected/connecting device, or null.
   String? get connectedDeviceId => _ble.connectedDeviceId ?? _desiredDeviceId;
 

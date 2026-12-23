@@ -1051,7 +1051,10 @@ class _DevicesPageState extends State<DevicesPage>
             mainAxisSize: MainAxisSize.min,
             children: [
               _Header(scanning: conn.isScanning, onRescan: _rescan),
-              if (!conn.isAdapterOn)
+              // 2026-12-24 review (DEVHIST-06): only for a state that really
+              // blocks — never for `unknown` / `turningOn`, which iOS reports
+              // for a few hundred ms on every cold start before `poweredOn`.
+              if (conn.isAdapterUnusable)
                 _AdapterOffNote(
                   // D.2: distinguish "permission denied" (deep-link Settings)
                   // from "radio off" (toggle Bluetooth).
@@ -2202,11 +2205,12 @@ class _AdapterOffNote extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              // NOTE: a dedicated "enable Bluetooth permission in Settings"
-              // string for the unauthorized case is a pending l10n addition;
-              // until then we reuse the adapter-off copy and lean on the
-              // Settings deep-link pill to signal the actionable path.
-              l10n.devicesAdapterOff,
+              // The permission case says so (2026-12-24 review, DEVHIST-06):
+              // "turn on Bluetooth" is the wrong instruction when the radio is
+              // on and the app is not allowed to use it.
+              unauthorized
+                  ? l10n.devicesConnectFailedBluetoothUnauthorized
+                  : l10n.devicesAdapterOff,
               style: const TextStyle(
                   fontSize: 11, height: 1.5, color: AppSemantics.warn),
             ),

@@ -99,9 +99,16 @@ class _FakeBle extends BleService {
   @override
   Stream<List<DiscoveredDevice>> get scanResults => _scanOut.stream;
 
+  /// Later adapter states, after the `on` every test starts with.
+  final _adapterOut = StreamController<BluetoothAdapterState>.broadcast();
+
   @override
-  Stream<BluetoothAdapterState> get adapterState =>
-      Stream<BluetoothAdapterState>.value(BluetoothAdapterState.on);
+  Stream<BluetoothAdapterState> get adapterState async* {
+    yield BluetoothAdapterState.on;
+    yield* _adapterOut.stream;
+  }
+
+  void emitAdapter(BluetoothAdapterState s) => _adapterOut.add(s);
 
   @override
   Stream<TelemetrySample> get telemetry => const Stream<TelemetrySample>.empty();
@@ -160,6 +167,7 @@ class _FakeBle extends BleService {
   Future<void> dispose() async {
     await _linkOut.close();
     await _scanOut.close();
+    await _adapterOut.close();
     await super.dispose();
   }
 }
@@ -2559,6 +2567,72 @@ void main() {
       await emit(tester, const [savedWeak]);
       // Saved tab is the default tab.
       expect(find.text('Cap #1'), findsOneWidget);
+    });
+  });
+
+  // 2026-12-24 review (DEVHIST-06): the adapter banner says what is actually
+  // wrong, and only when something is.
+  group('the Bluetooth banner', () {
+    final en = AppLocalizationsEn();
+
+    Future<void> adapterGoes(
+        WidgetTester tester, BluetoothAdapterState st) async {
+      ble.emitAdapter(st);
+      await settle(tester);
+    }
+
+    testWidgets('permission denied: it says so, not "Bluetooth is off"',
+        (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+      await adapterGoes(tester, BluetoothAdapterState.unauthorized);
+      expect(s.connection.adapterState, BluetoothAdapterState.unauthorized);
+
+      expect(find.text(en.devicesConnectFailedBluetoothUnauthorized),
+          findsOneWidget);
+      expect(find.text(en.devicesAdapterOff), findsNothing,
+          reason: 'the radio is on; telling the user to turn it on is wrong');
+    });
+
+    testWidgets('unknown (the cold-start window) shows no banner',
+        (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+      await adapterGoes(tester, BluetoothAdapterState.unknown);
+      expect(s.connection.adapterState, BluetoothAdapterState.unknown);
+
+      expect(find.text(en.devicesAdapterOff), findsNothing,
+          reason: 'iOS says `unknown` for a few hundred ms before `poweredOn`');
+      expect(find.text(en.devicesConnectFailedBluetoothUnauthorized),
+          findsNothing);
+    });
+
+    testWidgets('turning on shows no banner either', (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+      await adapterGoes(tester, BluetoothAdapterState.turningOn);
+
+      expect(find.text(en.devicesAdapterOff), findsNothing);
+    });
+
+    testWidgets('off: the existing "Bluetooth is off" text', (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+      expect(find.text(en.devicesAdapterOff), findsNothing,
+          reason: 'the premise: on ⇒ no banner');
+      await adapterGoes(tester, BluetoothAdapterState.off);
+
+      expect(find.text(en.devicesAdapterOff), findsOneWidget);
+      expect(find.text(en.devicesConnectFailedBluetoothUnauthorized),
+          findsNothing);
     });
   });
 }
