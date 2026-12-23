@@ -173,6 +173,17 @@ class _FakeSecondary extends BleService {
   int? avg;
   int resets = 0;
 
+  /// When set, [connect] is "on the air" until it completes — the seconds a
+  /// real connect takes (2026-12-24 review, CONN-09). A [disconnect] in that
+  /// window cancels it, and it then throws the way the real service's
+  /// withdrawn connect does.
+  Completer<void>? connectGate;
+  bool _cancelled = false;
+
+  /// When set, [disconnect] holds here before it reports `disconnected`.
+  Completer<void>? disconnectGate;
+  int disposes = 0;
+
   @override
   Stream<BleLinkState> get linkState => _linkOut.stream;
   @override
@@ -186,7 +197,13 @@ class _FakeSecondary extends BleService {
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     id = deviceId;
+    _cancelled = false;
     log.add('connect $deviceId');
+    final gate = connectGate;
+    if (gate != null) {
+      await gate.future;
+      if (_cancelled) throw BleService.supersededConnectError();
+    }
     _linkOut.add(BleLinkState.connecting);
     _linkOut.add(BleLinkState.ready);
   }
@@ -194,6 +211,9 @@ class _FakeSecondary extends BleService {
   @override
   Future<void> disconnect() async {
     log.add('disconnect $id');
+    _cancelled = true;
+    final gate = disconnectGate;
+    if (gate != null) await gate.future;
     _linkOut.add(BleLinkState.disconnected);
   }
 
@@ -225,6 +245,7 @@ class _FakeSecondary extends BleService {
 
   @override
   Future<void> dispose() async {
+    disposes++;
     await _linkOut.close();
     await _teleOut.close();
     await _pktOut.close();
@@ -295,11 +316,25 @@ void main() {
   late AppServices s;
   late DateTime now;
 
+  /// Every secondary built while this is set holds its connect on it.
+  Completer<void>? holdConnects;
+
+  /// A controller [boot] built itself rather than through the services (see
+  /// [boot]'s `standalone`), and whether a test already disposed it.
+  MultiLinkController? standaloneMl;
+  var standaloneDisposed = false;
+
   _FakeSecondary sec(String id) => secondaries.lastWhere((b) => b.id == id);
 
   /// [nearby] is what a scan has already found before the switch turns on;
   /// null means every saved unit, which is what the tests written before
   /// 2026.11.12/004 assume.
+  ///
+  /// [standalone] (2026-12-24 review, CONN-09): the controller is built here,
+  /// bound to the services' connection controller the way
+  /// `AppServices.create` binds its own, instead of by the services — so a
+  /// test can pass a [powerBankOthers] other than the ruled constant, or
+  /// dispose the controller itself without the services disposing it again.
   Future<MultiLinkController> boot(List<SavedDevice> devices,
       {bool enable = true,
       String? primaryId,
@@ -307,22 +342,41 @@ void main() {
       bool adapterOn = false,
       bool autoReconnect = true,
       MonitorService? monitor,
-      AlertNotifier? alertNotifier}) async {
+      AlertNotifier? alertNotifier,
+      bool standalone = false,
+      PowerBankOthersMode powerBankOthers =
+          MultiLinkConfig.powerBankOthers}) async {
     final db = await AppDatabase.open(
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfi,
     );
     primary = _FakePrimary(adapterOn: adapterOn);
+    BleService factory() =>
+        _FakeSecondary(log, secondaries)..connectGate = holdConnects;
     s = await AppServices.create(
       appDatabase: db,
       ble: primary,
-      multiLinkBuild: true,
-      multiLinkBleFactory: () => _FakeSecondary(log, secondaries),
+      multiLinkBuild: !standalone,
+      multiLinkBleFactory: factory,
       multiLinkClock: () => now,
       monitor: monitor,
       alertNotifier: alertNotifier,
     );
     _settleTarget = s;
+    if (standalone) {
+      final own = standaloneMl = MultiLinkController(
+        connection: s.connection,
+        devices: s.devices,
+        telemetry: s.telemetry,
+        settings: s.settings,
+        bleFactory: factory,
+        clock: () => now,
+        powerBankOthers: powerBankOthers,
+        primaryBle: primary,
+      );
+      s.connection.bindMultiLink(own);
+      await own.load();
+    }
     for (final d in devices) {
       await s.devices.save(d);
     }
@@ -338,7 +392,7 @@ void main() {
       primary.emitLink(BleLinkState.ready);
       await _settle();
     }
-    final ml = s.multiLink!;
+    final ml = standaloneMl ?? s.multiLink!;
     if (enable) await ml.setEnabled(true);
     await _settle();
     return ml;
@@ -350,10 +404,14 @@ void main() {
     log = <String>[];
     secondaries = <_FakeSecondary>[];
     now = DateTime(2026, 11, 13, 12);
+    holdConnects = null;
+    standaloneMl = null;
+    standaloneDisposed = false;
   });
 
   tearDown(() async {
     _settleTarget = null;
+    if (!standaloneDisposed) standaloneMl?.dispose();
     await s.pending.drain();
     await s.dispose();
     AckMarker.debugDirectoryOverride = null;
@@ -464,6 +522,105 @@ void main() {
     await s.devices.save(bat('B'));
     await _settle();
     expect(ml.heldIds, {'A'});
+  });
+
+  // 2026-12-24 review (CONN-09): three branches of this controller that had
+  // no test — a release that lands while a secondary's connect is still
+  // queued or on the air (`_connectChain`), the D1 fallback that DISCONNECTS
+  // the others for a power bank instead of pausing them, and a dispose while
+  // a release is still tearing its link down.
+  group('CONN-09: releases racing connects, the disconnect fallback, dispose',
+      () {
+    test('a release while the connect is on the air: cancelled, kept out, and '
+        'the queue moves on', () async {
+      holdConnects = Completer<void>();
+      final ml = await boot([bat('A'), bat('B')]);
+      expect(log, ['connect A'],
+          reason: 'A is on the air; B waits behind it in the queue');
+      expect(ml.onlineIds, isEmpty);
+
+      await ml.releaseByUser('A');
+      expect(log, ['connect A', 'disconnect A'],
+          reason: 'the release reaches the link that is still connecting');
+      expect(ml.heldIds, {'B'});
+
+      // A's connect now ends — withdrawn, so it throws — and B gets its turn.
+      holdConnects!.complete();
+      await _settle();
+      expect(log, ['connect A', 'disconnect A', 'connect B'],
+          reason: 'a connect that fails after its release does not stall the '
+              'queue, and is not retried');
+      expect(ml.onlineIds, {'B'});
+      expect(ml.isOnlineFor('A'), isFalse);
+      expect(ml.heldIds, {'B'});
+      expect(sec('A').disposes, 1);
+    });
+
+    test('a release while the connect is still queued: it never dials',
+        () async {
+      holdConnects = Completer<void>();
+      final ml = await boot([bat('A'), bat('B')]);
+      await ml.releaseByUser('B');
+      holdConnects!.complete();
+      await _settle();
+      expect(log.where((e) => e == 'connect B'), isEmpty,
+          reason: 'the queued step sees its link was released');
+      expect(ml.onlineIds, {'A'});
+      expect(ml.heldIds, {'A'});
+    });
+
+    test('D1 fallback (disconnect): a power bank drops the others, holds the '
+        'budget, and they come back after it', () async {
+      final ml = await boot([bat('A'), bat('B'), pb('PB')],
+          standalone: true, powerBankOthers: PowerBankOthersMode.disconnect);
+      expect(ml.onlineIds, {'A', 'B'});
+
+      // Through the primary's own connect, not [beforePrimaryConnect] alone:
+      // the releases below notify the connection controller, and the hold
+      // has to find the primary already pointed at the power bank — which
+      // is what `ConnectionController.connect` does right after the call.
+      await s.connection.connect('PB');
+      await _settle();
+      expect(log, containsAll(['disconnect A', 'disconnect B']));
+      expect(log.where((e) => e.startsWith('pause')), isEmpty,
+          reason: 'this mode disconnects; it does not pause');
+      expect(ml.heldIds, isEmpty);
+
+      primary.connectedId = 'PB';
+      primary.emitLink(BleLinkState.ready);
+      await _settle();
+      expect(ml.heldIds, isEmpty, reason: 'no new links while it holds');
+      expect(log.where((e) => e == 'connect A'), hasLength(1));
+
+      // The user disconnects the power bank. (Leaving its page is NOT used
+      // here: `onDetailClosed` only disconnects a power bank while other
+      // links are held, and in this mode there are none left by then.)
+      primary.realisticDisconnect = true;
+      await s.connection.disconnect();
+      await _settle();
+      expect(ml.onlineIds, {'A', 'B'},
+          reason: '"reconnect when the power bank is released"');
+      expect(log.where((e) => e == 'connect A'), hasLength(2));
+    });
+
+    test('dispose while a release is tearing its link down: the release '
+        'finishes quietly and still disposes its link', () async {
+      final ml = await boot([bat('A'), bat('B')], standalone: true);
+      final a = sec('A')..disconnectGate = Completer<void>();
+      final released = ml.releaseByUser('A');
+      await _settle();
+      expect(log.last, 'disconnect A', reason: 'the release is in flight');
+
+      ml.dispose();
+      standaloneDisposed = true;
+      a.disconnectGate!.complete();
+      // Throws if the release notifies a disposed controller.
+      await released;
+      await _settle();
+      expect(a.disposes, 1);
+      expect(sec('B').disposes, 1, reason: 'dispose let go of the other link');
+      expect(log, containsAll(['disconnect A', 'disconnect B']));
+    });
   });
 
   test('D5: a slow writer is demoted when another link is online', () async {
