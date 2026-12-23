@@ -160,9 +160,19 @@ class _StubBle extends BleService {
     _connected = deviceId;
   }
 
+  /// When set, [disconnect] holds here before the link goes away, the way the
+  /// real service does: `BleService.disconnect` awaits the platform disconnect
+  /// and only `_teardown` nulls the device, so until then `connectedDeviceId`
+  /// still answers with the id that was dialled. The plain version of this
+  /// stub cleared it synchronously, which is why no test here could see what
+  /// a mismatch let through in that window (2026-12-24 review).
+  Completer<void>? disconnectGate;
+
   @override
   Future<void> disconnect() async {
     disconnectCalls++;
+    final gate = disconnectGate;
+    if (gate != null) await gate.future;
     for (final l in links) {
       l.tearingDown = true;
     }
@@ -457,6 +467,157 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
+  // 2026-12-24 review — a mismatch has to STOP attribution, not only report it.
+  //
+  // The verdict used to be computed and then ignored: the sample that had just
+  // been judged to come from the wrong machine went on to be written onto the
+  // saved record — its MAC, its class, its reading, its facts — because the
+  // drop is asynchronous and the transport goes on naming the saved id until
+  // its teardown finishes. With the record's MAC overwritten, the NEXT connect
+  // to the wrong machine verified. The stub's [_StubBle.disconnectGate] holds
+  // that window open; without it the stub clears the id synchronously and the
+  // writes are skipped by accident.
+  // ---------------------------------------------------------------------------
+  group('after a mismatch nothing from that link is persisted', () {
+    const storedValue = 14.2;
+    const storedSoc = 77;
+
+    /// The saved record as an earlier, genuine connection left it.
+    Future<void> rememberRealUnit() async {
+      await learnMac(_savedMac);
+      await services.devices
+          .setProductClass(_savedId, ProductClass.supercapacitor);
+      await services.devices
+          .touch(_savedId, lastValue: storedValue, lastSoc: storedSoc);
+    }
+
+    /// A frame off the wrong machine: its address, and a class byte (0x02,
+    /// smart battery) the saved capacitor would never send.
+    TelemetrySample impostor() => TelemetrySample(
+          timestamp: DateTime.utc(2026, 8, 17, 12),
+          pvlt: 12.8,
+          socPercent: 40,
+          mac: _otherMac,
+          deviceType: 0x02,
+          twfRaw: 0x00,
+        );
+
+    test('I7: the saved record keeps its MAC, class and last value', () async {
+      await rememberRealUnit();
+      ble.disconnectGate = Completer<void>();
+      final conn = services.connection;
+      await conn.connect(_savedId);
+
+      ble.linkFor(_savedId).emit(impostor());
+      await settle();
+      expect(conn.identityVerdict, IdentityVerdict.mismatch);
+      expect(ble.connectedDeviceId, _savedId,
+          reason: 'the window this is about: the drop has been asked for and '
+              'the transport still names the saved id');
+
+      // More of the teardown window: [disconnect] has cleared the target, so
+      // these frames pass G3 and reach the (latched) verdict.
+      ble.linkFor(_savedId).emit(impostor());
+      ble.linkFor(_savedId).emit(impostor());
+      await settle();
+
+      ble.disconnectGate!.complete();
+      await settle();
+      expect(ble.connectedDeviceId, isNull, reason: 'the drop completed');
+
+      final saved = services.devices.deviceFor(_savedId)!;
+      expect(saved.mac, _savedMac,
+          reason: 'the yardstick the next connect is measured against');
+      expect(saved.productClass, ProductClass.supercapacitor);
+      expect(saved.lastValue, storedValue);
+      expect(saved.lastSoc, storedSoc);
+      expect(services.facts.factFor(_savedId), isNull,
+          reason: 'device_facts is an observation table; this was not an '
+              'observation of the saved unit');
+      expect(conn.liveMac, isNull,
+          reason: 'liveMac is "the address of the unit we are looking at"');
+      expect(conn.lastErrorFor(_savedId), 'wrong_device',
+          reason: 'the report itself is unchanged');
+      expect(ble.disconnectCalls, 1);
+    });
+
+    test('I7b: and the next connect to the wrong machine is still refused',
+        () async {
+      await rememberRealUnit();
+      ble.disconnectGate = Completer<void>();
+      final conn = services.connection;
+      await conn.connect(_savedId);
+      ble.linkFor(_savedId).emit(impostor());
+      await settle();
+      ble.disconnectGate!.complete();
+      await settle();
+
+      // The user taps the record again and the same wrong machine answers.
+      // Before the fix the record now carried that machine's MAC, so this said
+      // `verified`.
+      ble.disconnectGate = null;
+      await conn.connect(_savedId);
+      ble.currentLink!.emit(impostor());
+      await settle();
+      expect(conn.identityVerdict, IdentityVerdict.mismatch);
+      expect(conn.lastErrorFor(_savedId), 'wrong_device');
+    });
+
+    test('I7c: the last-seen stamp opened at ready is not closed out',
+        () async {
+      await rememberRealUnit();
+      ble.disconnectGate = Completer<void>();
+      final conn = services.connection;
+      await conn.connect(_savedId);
+      ble.emitLink(BleLinkState.ready);
+      await settle();
+      // `ready` stamps last-seen before anyone knows which unit answered; that
+      // stamp is unavoidable. Pin a known value AFTER it, so a closing stamp
+      // written on the way out is visible as a change.
+      final pinned = DateTime(2026, 1, 2, 3, 4, 5);
+      await services.devices.touch(_savedId, lastSeen: pinned);
+
+      ble.linkFor(_savedId).emit(impostor());
+      await settle();
+      ble.disconnectGate!.complete();
+      ble.emitLink(BleLinkState.disconnected);
+      await settle();
+
+      expect(services.devices.deviceFor(_savedId)!.lastSeen, pinned,
+          reason: '"last seen now" would be a claim about a machine that was '
+              'shown not to be there');
+    });
+
+    test('I8: control — a matching unit still writes all of it', () async {
+      await rememberRealUnit();
+      ble.disconnectGate = Completer<void>();
+      final conn = services.connection;
+      await conn.connect(_savedId);
+
+      ble.linkFor(_savedId).emit(TelemetrySample(
+            timestamp: DateTime.utc(2026, 8, 17, 12),
+            pvlt: 12.8,
+            socPercent: 40,
+            mac: _savedMac,
+            deviceType: 0x02,
+            twfRaw: 0x00,
+          ));
+      await settle();
+
+      expect(conn.identityVerdict, IdentityVerdict.verified);
+      final saved = services.devices.deviceFor(_savedId)!;
+      expect(saved.productClass, ProductClass.smartBattery,
+          reason: 'a recognised wire byte still heals the stored class');
+      expect(saved.lastValue, 12.8);
+      expect(saved.lastSoc, 40);
+      expect(services.facts.factFor(_savedId)?.mac, _savedMac);
+      expect(conn.liveMac, _savedMac);
+      expect(ble.disconnectCalls, 0);
+      ble.disconnectGate!.complete();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // FB-88 / design 0078 — a frame now says WHICH LINK it came off, and a
   // consumer refuses one that is not its own.
   //
@@ -609,9 +770,9 @@ void main() {
       await conn.connect(_otherId);
 
       // A's straggler carries a device-type byte and an address. Before design
-      // 0078 both were consumed — the class resolver and `liveMac` sit ABOVE
-      // the identity check, so they were fed even in the runs that ended in a
-      // `wrong_device` drop.
+      // 0078 both were consumed — the class resolver and (until the 2026-12-24
+      // review moved it) `liveMac` sat ABOVE the identity check, so they were
+      // fed even in the runs that ended in a `wrong_device` drop.
       ble.linkFor(_savedId).emit(_sample(mac: _savedMac, deviceType: 0x22));
       await settle();
 

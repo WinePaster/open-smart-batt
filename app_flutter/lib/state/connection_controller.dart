@@ -90,7 +90,9 @@ enum IdentityVerdict {
   verified,
 
   /// The wire's `0x38` disagreed with the saved record. The link is dropped and
-  /// `wrong_device` is filed; see [ConnectionController._verifyIdentity].
+  /// `wrong_device` is filed; see [ConnectionController._verifyIdentity]. Until
+  /// the next [ConnectionController.connect] nothing that link sends is
+  /// persisted or shown as `liveMac` (2026-12-24 review).
   mismatch,
 }
 
@@ -3510,12 +3512,12 @@ class ConnectionController extends ChangeNotifier {
     // 🔴 FB-88 / design 0078 (G1). THE FIRST LINE, before anything at all is
     // read off this sample. Everything below attributes the frame to the link
     // we believe we hold — the pack-class resolver, the pack label, the ongoing
-    // notification's reading line, the capacitor status log, `liveMac`, and
-    // only THEN the identity check — so a gate placed anywhere further down
-    // would leave five consumers already fed. The comment on `_verifyIdentity`
-    // says "before anything is attributed to this link"; it was true only of
-    // the four persistence calls beneath it, and this is what makes it true of
-    // the whole method.
+    // notification's reading line, the capacitor status log, and only THEN the
+    // identity check (with `liveMac` and the four persistence calls behind it)
+    // — so a gate placed anywhere further down would leave four consumers
+    // already fed. The comment on `_verifyIdentity` says "before anything is
+    // attributed to this link"; it was true only of what sits beneath it, and
+    // this is what makes it true of the whole method.
     if (!_sampleIsFromCurrentLink(s)) return;
     // The link answered — whatever the resume probe was waiting for, it came.
     _resumeProbeTimer?.cancel();
@@ -3535,16 +3537,31 @@ class ConnectionController extends ChangeNotifier {
     _recomputePackLabel();
     _updateNotificationBody(s);
     _logUnknownCapacitorStatus(s);
-    // Every frame proves the unit is still alive, so last-seen advances with
-    // the data rather than sitting at the connect time.
-    _observeLiveMac(s);
     // design 0068 (C): before anything is attributed to this link, ask whether
-    // it is the link we were asked for.
-    _verifyIdentity(s);
+    // it is the link we were asked for — and ACT on the answer.
+    //
+    // 🔴 2026-12-24 review. The verdict used to be computed and then ignored:
+    // the four writes below ran on the very sample that had just been judged
+    // to come from the wrong machine. The drop the mismatch starts is
+    // asynchronous, and until the transport's teardown nulls the device,
+    // `_ble.connectedDeviceId` still answers with the SAVED id — so the wrong
+    // unit's MAC went onto the saved record (`setIdentity` overwrites on any
+    // difference), with its class, its reading and its facts. The next
+    // connect then measured the wire against that overwritten MAC and said
+    // `verified`: the guard stopped the first connection to the wrong machine
+    // and waved the second one through. Every later frame of the teardown
+    // window was the same write again (G3 lets them past once [disconnect]
+    // has cleared the target), so the latched verdict is checked here too.
+    // `liveMac` sits behind the same line: it is "the address of the unit we
+    // are looking at", and this is not that unit.
+    if (!_verifyIdentity(s)) return;
+    _observeLiveMac(s);
     final id = _ble.connectedDeviceId;
     if (id != null) {
-      // The sample is right here, so the stored value and the stored age come
-      // from the same instant. See [_touchLastSeen].
+      // Every frame proves the unit is still alive, so last-seen advances with
+      // the data rather than sitting at the connect time. The sample is right
+      // here, so the stored value and the stored age come from the same
+      // instant. See [_touchLastSeen].
       _touchLastSeen(id, value: s.pvlt, soc: s.socPercent);
       _persistIdentity(id, s);
       _persistFacts(id, s);
@@ -3729,16 +3746,24 @@ class ConnectionController extends ChangeNotifier {
     }));
   }
 
-  void _verifyIdentity(TelemetrySample s) {
-    if (_identity == IdentityVerdict.mismatch) return;
+  /// The design 0068 (C) check itself; the reasoning is in the comment above
+  /// [_maybeRebindSavedRecord], which it shares.
+  ///
+  /// Returns false when this link has been judged to be the WRONG unit —
+  /// on this sample or an earlier one — and true otherwise, "cannot tell"
+  /// included. False means nothing from this link may be attributed to the
+  /// record it was dialled under (2026-12-24 review); [_identity] is reset only
+  /// by [connect], so the answer holds for the whole teardown window.
+  bool _verifyIdentity(TelemetrySample s) {
+    if (_identity == IdentityVerdict.mismatch) return false;
     final expected = _expectedMac;
     final actual = s.mac;
     // The two "cannot tell" cases, and they stay [IdentityVerdict.unchecked]
     // rather than becoming a weak pass (design 0078 Q4): no yardstick on the
     // saved record, and no `0x38` on this frame. A reader of [identityVerdict]
     // must be able to tell "shown to be the right unit" from "never asked".
-    if (expected == null || expected.isEmpty) return;
-    if (actual == null || actual.isEmpty) return;
+    if (expected == null || expected.isEmpty) return true;
+    if (actual == null || actual.isEmpty) return true;
     if (sameMac(expected, actual)) {
       // 🆕 design 0078 Q4 — the POSITIVE signal, the whole of what this case
       // adds. Previously this was a bare `return` and the absence of a mismatch
@@ -3757,7 +3782,7 @@ class ConnectionController extends ChangeNotifier {
       // hardware address off the wire and has compared it with the one it
       // stored.
       _maybeRebindSavedRecord(actual);
-      return;
+      return true;
     }
     _identity = IdentityVerdict.mismatch;
     // Filed under what the USER asked for — the saved record's id, which is the
@@ -3771,8 +3796,15 @@ class ConnectionController extends ChangeNotifier {
         'wire says ${shortDeviceHash(actual)} — dropping the link',
         deviceId: asked);
     _setError('wrong_device', deviceId: asked);
+    // 2026-12-24 review: and the link's last-seen stamp is not closed out on
+    // the saved record either. `ready` opened it under the dialled id before
+    // anyone knew which unit had answered; the `disconnected` branch closes
+    // whatever [_lastSeenDeviceId] names, and "last seen now" is a claim about
+    // a machine we have just shown was not there.
+    _lastSeenDeviceId = null;
     unawaited(disconnect().catchError((Object _) {}));
     notifyListeners();
+    return false;
   }
 
   /// Name a device-type byte this build does not map, the moment it arrives.
