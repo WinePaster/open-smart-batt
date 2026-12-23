@@ -152,7 +152,7 @@ const List<String> _v1Schema = <String>[
 /// typed, and two spellings of one index are the same index. Automatic indexes
 /// (`sqlite_autoindex_*`, from PRIMARY KEY / UNIQUE) have no text and are
 /// compared by the rest.
-Future<Set<String>> _indexSpecsOf(dynamic db) async {
+Future<Set<String>> _indexSpecsOf(Database db) async {
   final tables = await db.rawQuery("SELECT name FROM sqlite_master "
       "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
   final out = <String>{};
