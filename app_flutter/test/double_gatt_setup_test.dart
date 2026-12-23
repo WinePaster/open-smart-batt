@@ -84,13 +84,19 @@
 import 'dart:async';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
-    show FlutterBluePlus, Guid;
+    show
+        BluetoothAdapterState,
+        FbpErrorCode,
+        FlutterBluePlus,
+        FlutterBluePlusException,
+        Guid;
 import 'package:flutter_blue_plus_platform_interface/flutter_blue_plus_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:open_smart_batt/ble/ble.dart';
 import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/protocol/protocol.dart';
+import 'package:open_smart_batt/state/state.dart' show ConnectionController;
 
 // ---------------------------------------------------------------------------
 // The stand-in radio
@@ -140,6 +146,29 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
 
   final List<List<int>> writes = <List<int>>[];
 
+  /// Units whose connect attempts FAIL: the platform accepts the request and
+  /// then reports `disconnected` with a native GATT error, which is how an
+  /// Android attempt that gives up looks to flutter_blue_plus — it throws out
+  /// of `BluetoothDevice.connect`, and `BleService.connect` retries.
+  ///
+  /// 2026-12-24 review. Until this existed every connect in this file
+  /// succeeded at once (see [connect]), so the retry loop, its failure branch
+  /// and everything that can overtake it were the one stretch of the real
+  /// connect path no test here could reach.
+  final Set<String> failConnect = <String>{};
+
+  /// Per-unit hold on the platform connect call: while the completer is open
+  /// the request is "on the air", and the plugin keeps its `"disconnect"` and
+  /// `"global"` mutexes for as long as it is — a stalled attempt, which is
+  /// what an out-of-range unit costs on Android for up to 20 s.
+  final Map<String, Completer<void>> connectHold = <String, Completer<void>>{};
+
+  /// Every connect request that reached the platform, by remote id, in order.
+  final List<String> connectRequests = <String>[];
+
+  /// The native code a failed attempt reports (Android's GATT_ERROR).
+  static const int failedConnectCode = 133;
+
   void reset() {
     discoverGate = null;
     disconnectGate = null;
@@ -147,6 +176,9 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
     notifyEnables = 0;
     disconnectCalls = 0;
     writes.clear();
+    failConnect.clear();
+    connectHold.clear();
+    connectRequests.clear();
   }
 
   // ---- events the app listens to ----
@@ -187,8 +219,25 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   /// when the radio reports `connected`, via [reportConnected] — that is what
   /// lets two setups be released at the same instant, the way one radio event
   /// delivered to two subscriptions does in the field.
+  ///
+  /// [failConnect] and [connectHold] override this per unit.
   @override
-  Future<bool> connect(BmConnectRequest request) async => false;
+  Future<bool> connect(BmConnectRequest request) async {
+    final id = request.remoteId.str;
+    connectRequests.add(id);
+    final hold = connectHold[id];
+    if (hold != null) await hold.future;
+    if (!failConnect.contains(id)) return false;
+    // `true` ("state changed") makes the plugin wait for the outcome, and the
+    // outcome is already on its way: the plugin subscribed before calling us.
+    _conn.add(BmConnectionStateResponse(
+      remoteId: request.remoteId,
+      connectionState: BmConnectionStateEnum.disconnected,
+      disconnectReasonCode: failedConnectCode,
+      disconnectReasonString: 'GATT_ERROR',
+    ));
+    return true;
+  }
 
   @override
   Future<bool> disconnect(BmDisconnectRequest request) async {
@@ -719,6 +768,172 @@ void main() {
       final rig = await twoInFlightConnects();
       expect(rig.ble.connectedDeviceId, _Rig.deviceId);
       expect(rig.ble.currentState, BleLinkState.ready);
+      await rig.shutdown();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 2026-12-24 review — a connect attempt that has been overtaken.
+  //
+  // Android tries a connect three times, 600 ms apart (`connectAttemptsFor`;
+  // the host running these tests is not iOS, so it takes the Android branch).
+  // The loop used to check nothing between attempts: once the user had moved
+  // on to another unit it kept dialling the old one — each attempt taking the
+  // plugin's FIFO `"global"` mutex ahead of the new unit's discovery — and on
+  // its final failure it tore its link down with `emitDisconnected: true`,
+  // resetting the service-wide pacing and publishing `disconnected` over the
+  // NEW unit's live link.
+  //
+  // What this can and cannot show: the plugin's Dart side (its mutexes, its
+  // connect and disconnect) is real here, the radio is not. How long a real
+  // Android attempt holds the mutex, and what the native stack does with a
+  // request the Dart side has given up on, are not exercised.
+  // -------------------------------------------------------------------------
+  group('G3 — a superseded connect stops trying and keeps quiet', () {
+    const otherUnit = 'unit-out-of-range';
+
+    test('a newer connect ends the old retry loop: no further attempt, and no '
+        '`disconnected` over the new link', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.failConnect.add(otherUnit);
+      final hold = radio.connectHold[otherUnit] = Completer<void>();
+
+      // The unit that is not answering: attempt 1 is on the air.
+      final first = rig.ble.connect(otherUnit);
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit]);
+
+      // The user gives up on it and taps the unit on the desk. Its connect
+      // parks in `disconnect()` behind the attempt that is holding the mutex.
+      final second = rig.ble.connect(_Rig.deviceId);
+      await rig.settle();
+      hold.complete(); // attempt 1 fails; the old loop goes to sleep for 600 ms
+      await second;
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.connectedDeviceId, _Rig.deviceId);
+
+      // The new link is in the iOS background regime — service-wide state
+      // that only ITS teardown may switch off.
+      rig.ble.setNotifyDrivenKeepAlive(true);
+      final mark = states.length;
+
+      await expectLater(
+          first,
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', FbpErrorCode.connectionCanceled.index)),
+          reason: 'withdrawn, not failed: the classifier files no error');
+      await rig.settle();
+
+      expect(radio.connectRequests.where((id) => id == otherUnit), hasLength(1),
+          reason: 'attempts 2 and 3 would have queued on the plugin mutex '
+              'ahead of the new unit');
+      expect(states.sublist(mark), isNot(contains(BleLinkState.disconnected)),
+          reason: 'the old loop\'s failure is not the new link ending');
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.notifyDrivenKeepAlive, isTrue,
+          reason: 'the pacing belongs to the link that is up');
+      expect(
+          ConnectionController.connectFailureError(
+              adapter: BluetoothAdapterState.on,
+              isIOS: false,
+              error: BleService.supersededConnectError()),
+          isNull,
+          reason: 'what the controller makes of it: nothing to show');
+
+      // And the survivor still works, which "nothing happened" cannot show.
+      final before = rig.rxEvents;
+      radio.notify(_Rig.deviceId, const [0xB8, 0x0A]);
+      await rig.settle();
+      expect(rig.rxEvents - before, 1);
+      await statesSub.cancel();
+      await rig.shutdown();
+    });
+
+    test('a disconnect() between attempts withdraws the connect too', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.failConnect.add(otherUnit);
+      final hold = radio.connectHold[otherUnit] = Completer<void>();
+
+      final attempt = rig.ble.connect(otherUnit);
+      await rig.settle();
+      hold.complete();
+      await rig.settle(); // attempt 1 has failed; the loop is asleep
+      await rig.ble.disconnect();
+
+      await expectLater(
+          attempt,
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', FbpErrorCode.connectionCanceled.index)));
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit],
+          reason: 'the user said stop; the loop used to dial twice more');
+      expect(states.where((s) => s == BleLinkState.disconnected), hasLength(1),
+          reason: 'one drop, published once, by disconnect() itself');
+      await statesSub.cancel();
+      await rig.shutdown();
+    });
+
+    test('control — a genuine failure with nobody overtaking it is unchanged',
+        () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.failConnect.add(otherUnit);
+
+      await expectLater(
+          rig.ble.connect(otherUnit),
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', _FakeRadio.failedConnectCode)),
+          reason: 'the last attempt\'s own error, as before');
+      await rig.settle(); // the state stream delivers asynchronously
+      expect(radio.connectRequests, [otherUnit, otherUnit, otherUnit],
+          reason: 'all three Android attempts');
+      expect(states.last, BleLinkState.disconnected,
+          reason: 'the failure still ends the link where everyone can see it');
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      await statesSub.cancel();
+      await rig.shutdown();
+    });
+
+    test('a teardown that lands after its link was replaced publishes nothing',
+        () async {
+      // The `_teardown` half of the fix, on its own. Two taps while an old link
+      // is still being released: both connects read the SAME current link and
+      // both ask `disconnect()` to tear it down, but the second teardown only
+      // resumes after the first connect has installed its own link. It used
+      // to publish `disconnected` anyway — over a link that was `connecting`.
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      await rig.ble.connect('unit-old');
+      radio.reportConnected('unit-old');
+      await rig.settle();
+
+      radio.disconnectGate = Completer<void>();
+      final b = rig.ble.connect('unit-b');
+      await rig.settle();
+      final c = rig.ble.connect(_Rig.deviceId);
+      await rig.settle();
+      final mark = states.length;
+      radio.disconnectGate!.complete();
+      await Future.wait<void>([b, c]);
+      await rig.settle();
+
+      expect(states.sublist(mark),
+          [BleLinkState.disconnected, BleLinkState.connecting],
+          reason: 'the old link ends once; nothing ends the link after it');
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.connectedDeviceId, _Rig.deviceId);
+      await statesSub.cancel();
+      radio.reportDisconnected('unit-old');
       await rig.shutdown();
     });
   });

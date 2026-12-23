@@ -1018,6 +1018,21 @@ class BleService {
     link.connSub =
         device.connectionState.listen((s) => _onConnectionState(link, s));
 
+    // 2026-12-24 review: the attempt below can outlive its own link. A newer
+    // [connect] — or a [disconnect] — opens a new epoch on this link (and a
+    // connect also displaces it from [_links]) while `device.connect` is still
+    // awaiting the plugin, and nothing here used to notice. Android's loop then
+    // went on to attempts 2 and 3 against the abandoned unit, each one taking
+    // flutter_blue_plus's FIFO `"global"` mutex for up to 20 s AHEAD of the new
+    // unit's service discovery, and its final failure ran
+    // `_teardown(emitDisconnected: true)` — a `disconnected` broadcast that the
+    // controller read as the NEW unit's session ending. So: captured here,
+    // after [_installLink] and before the first await, and asked before every
+    // further attempt and before any failure handling.
+    final epoch = link.epoch.current;
+    bool superseded() =>
+        !link.epoch.isCurrent(epoch) || !identical(_links[deviceId], link);
+
     if (autoConnect) {
       // Seamless reconnect: register a PENDING connection and let the OS
       // (CoreBluetooth on iOS) reconnect the moment the peripheral reappears.
@@ -1030,6 +1045,10 @@ class BleService {
       try {
         await device.connect(mtu: null, autoConnect: true);
       } catch (e) {
+        // Same rule as the loop below: a superseded link is already someone
+        // else's business, so it must not broadcast over the link that
+        // replaced it.
+        if (superseded()) throw supersededConnectError();
         await _teardown(link, emitDisconnected: true);
         rethrow;
       }
@@ -1052,6 +1071,8 @@ class BleService {
     link.retryingConnect = attempts > 1;
     Object? lastErr;
     for (var attempt = 1; attempt <= attempts; attempt++) {
+      // Not before attempt 1: nothing has awaited since [epoch] was captured.
+      if (attempt > 1 && superseded()) break;
       try {
         // mtu:null => no MTU negotiation (work within the default ATT MTU 23).
         await device.connect(mtu: null, timeout: effTimeout);
@@ -1066,10 +1087,33 @@ class BleService {
     }
     link.retryingConnect = false;
     if (lastErr != null) {
+      // Superseded: whoever superseded it has already torn this link down (a
+      // displacing [connect] through [_dropAllLinks]) or is about to (a
+      // [disconnect], which tears down and broadcasts on its own). Tearing
+      // down again here is what used to end the NEW link's session. The
+      // caller hears a cancellation, which [ConnectionController
+      // .connectFailureError] already answers with "no error to show" — the
+      // attempt did not fail, it was withdrawn.
+      if (superseded()) throw supersededConnectError();
       await _teardown(link, emitDisconnected: true);
       throw lastErr;
     }
   }
+
+  /// What a [connect] throws when a newer [connect] or a [disconnect] took its
+  /// link over while it was still trying (2026-12-24 review).
+  ///
+  /// The plugin's own `connectionCanceled` code, on purpose: it is the one
+  /// failure the controller's classifier already reads as "we withdrew this
+  /// ourselves", so the superseded attempt files no error against its unit,
+  /// does not count towards that unit's give-up run, and leaves the new
+  /// link's state alone — where the plugin's `timeout` would have told the
+  /// user an abandoned unit was unreachable.
+  @visibleForTesting
+  static FlutterBluePlusException supersededConnectError() =>
+      FlutterBluePlusException(ErrorPlatform.fbp, 'connect',
+          FbpErrorCode.connectionCanceled.index,
+          'superseded by a newer connect or disconnect');
 
   /// design 0097: bring up a DEMO link. Same state sequence as a real one —
   /// `connecting` → `connected` → keep-alive → `ready` — so the controllers
@@ -1209,7 +1253,9 @@ class BleService {
   /// flight, nothing here releases that peripheral. Releasing it is
   /// [disconnect]'s job, which [connect] awaits before it gets here; the race
   /// that can slip a link past it is the same one this method closes on the
-  /// Dart side, and closing the Dart side is what the ruling asked for.
+  /// Dart side, and closing the Dart side is what the ruling asked for. (The
+  /// displaced attempt is at least not DIALLED AGAIN: since the 2026-12-24
+  /// review [connect] checks for displacement before each retry.)
   void _installLink(_LinkState link) {
     // Deliberately not awaited: this method must not yield (see the ⚠️ in
     // [connect]), and everything order-sensitive in [_dropAllLinks] has already
@@ -1730,14 +1776,26 @@ class BleService {
     link.keepAlive?.cancel();
     link.keepAlive = null;
     link.keepAliveTick = 0;
-    // The tick source above just stopped; without this, the idle stretch until
-    // the next connection's events would read as an execution gap.
-    _execGap.reset();
-    // A dead link has no notify path to pace. Closing the window here (rather
-    // than waiting for the controller to observe the disconnect) also puts the
-    // `bg-keepalive:` summary next to the teardown lines that explain it. The
-    // controller re-arms on the next `ready` if the app is still backgrounded.
-    setNotifyDrivenKeepAlive(false);
+    // 🔴 2026-12-24 review: the two resets below and the state broadcast at the
+    // end are SERVICE-wide — they describe whichever link the service is on
+    // now — so only the current link's teardown may make them. A link that
+    // has already been replaced cleans up what is its own and nothing else;
+    // its teardown used to reset the new link's exec-gap clock, switch off
+    // the new link's notify-driven pacing and publish `disconnected` over a
+    // link that was alive. (A link being displaced by [_installLink] is still
+    // [_current] at this point, so that path behaves exactly as before.)
+    final wasCurrent = identical(_current, link);
+    if (wasCurrent) {
+      // The tick source above just stopped; without this, the idle stretch
+      // until the next connection's events would read as an execution gap.
+      _execGap.reset();
+      // A dead link has no notify path to pace. Closing the window here
+      // (rather than waiting for the controller to observe the disconnect)
+      // also puts the `bg-keepalive:` summary next to the teardown lines that
+      // explain it. The controller re-arms on the next `ready` if the app is
+      // still backgrounded.
+      setNotifyDrivenKeepAlive(false);
+    }
     // BOTH cancels are STARTED here, in this method's synchronous prefix, and
     // awaited together at the bottom. Cancelling a subscription stops delivery
     // to it at the moment `cancel()` is called, not when its future completes,
@@ -1767,7 +1825,10 @@ class BleService {
     link.session?.discardPartial();
     await notifyCancelled;
     await connCancelled;
-    if (emitDisconnected) {
+    // Asked again rather than reusing [wasCurrent]: the two awaits above are
+    // long enough for a newer [connect] to install its link, and the state is
+    // that link's from then on.
+    if (emitDisconnected && identical(_current, link)) {
       _setState(BleLinkState.disconnected);
     }
   }

@@ -2132,11 +2132,14 @@ class ConnectionController extends ChangeNotifier {
       case FbpErrorCode.timeout:
         return 'device_unreachable';
       // WE cancelled it: the FB-53 watchdog is the first thing in this app that
-      // does. Blaming the device for our own decision would be a lie. Note
-      // this branch is currently unreachable in practice — `connect()` cancels
-      // both the retry timer and the watchdog before touching BLE, so by the
-      // time a connect can fail there is no canceller left. It exists so that
-      // whoever adds the next canceller does not inherit a lie by default.
+      // does. Blaming the device for our own decision would be a lie. This
+      // used to say the branch was unreachable in practice — `connect()`
+      // cancels both the retry timer and the watchdog before touching BLE, so
+      // by the time a connect can fail there is no canceller left. Since the
+      // 2026-12-24 review it is reached: `BleService.connect` throws exactly
+      // this code (`BleService.supersededConnectError`) when a newer connect or
+      // a disconnect took its link over mid-attempt, and that attempt was
+      // withdrawn, not failed.
       case FbpErrorCode.connectionCanceled:
         return null;
       case _:
