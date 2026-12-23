@@ -354,7 +354,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     final saved = devices.deviceFor(widget.deviceId);
     final thresholds = watchAlertThresholds(context, widget.deviceId);
     final wireClass = watchAlertWireClass(context, widget.deviceId);
-    final tele = context.watch<TelemetryController>();
+    final live = _liveSample(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -393,7 +393,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
               saved: saved,
               thresholds: thresholds,
               wireClass: wireClass,
-              tele: tele,
+              live: live,
             ),
           ),
         ),
@@ -406,7 +406,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     required SavedDevice? saved,
     required AlertThresholds thresholds,
     required ProductClass wireClass,
-    required TelemetryController tele,
+    required TelemetrySample? live,
   }) {
     // The unit stopped being saved under us (deleted from another screen).
     // Nothing here has anywhere to write, so say the same thing the entry row
@@ -416,7 +416,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     // 🔴 State C, and ONLY for the durable reason. See the library comment.
     if (thresholds.disabledReason ==
         AlertsDisabledReason.deviceTypeUnrecognised) {
-      return [_UnrecognisedBody(deviceType: tele.sample.deviceType)];
+      return [_UnrecognisedBody(deviceType: live?.deviceType)];
     }
 
     final voltage = alertVoltageWatched(wireClass);
@@ -458,7 +458,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                 _ThresholdRow(
                   kind: kinds[i],
                   resolved: thresholds[kinds[i]],
-                  reading: _readingFor(kinds[i], tele),
+                  reading: _readingFor(kinds[i], live),
                   last: i == kinds.length - 1,
                 ),
             ],
@@ -519,8 +519,39 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
 
   /// The live value this row is judged against, or null when nothing has
   /// arrived. Temperature stays in °C — see [_ThresholdRow].
-  double? _readingFor(AlertKind kind, TelemetryController tele) =>
-      kind.isVoltage ? tele.pvlt : tele.temperatureC?.toDouble();
+  double? _readingFor(AlertKind kind, TelemetrySample? live) =>
+      kind.isVoltage ? live?.pvlt : live?.temperatureC?.toDouble();
+
+  /// THIS page's unit's latest frame, from whichever link it is on; null when
+  /// it is on none.
+  ///
+  /// 🔴 It used to be the primary link's sample whatever [widget.deviceId]
+  /// said, so with two units connected the page for B printed A's voltage
+  /// beside B's limits (2026-12-24 review) — design 0079 §0.3's defect, which
+  /// the thresholds on this same page were already guarded against.
+  ///
+  /// In order:
+  ///   1. the primary's session is recording this unit ⇒ the primary's sample;
+  ///   2. it is live on a SECONDARY link ⇒ that link's, read the way the home
+  ///      tiles read it ([MultiLinkController.telemetryFor]);
+  ///   3. no session is open at all ⇒ the primary's sample, which is the "no
+  ///      unit it could belong to instead" escape `alertThresholdsFor` takes
+  ///      for this page's thresholds; on a real disconnect that sample has
+  ///      already been emptied, so it draws `--`;
+  ///   4. otherwise ⇒ nothing: another unit is on the primary, and its frame
+  ///      is not this one's reading.
+  TelemetrySample? _liveSample(BuildContext context) {
+    final tele = context.watch<TelemetryController>();
+    final recording = tele.recordingDeviceId;
+    if (recording == widget.deviceId) return tele.sample;
+    final ml = context.watch<ConnectionController>().multiLink;
+    final secondary = ml == null
+        ? null
+        : (context.watch<MultiLinkController?>() ?? ml)
+            .telemetryFor(widget.deviceId);
+    if (secondary != null) return secondary.sample;
+    return recording == null ? tele.sample : null;
+  }
 
   // 🔵 **`_nearNotice`, `_edit` and `_restore` removed 2026-08-25 (FB-100).**
   // All three existed only to serve layer ①. `_write` stays: the switch and the
