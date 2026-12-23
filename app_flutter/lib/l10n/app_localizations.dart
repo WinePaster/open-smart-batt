@@ -866,6 +866,30 @@ abstract class AppLocalizations {
   /// **'Check again anyway'**
   String get capacitorSelfCheckRepeatDialogConfirm;
 
+  /// Review Q2 (owner ruling 2026-12-24). Under the capacitor self-check button: the last outcome THIS PHONE recorded, kept across app restarts. {date} is yyyy/MM/dd. Always shown with capacitorSelfCheckLastSource, because the app cannot read the unit's own record.
+  ///
+  /// In en, this message translates to:
+  /// **'Last check: {date}, passed'**
+  String capacitorSelfCheckLastPassed(String date);
+
+  /// Review Q2. As capacitorSelfCheckLastPassed, for a check this phone saw fail once (the first fail after a pass, or with no earlier record).
+  ///
+  /// In en, this message translates to:
+  /// **'Last check: {date}, did not pass'**
+  String capacitorSelfCheckLastFailed(String date);
+
+  /// Review Q2. As capacitorSelfCheckLastFailed when this phone has seen {count} (2 or more) failed checks in a row on this unit. Not the unit's own counter.
+  ///
+  /// In en, this message translates to:
+  /// **'Last check: {date}, did not pass ({count} times in a row)'**
+  String capacitorSelfCheckLastFailedStreak(String date, int count);
+
+  /// No description provided for @capacitorSelfCheckLastSource.
+  ///
+  /// In en, this message translates to:
+  /// **'As recorded on this phone'**
+  String get capacitorSelfCheckLastSource;
+
   /// No description provided for @controlRestoreCapacitorOutput.
   ///
   /// In en, this message translates to:

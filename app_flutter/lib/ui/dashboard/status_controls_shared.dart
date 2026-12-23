@@ -613,7 +613,10 @@ Future<bool> capacitorRestoreOutput(
   );
   if (confirmed != true) return false;
   // Found holding a fail code: the next check on it gets the extra question.
-  conn.noteSelfCheckResult(conn.connectedDeviceId, failed: true);
+  // `foundHolding`: not a check this phone ran — it must not count as another
+  // failure in the remembered streak (review Q2).
+  conn.noteSelfCheckResult(conn.connectedDeviceId,
+      failed: true, foundHolding: true);
   final plan = releaseAuthPlan(tele.dealerCode);
   if (plan == null) {
     messenger.showSnackBar(SnackBar(

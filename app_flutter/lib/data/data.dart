@@ -28,4 +28,5 @@ export 'vehicle_repo.dart';
 export 'device_facts_repo.dart';
 export 'settings_repo.dart';
 export 'log_repo.dart';
+export 'self_check_repo.dart';
 export 'update_service.dart';

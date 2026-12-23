@@ -470,6 +470,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get capacitorSelfCheckRepeatDialogConfirm => '仍要再檢測';
 
   @override
+  String capacitorSelfCheckLastPassed(String date) {
+    return '上次檢測：$date 通過';
+  }
+
+  @override
+  String capacitorSelfCheckLastFailed(String date) {
+    return '上次檢測：$date 未通過';
+  }
+
+  @override
+  String capacitorSelfCheckLastFailedStreak(String date, int count) {
+    return '上次檢測：$date 未通過（連續 $count 次）';
+  }
+
+  @override
+  String get capacitorSelfCheckLastSource => '這支手機記錄的結果';
+
+  @override
   String get controlRestoreCapacitorOutput => '恢復電容輸出';
 
   @override

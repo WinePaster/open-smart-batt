@@ -617,6 +617,16 @@ class Db {
   ///     ruling is "off for everyone", and unlike v28 there is no earlier
   ///     choice to preserve — nobody was ever offered this switch.
   ///
+  ///   capacitor_self_check  (device_id PK, checked_at, failed, fail_streak)
+  ///     — NEW table (review Q2): the last super-capacitor self-check outcome
+  ///     this phone saw, per unit, so the 2026-12-06 extra confirmation
+  ///     before re-checking a unit whose last check failed survives an app
+  ///     restart. Its own table, keyed by the BLE id the in-memory guard
+  ///     already used, rather than a `saved_devices` column: an unsaved unit
+  ///     needs the same protection, and deleting a saved record must not
+  ///     erase it (see `self_check_repo.dart`). Nothing is backfilled — the
+  ///     outcomes were never stored, so every unit starts with no record.
+  ///
   /// CLAIMING A NUMBER: 34 was taken after reading `schemaVersion` out of
   /// every local and remote ref of the public (247 refs) and pro (40 refs)
   /// repos on 2026-12-24 — the highest anywhere was 33 (and the two sibling
@@ -662,6 +672,9 @@ class Db {
   /// design 0106 (v29): the single row naming the current vehicle. Its own
   /// table for the reason given at [schemaVersion] v29.
   static const String tableVehicleState = 'vehicle_state';
+
+  /// review Q2 (v34). See [schemaVersion] v34 and `self_check_repo.dart`.
+  static const String tableSelfCheck = 'capacitor_self_check';
   static const int vehicleStateRowId = 1;
 
   /// Fixed single-row id for the settings table.
@@ -1341,8 +1354,27 @@ class AppDatabase {
           'show_mark_bar INTEGER NOT NULL DEFAULT 0',
         );
       }
+      // review Q2 — a new table, empty: no outcome was ever stored before.
+      for (final stmt in _selfCheckStatements) {
+        await db.execute(stmt);
+      }
     }
   }
+
+  /// review Q2's table (v34), written ONCE and used by both
+  /// [_createStatements] and the v34 branch of [_onUpgrade] — the rule
+  /// [_vehicleStatements] states. `IF NOT EXISTS` for the same rolled-back
+  /// fixture reason.
+  static const List<String> _selfCheckStatements = <String>[
+    '''
+    CREATE TABLE IF NOT EXISTS ${Db.tableSelfCheck} (
+      device_id TEXT PRIMARY KEY,
+      checked_at INTEGER NOT NULL,
+      failed INTEGER NOT NULL,
+      fail_streak INTEGER NOT NULL DEFAULT 0
+    )
+    ''',
+  ];
 
   /// design 0106's tables, written ONCE and used by both [_createStatements]
   /// and the v29 branch of [_onUpgrade] (the same rule as the two below).
@@ -1557,5 +1589,6 @@ class AppDatabase {
     ..._deviceFactsStatements,
     ..._autoConnectArmStatements,
     ..._vehicleStatements,
+    ..._selfCheckStatements,
   ];
 }

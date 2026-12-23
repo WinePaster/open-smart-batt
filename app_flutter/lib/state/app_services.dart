@@ -42,6 +42,7 @@ class AppServices {
     required this.logRepo,
     required this.autoConnectArmRepo,
     required this.restoredArm,
+    required this.selfCheckRepo,
     required this.settings,
     required this.devices,
     required this.facts,
@@ -79,6 +80,10 @@ class AppServices {
   /// reconciliation; this field is the instrument's copy, not a second
   /// authority.
   final AutoConnectArm? restoredArm;
+
+  /// review Q2 (schema v34): the last capacitor self-check outcome this phone
+  /// saw, per unit. [connection] reads and writes it; exposed for tests.
+  final SelfCheckRepo selfCheckRepo;
 
   final SettingsController settings;
   final DeviceController devices;
@@ -185,6 +190,18 @@ class AppServices {
     // to it cannot have been written by it. Same shape as `lastSessionId()`
     // below — a single read the composition root already does at this point.
     final restoredArm = await autoConnectArmRepo.read();
+    // review Q2: read before the controller exists, like the arm above, so the
+    // repeat-check guard is never consulted against an unloaded table. A
+    // failed read is handed on as null and the guard turns conservative (see
+    // `ConnectionController.selfCheckFailedBefore`) rather than off — and
+    // rather than failing the whole startup over one safety prompt.
+    final selfCheckRepo = SelfCheckRepo(db.db);
+    List<SelfCheckRecord>? restoredSelfChecks;
+    try {
+      restoredSelfChecks = await selfCheckRepo.readAll();
+    } catch (_) {
+      restoredSelfChecks = null;
+    }
 
     final settings = SettingsController(settingsRepo, history: historyRepo);
     final devices = DeviceController(deviceRepo);
@@ -224,12 +241,14 @@ class AppServices {
       monitor: monitorService,
       pending: pending,
       autoConnectArm: autoConnectArmRepo,
+      selfChecks: selfCheckRepo,
       config: config,
     );
     // design 0060 §3.3 — immediately after construction, so no link event can
     // reach the controller before it knows there is an episode to close. A null
     // arm (the ordinary launch) returns without touching anything.
     connection.restoreArm(restoredArm);
+    connection.restoreSelfChecks(restoredSelfChecks);
     final telemetry = TelemetryController(
       bleService,
       settings: settings,
@@ -358,6 +377,7 @@ class AppServices {
       logRepo: logRepo,
       autoConnectArmRepo: autoConnectArmRepo,
       restoredArm: restoredArm,
+      selfCheckRepo: selfCheckRepo,
       settings: settings,
       devices: devices,
       facts: facts,

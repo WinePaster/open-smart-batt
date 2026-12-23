@@ -179,6 +179,7 @@ class ConnectionController extends ChangeNotifier {
     MonitorService? monitor,
     PendingWrites? pending,
     AutoConnectArmRepo? autoConnectArm,
+    SelfCheckRepo? selfChecks,
     AppConfig config = AppConfig.open,
   }) {
     // Before any subscription below, so no link event can read an unset seed.
@@ -190,6 +191,11 @@ class ConnectionController extends ChangeNotifier {
     _facts = facts;
     _logs = logs;
     _armRepo = autoConnectArm;
+    _selfCheckRepo = selfChecks;
+    // review Q2: with a repo, nothing is known about past checks until
+    // [restoreSelfChecks] runs — see [selfCheckFailedBefore]. Without one
+    // (a harness, a test) this run's memory is all there is, as before.
+    _selfChecksKnown = selfChecks == null;
     _pending = pending ?? PendingWrites();
     _session = session ?? SessionContext();
     _appBuild = appBuild;
@@ -609,6 +615,7 @@ class ConnectionController extends ChangeNotifier {
   /// harness that does not care about the table out of it entirely, and it is
   /// what makes the "no row" path (§6 R4) provably free of side effects.
   late final AutoConnectArmRepo? _armRepo;
+  late final SelfCheckRepo? _selfCheckRepo;
   LogRepo? _logs;
   late final SessionContext _session;
 
@@ -2600,28 +2607,106 @@ class ConnectionController extends ChangeNotifier {
   Future<void> capacitorRestoreOutput({required int cb, required int pwSum}) =>
       _ble.switchMode(ModeArg.capacitorNormal, cb: cb, pwSum: pwSum);
 
-  /// Units whose last self-check this app saw fail (or that were found holding
-  /// a fail code and restored), until a check on that unit passes.
+  /// The last self-check outcome this phone saw, per unit — what the app
+  /// remembers about a unit's checks.
   ///
   /// Owner's ruling 2026-12-06 (analysis 2026.12.06-001): a unit was driven to
   /// a fifth failed check in one sitting and then stopped accepting the
   /// restore write. The app does not read the unit's own counter, so this is
-  /// only what THIS run of the app has seen — in memory, never persisted. It
-  /// puts one extra confirmation in front of the next check and nothing else.
-  final Set<String> _selfCheckFailedUnits = <String>{};
+  /// only what THIS phone has seen. It puts one extra confirmation in front of
+  /// the next check on a unit whose last check failed, and nothing else.
+  ///
+  /// ~~in memory, never persisted~~ 🔵 Owner ruling 2026-12-24 (review Q2):
+  /// persisted (`capacitor_self_check`, schema v34), because a guard that
+  /// forgets on restart lets the same unit be failed repeatedly across a few
+  /// launches without the question ever being asked twice. This map is still
+  /// the one the guard reads; the table is its copy on disk, loaded once by
+  /// [restoreSelfChecks] and written on every [noteSelfCheckResult].
+  final Map<String, SelfCheckRecord> _selfChecks = <String, SelfCheckRecord>{};
 
-  /// Whether [deviceId]'s last self-check seen by this run of the app failed.
-  bool selfCheckFailedBefore(String? deviceId) =>
-      deviceId != null && _selfCheckFailedUnits.contains(deviceId);
+  /// Whether [_selfChecks] holds everything the database knew — false from
+  /// construction (with a repo) until [restoreSelfChecks] delivers, and for
+  /// good if that read failed.
+  late bool _selfChecksKnown;
 
-  /// Record how a self-check on [deviceId] ended. A pass clears the mark.
-  void noteSelfCheckResult(String? deviceId, {required bool failed}) {
-    if (deviceId == null) return;
-    if (failed) {
-      _selfCheckFailedUnits.add(deviceId);
-    } else {
-      _selfCheckFailedUnits.remove(deviceId);
+  /// Hand over the records read from the database before this controller
+  /// existed (`AppServices.create`, the same shape as [restoreArm]).
+  ///
+  /// Null means the read failed: the guard then stays conservative for every
+  /// unit this run has not itself seen a result for (see
+  /// [selfCheckFailedBefore]). An entry this run already wrote is newer than
+  /// anything on disk and is kept.
+  void restoreSelfChecks(List<SelfCheckRecord>? records) {
+    if (records == null) return;
+    for (final r in records) {
+      _selfChecks.putIfAbsent(r.deviceId, () => r);
     }
+    _selfChecksKnown = true;
+    notifyListeners();
+  }
+
+  /// The last self-check outcome this phone recorded for [deviceId], or null
+  /// when it has none (or [deviceId] is null) — the device page's
+  /// 「上次檢測」 line.
+  SelfCheckRecord? selfCheckRecordFor(String? deviceId) =>
+      deviceId == null ? null : _selfChecks[deviceId];
+
+  /// Whether [deviceId]'s last self-check seen by this phone failed.
+  ///
+  /// 🔴 Conservative while the database has not answered: with no record from
+  /// this run and the stored ones not (yet) known, it answers TRUE. The cost
+  /// of a wrong true is one extra confirmation dialog; the cost of a wrong
+  /// false is the guard silently off for a unit that may be one failed check
+  /// from refusing the restore write — the 2026-12-06 incident. In
+  /// production the read completes before the controller is built
+  /// (`AppServices.create`), so this matters only if that read FAILED.
+  bool selfCheckFailedBefore(String? deviceId) {
+    if (deviceId == null) return false;
+    final r = _selfChecks[deviceId];
+    if (r != null) return r.failed;
+    return !_selfChecksKnown;
+  }
+
+  /// Record how a self-check on [deviceId] ended. A pass clears the mark (and
+  /// the streak); a fail extends the streak.
+  ///
+  /// [foundHolding]: the unit was found already reporting a failed check —
+  /// the restore button's path, not a check this phone ran. It still turns
+  /// the guard on, as it always did; but when the last record is already a
+  /// fail, it is the SAME failure seen again (most often the one this phone
+  /// just recorded, whose automatic restore did not take), so it neither
+  /// extends the streak nor moves the date.
+  void noteSelfCheckResult(String? deviceId,
+      {required bool failed, bool foundHolding = false}) {
+    if (deviceId == null) return;
+    final previous = _selfChecks[deviceId];
+    if (foundHolding && (previous?.failed ?? false)) return;
+    final record = SelfCheckRecord.next(previous,
+        deviceId: deviceId, at: clock.now(), failed: failed);
+    _selfChecks[deviceId] = record;
+    // design 0097: a demo unit's outcome never reaches the database (the repo
+    // refuses it too). Fire-and-forget through [_pending], `_armRepo`'s path,
+    // so teardown drains it.
+    final repo = _selfCheckRepo;
+    if (repo != null && !isDemoDeviceId(deviceId)) {
+      _pending.add(repo.write(record).catchError((Object e) {
+        _event('self-check record not saved: $e', deviceId: deviceId);
+      }));
+    }
+    notifyListeners();
+  }
+
+  /// A rebind (design 0077) re-keys the saved record; the self-check memory
+  /// follows it in memory here and on disk in `DeviceRepo.rebind`.
+  void _rebindSelfCheck(String oldId, String newId) {
+    final r = _selfChecks[oldId];
+    if (r == null || _selfChecks.containsKey(newId)) return;
+    _selfChecks[newId] = SelfCheckRecord(
+      deviceId: newId,
+      checkedAt: r.checkedAt,
+      failed: r.failed,
+      failStreak: r.failStreak,
+    );
   }
 
   /// EXPERIMENTAL — send ONLY the mode sub-frame, skipping the auth frame.
@@ -3738,6 +3823,7 @@ class ConnectionController extends ChangeNotifier {
         'matched the stored one)',
         deviceId: asked);
     unawaited(devices.rebind(asked, dialled).then((ok) {
+      if (ok) _rebindSelfCheck(asked, dialled);
       if (!ok) {
         // R5 lost a race, or the record went away. Say so — a silent no-op
         // here would leave the log claiming a rebind that never happened.

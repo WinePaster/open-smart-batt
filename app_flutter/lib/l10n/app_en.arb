@@ -312,6 +312,37 @@
   "capacitorSelfCheckRepeatDialogTitle": "This capacitor failed its last check",
   "capacitorSelfCheckRepeatDialogBody": "The last self-check on this capacitor did not pass.\n\nAfter several failed checks in a row the unit may lock itself: its output stays cut and the app cannot undo that.\n\nUnless the cause has been dealt with, checking again is not recommended — have it inspected by your dealer first.",
   "capacitorSelfCheckRepeatDialogConfirm": "Check again anyway",
+  "capacitorSelfCheckLastPassed": "Last check: {date}, passed",
+  "@capacitorSelfCheckLastPassed": {
+    "description": "Review Q2 (owner ruling 2026-12-24). Under the capacitor self-check button: the last outcome THIS PHONE recorded, kept across app restarts. {date} is yyyy/MM/dd. Always shown with capacitorSelfCheckLastSource, because the app cannot read the unit's own record.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "capacitorSelfCheckLastFailed": "Last check: {date}, did not pass",
+  "@capacitorSelfCheckLastFailed": {
+    "description": "Review Q2. As capacitorSelfCheckLastPassed, for a check this phone saw fail once (the first fail after a pass, or with no earlier record).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "capacitorSelfCheckLastFailedStreak": "Last check: {date}, did not pass ({count} times in a row)",
+  "@capacitorSelfCheckLastFailedStreak": {
+    "description": "Review Q2. As capacitorSelfCheckLastFailed when this phone has seen {count} (2 or more) failed checks in a row on this unit. Not the unit's own counter.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "capacitorSelfCheckLastSource": "As recorded on this phone",
   "controlRestoreCapacitorOutput": "Restore capacitor output",
   "capacitorRestoreDialogTitle": "Restore capacitor output",
   "capacitorRestoreDialogBody": "This capacitor reports that its self-check did not pass, and its output is currently cut off, so it is not supporting the vehicle.\n\nRestoring reconnects it to the vehicle. A failed check can mean the capacitor has lost capacity; have it inspected by your dealer.",

@@ -20,12 +20,15 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../config/control_features.dart';
+import '../../data/self_check_repo.dart' show SelfCheckRecord;
 import '../../models/models.dart';
 import '../../state/state.dart';
+import '../../theme/app_theme.dart';
 import '../util/alert_thresholds_lookup.dart';
 import 'status_controls_shared.dart';
 import 'device_live_scope.dart';
@@ -174,6 +177,15 @@ class _CapacitorControlsState extends State<CapacitorControls> {
               ? () => _runSelfCheck(context.read<TelemetryController>())
               : null,
         ),
+        // Owner ruling 2026-12-24 (review Q2): the last outcome this phone
+        // recorded, kept across restarts. Keyed like the repeat-check guard —
+        // the page's unit, else the unit on the link.
+        if (context.select<ConnectionController, SelfCheckRecord?>((c) =>
+                c.selfCheckRecordFor(widget.deviceId ?? c.connectedDeviceId))
+            case final last?) ...[
+          const SizedBox(height: 7),
+          _SelfCheckLastLine(record: last),
+        ],
         // 🔵 Owner's ruling 2026-11-10, case B: a unit found holding a failed
         // self-check (output cut) is restored only from this button.
         if (health == CapacitorHealth.selfCheckFailed) ...[
@@ -206,6 +218,47 @@ class _CapacitorControlsState extends State<CapacitorControls> {
           // it must not masquerade as the device-reported status badge above.
           if (thresholdBreach) l10n.statusAdvisoryThresholdBreach,
         ]),
+      ],
+    );
+  }
+}
+
+/// 「上次檢測：{date} 通過／未通過（連續 {n} 次）」 + 「這支手機記錄的結果」.
+///
+/// Review Q2. 🔴 The second line is not decoration: the unit keeps its own
+/// count of failed checks and the app cannot read it, so everything above it
+/// — the date, the verdict, the streak — is only what THIS phone saw. A check
+/// run from another phone or the vendor app is not in it, and the copy must
+/// not let it read as the unit's own record.
+///
+/// Neutral colours on purpose, the pass and the fail alike: the unit's live
+/// verdict is the badge above, and a remembered result in amber would compete
+/// with it — the repeat-check dialog is where a past failure gets its weight.
+class _SelfCheckLastLine extends StatelessWidget {
+  const _SelfCheckLastLine({required this.record});
+
+  final SelfCheckRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    // Locale-free numeric date, the history range picker's format.
+    final date = DateFormat('yyyy/MM/dd').format(record.checkedAt);
+    final text = !record.failed
+        ? l10n.capacitorSelfCheckLastPassed(date)
+        : record.failStreak >= 2
+            ? l10n.capacitorSelfCheckLastFailedStreak(date, record.failStreak)
+            : l10n.capacitorSelfCheckLastFailed(date);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text, style: TextStyle(fontSize: 11.5, color: colors.text)),
+        const SizedBox(height: 2),
+        Text(
+          l10n.capacitorSelfCheckLastSource,
+          style: TextStyle(fontSize: 10.5, color: colors.muted),
+        ),
       ],
     );
   }

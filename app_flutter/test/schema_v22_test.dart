@@ -473,7 +473,8 @@ void main() {
         // user's phone. Moved to 30 on 2026-11-15 (settings.scan_rssi_min,
         // 搜尋訊號門檻). Moved to 31 on 2026-11-17 (settings.conn_priority,
         // 連線節奏 remembered). Moved to 34 on 2026-12-24 (review Q11 —
-        // `settings.show_mark_bar`).
+        // `settings.show_mark_bar` — and, in the same bump, review Q2's
+        // `capacitor_self_check` table).
         //
         // ⚠️ v24 adds no column, so the parity cases above it stay green
         // whatever it does — this pin and `schema_v24_test.dart` are the only

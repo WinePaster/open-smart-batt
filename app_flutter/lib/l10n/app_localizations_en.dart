@@ -489,6 +489,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get capacitorSelfCheckRepeatDialogConfirm => 'Check again anyway';
 
   @override
+  String capacitorSelfCheckLastPassed(String date) {
+    return 'Last check: $date, passed';
+  }
+
+  @override
+  String capacitorSelfCheckLastFailed(String date) {
+    return 'Last check: $date, did not pass';
+  }
+
+  @override
+  String capacitorSelfCheckLastFailedStreak(String date, int count) {
+    return 'Last check: $date, did not pass ($count times in a row)';
+  }
+
+  @override
+  String get capacitorSelfCheckLastSource => 'As recorded on this phone';
+
+  @override
   String get controlRestoreCapacitorOutput => 'Restore capacitor output';
 
   @override

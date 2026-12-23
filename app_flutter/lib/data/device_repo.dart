@@ -218,7 +218,11 @@ class DeviceRepo {
   ///    `device_id_aliases.dart`);
   ///  * every home tile pinned to it — miss these and the user's home page
   ///    silently loses cards, or resets;
-  ///  * the pending auto-connect arm, if it happens to name this unit.
+  ///  * the pending auto-connect arm, if it happens to name this unit;
+  ///  * its capacitor self-check record (schema v34, review Q2) — the safety
+  ///    memory behind the extra confirmation before re-checking a unit whose
+  ///    last check failed. Left on the old id, the next check on the rebound
+  ///    unit would skip that question.
   ///
   /// `history` / `diag_log` / `device_facts` are deliberately NOT touched
   /// (Q3/Q4/Q5). Path A reads them through the widened scope instead; moving
@@ -274,6 +278,14 @@ class DeviceRepo {
       // The pending arm, if it names this unit. 0 or 1 rows by construction.
       await txn.update(Db.tableAutoConnectArm, {'device_id': newId},
           where: 'device_id = ?', whereArgs: [oldId]);
+
+      // The self-check record, 0 or 1 rows. `OR IGNORE`: should the new id
+      // already have one (checked while unsaved, before this rebind), that
+      // newer observation stays and the old row is simply left behind.
+      await txn.rawUpdate(
+          'UPDATE OR IGNORE ${Db.tableSelfCheck} SET device_id = ? '
+          'WHERE device_id = ?',
+          [newId, oldId]);
 
       // design 0106 §3.3: vehicle memberships, every vehicle's home layout and
       // the personal row's last power bank — same transaction, same reason as

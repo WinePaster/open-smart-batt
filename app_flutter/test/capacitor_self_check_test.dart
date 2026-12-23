@@ -57,6 +57,8 @@ import 'package:open_smart_batt/ui/dashboard/status_controls.dart';
 import 'package:open_smart_batt/ui/dashboard/status_controls_shared.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/db_settle.dart';
+
 String _hex(List<int> b) =>
     b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
@@ -426,6 +428,7 @@ void main() {
       );
       fakeBle = _FakeBleService();
       services = await AppServices.create(appDatabase: appDb, ble: fakeBle);
+      trackedServices = services;
     });
     return services;
   }
@@ -1223,6 +1226,9 @@ void main() {
       await pressCheck(tester);
       await until(tester, restored);
       fakeBle.writes.clear();
+      // review Q2: the outcome is now also written to the database — let that
+      // write finish (support/db_settle.dart) before the test goes on or ends.
+      await settleTracked(tester);
     }
 
     testWidgets('a first check asks once — no repeat question', (tester) async {
@@ -1289,6 +1295,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       });
       await until(tester, find.textContaining('Self-check finished'));
+      await settleTracked(tester);
 
       await tapCheck(tester);
       expect(repeatTitle, findsNothing);
@@ -1317,6 +1324,7 @@ void main() {
       await tester.tap(find.text('Restore output'));
       await tester.pump();
       await until(tester, find.text('Capacitor output restored.'));
+      await settleTracked(tester);
 
       await tapCheck(tester);
       expect(repeatTitle, findsOneWidget);
