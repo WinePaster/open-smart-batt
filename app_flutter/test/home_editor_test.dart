@@ -25,6 +25,7 @@
 // here hides nothing.
 //
 // CLEAN-ROOM: expectations derive from this project's own source and design docs.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -352,6 +353,137 @@ void main() {
     }
     expect(tester.widget<Scrollable>(list).controller!.offset, atRelease,
         reason: 'a ticker left running is a list that scrolls by itself');
+  });
+
+  testWidgets(
+      '🔴 auto-scroll follows the pointer after the dragged card is '
+      'recycled, and an accepted drop stops it (2026-12-24 review)',
+      (tester) async {
+    // The test above scrolls 20 ticks, which leaves the dragged card's own
+    // cell inside the list's cache extent — so it could not see what happens
+    // once auto-scroll carries that cell away. The grid is a
+    // `ListView(children: …)`: off-screen cells are DISPOSED, and `Draggable`
+    // skips `onDragUpdate` / `onDragEnd` once its State is unmounted. When the
+    // auto-scroll was driven from those callbacks, the speed froze (moving the
+    // finger out of the band no longer stopped the list), and an accepted drop
+    // — which reaches only `onDragEnd` and the unwired `onDragCompleted` —
+    // left the 16 ms ticker running for as long as the editor stayed open,
+    // pulling the list back every time the user scrolled it.
+    // One full-width card per unit, so every card is its own child of the
+    // ListView and can be recycled on its own — a two-column band is ONE child
+    // and keeps its top card alive for as long as any of it is near the view.
+    final s = await boot(tester,
+        devices: 12,
+        stored: HomeLayout([
+          for (var i = 0; i < 12; i++) HomeTile.device('DEV-$i'),
+        ]).encode());
+    addTearDown(() => teardown(tester, s));
+    await pumpEditor(tester, s);
+    tester.view.physicalSize = const Size(390, 560) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pump();
+
+    final list = find.byType(Scrollable).first;
+    double offset() => tester.widget<Scrollable>(list).controller!.offset;
+    final sourceCell = find.byWidgetPredicate(
+        (w) => w is Draggable<int> && w.data == 0,
+        skipOffstage: false);
+    expect(sourceCell, findsOneWidget, reason: 'sanity: card 0 is built');
+
+    // Every periodic timer the page creates while the gesture runs, so the
+    // end of the test can say none is still live — the page's `dispose`
+    // cancels it at teardown, which would hide a leak from the binding's own
+    // end-of-test check.
+    final timers = <Timer>[];
+    await runZoned(
+      () async {
+        final handle = find.byIcon(Icons.drag_indicator).first;
+        final start = tester.getCenter(handle);
+        final gesture = await tester.startGesture(start);
+        await tester.pump(const Duration(milliseconds: 150));
+        final box = tester.getRect(find.byType(ListView).first);
+        final edge = Offset(box.center.dx, box.bottom - 12);
+        for (var i = 1; i <= 5; i++) {
+          await gesture.moveTo(Offset.lerp(start, edge, i / 5)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        // Hold at the edge until the source cell has been scrolled out of the
+        // cache extent and disposed — the state the old wiring could not
+        // survive.
+        for (var i = 0; i < 400 && sourceCell.evaluate().isNotEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(sourceCell, findsNothing,
+            reason: 'precondition: the dragged card\'s own cell is gone');
+        final max = tester
+            .widget<Scrollable>(list)
+            .controller!
+            .position
+            .maxScrollExtent;
+        expect(offset(), lessThan(max),
+            reason: 'precondition: still room to scroll, or "it stopped" '
+                'below would only mean "it hit the end"');
+
+        // The finger leaves the band: the list must stop, even though nothing
+        // on the dragged card is alive to report the move.
+        await gesture.moveTo(box.center);
+        await tester.pump(const Duration(milliseconds: 16));
+        final parked = offset();
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(offset(), parked,
+            reason: 'out of the edge band, the speed is zero — a speed '
+                'frozen at its last value is the defect');
+
+        // Back into the band: the speed follows the pointer again, all the
+        // way to the end of the list.
+        await gesture.moveTo(edge);
+        await tester.pump(const Duration(milliseconds: 16));
+        for (var i = 0; i < 400 && offset() < max; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(offset(), greaterThan(parked),
+            reason: 'the pointer, not the recycled cell, steers the list');
+
+        // Drop on the last drop line — an ACCEPTED drop.
+        final bottomTarget = find.byType(DragTarget<int>).last;
+        await gesture.moveTo(tester.getCenter(bottomTarget));
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.up();
+        await tester.pump();
+      },
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (self, parent, zone, period, f) {
+          final t = parent.createPeriodicTimer(zone, period, f);
+          timers.add(t);
+          return t;
+        },
+      ),
+    );
+    await settle(tester);
+
+    expect([for (final t in HomeLayout.decode(s.settings.homeLayout)!.tiles)
+            t.deviceId].last, 'DEV-0',
+        reason: 'precondition: the drop was accepted — card 0 (a DEV-0 tile) '
+            'moved to the end');
+
+    // The user scrolls back up after the drop. The list must stay where they
+    // put it: a ticker left running would pull it straight back down.
+    final controller = tester.widget<Scrollable>(list).controller!;
+    controller.jumpTo(0);
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(controller.offset, 0,
+        reason: 'the offset must not change after the drop');
+    expect(timers, isNotEmpty,
+        reason: 'precondition: the auto-scroll ticker really was started');
+    expect([for (final t in timers) if (t.isActive) t], isEmpty,
+        reason: 'no auto-scroll ticker may outlive the drag');
   });
 
   testWidgets('🔵 S4: dropping into a column tail joins that column',

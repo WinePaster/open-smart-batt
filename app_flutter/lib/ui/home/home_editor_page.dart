@@ -114,17 +114,63 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
   // 0.7.10 shipped:「當我有多個元件的時候，我需要拖動順序，那我整個編輯卡片的
   // 畫面需要捲動」.
   //
-  // The mechanism: `Draggable.onDragUpdate` hands us the pointer in global
-  // coordinates, we compare it against the grid's own viewport rect, and a
-  // ticker walks the scroll offset while the pointer sits in an edge band. The
-  // velocity is a FIELD rather than a closure capture — a timer that captured
-  // it would keep the speed from the moment it started and ignore the finger
-  // moving deeper into the band.
+  // The mechanism: ~~`Draggable.onDragUpdate` hands us the pointer in global
+  // coordinates~~ a page-level [Listener] around the grid hands us the
+  // dragging pointer in global coordinates, we compare it against the grid's
+  // own viewport rect, and a ticker walks the scroll offset while the pointer
+  // sits in an edge band. The velocity is a FIELD rather than a closure
+  // capture — a timer that captured it would keep the speed from the moment
+  // it started and ignore the finger moving deeper into the band.
+  //
+  // 🔴 **Why a Listener and not the Draggable's callbacks (2026-12-24
+  // review).** The grid is a `ListView(children: …)`, so a card scrolled past
+  // the cache extent is DISPOSED — and the auto-scroll is exactly what scrolls
+  // the dragged card's own source cell away. `Draggable` guards `onDragUpdate`
+  // and `onDragEnd` with `mounted`, so from that moment the speed froze at
+  // its last value (the finger leaving the band no longer stopped the list)
+  // and an ACCEPTED drop — which reaches only `onDragEnd` and
+  // `onDragCompleted`, and the latter was not wired — never stopped the
+  // ticker: every 16 ms it pulled the list back toward the end it had been
+  // heading for, until the user left the editor. The Listener belongs to this
+  // page, so it lives as long as the drag can. The hit-test path recorded at
+  // pointer-down includes it, so it keeps receiving that pointer's moves and
+  // its release however far the source cell is scrolled away.
   // ---------------------------------------------------------------------------
   final ScrollController _scroll = ScrollController();
   final GlobalKey _gridKey = GlobalKey();
   Timer? _autoScrollTicker;
   double _autoScrollV = 0;
+
+  /// The pointer that went down most recently on the grid, and the one a drag
+  /// was started by. Only the dragging pointer steers the auto-scroll: a
+  /// second finger resting on the screen must neither move nor stop it.
+  int? _lastDownPointer;
+  int? _dragPointer;
+
+  void _onGridPointerDown(PointerDownEvent e) => _lastDownPointer = e.pointer;
+
+  /// A cell's handle started a drag. The drag recognizer claims its pointer
+  /// after that pointer went down on the grid, so it is the last one down.
+  void _onCardDragStarted() => _dragPointer = _lastDownPointer;
+
+  void _onGridPointerMove(PointerMoveEvent e) {
+    if (_dragPointer != null && e.pointer == _dragPointer) {
+      _onDragMoved(e.position);
+    }
+  }
+
+  /// Release or cancel of the dragging pointer — the one ending every drag
+  /// has, whether it dropped on a target, on nothing, or the cell that
+  /// started it is long gone.
+  void _onGridPointerEnd(PointerEvent e) {
+    if (e.pointer != _dragPointer) return;
+    _onDragFinished();
+  }
+
+  void _onDragFinished() {
+    _dragPointer = null;
+    _stopAutoScroll();
+  }
 
   /// Height of the band at each end of the viewport that pulls the list.
   static const double _kEdgeBand = 76;
@@ -610,11 +656,11 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
         _previewFor(tiles[i], live: i == firstDeviceCard),
       ),
       onDropOnTile: _onDropOnTile,
-      onDragMoved: _onDragMoved,
-      onDragStopped: _stopAutoScroll,
+      onDragStarted: _onCardDragStarted,
+      onDragStopped: _onDragFinished,
     );
 
-    return ListView(
+    final list = ListView(
       key: _gridKey,
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(15, 4, 15, 10),
@@ -664,6 +710,17 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
               ),
         ],
       ],
+    );
+
+    // See the auto-scroll note at the top of this State: the drag's MOVES and
+    // its END are read here, on the page, not from the dragged cell — which
+    // the list may already have disposed.
+    return Listener(
+      onPointerDown: _onGridPointerDown,
+      onPointerMove: _onGridPointerMove,
+      onPointerUp: _onGridPointerEnd,
+      onPointerCancel: _onGridPointerEnd,
+      child: list,
     );
   }
 
@@ -1026,7 +1083,7 @@ class _EditorCell extends StatefulWidget {
     required this.onToggleSpan,
     required this.onEditStyle,
     required this.onDropOnTile,
-    required this.onDragMoved,
+    required this.onDragStarted,
     required this.onDragStopped,
   });
 
@@ -1053,9 +1110,17 @@ class _EditorCell extends StatefulWidget {
 
   final void Function(int from, int to) onDropOnTile;
 
-  /// Pointer moved during a drag, in global coordinates — drives the page's
-  /// auto-scroll. See `_HomeEditorPageState._onDragMoved`.
-  final void Function(Offset globalPosition) onDragMoved;
+  /// A drag started from this cell's handle — tells the page which pointer
+  /// to follow. ~~Pointer moved during a drag … drives the page's
+  /// auto-scroll~~: the MOVES are no longer reported from here (2026-12-24
+  /// review). This cell is disposed once the list scrolls it out of its cache
+  /// extent, and the Draggable stops reporting with it; the page reads the
+  /// pointer itself. See `_HomeEditorPageState._onGridPointerMove`.
+  final VoidCallback onDragStarted;
+
+  /// Every ending of a drag started here. A backstop only: the page's own
+  /// pointer-up already stopped the auto-scroll, and of the three callbacks
+  /// wired to this only `onDragEnd` is skipped once this cell is gone.
   final VoidCallback onDragStopped;
 
   @override
@@ -1101,11 +1166,18 @@ class _EditorCellState extends State<_EditorCell> {
                   Draggable<int>(
                     data: widget.index,
                     dragAnchorStrategy: pointerDragAnchorStrategy,
-                    onDragUpdate: (d) => widget.onDragMoved(d.globalPosition),
-                    // Both, because they are different endings: one is a
-                    // drop on a target, the other a release over nothing.
-                    // Missing either leaves the list scrolling by itself.
+                    onDragStarted: widget.onDragStarted,
+                    // ~~Both, because they are different endings: one is a
+                    // drop on a target, the other a release over nothing.~~
+                    // 🔴 Three, and none of them is what stops the list any
+                    // more (2026-12-24 review): `onDragEnd` is skipped once
+                    // this cell has been scrolled away and disposed, and an
+                    // accepted drop reaches only it and `onDragCompleted`,
+                    // which was not wired — so a drop on a far target left
+                    // the list scrolling by itself. The page's pointer-up is
+                    // the stop; these are backstops.
                     onDragEnd: (_) => widget.onDragStopped(),
+                    onDragCompleted: widget.onDragStopped,
                     onDraggableCanceled: (_, _) => widget.onDragStopped(),
                     feedback: _DragGhost(tile: widget.tile),
                     childWhenDragging: Opacity(
