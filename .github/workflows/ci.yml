@@ -10,11 +10,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Not on main: a newer push there used to cancel the run of the commit before
-  # it (conclusion "cancelled", and ci-rerun.yml does not re-run that), so some
-  # commits on main never got a verdict. PR branches still cancel superseded runs.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # On main every run gets a group of its own (its run id), so nothing cancels
+  # it and it waits for nothing: every push to main gets a verdict. A newer
+  # push there used to cancel the run of the commit before it (conclusion
+  # "cancelled", and ci-rerun.yml does not re-run that). Turning
+  # cancel-in-progress off for a group shared by all of main is not enough:
+  # GitHub keeps only ONE pending run per group, so the middle one of three
+  # quick pushes is still cancelled, and each run queues behind the one before
+  # it. Other refs share one group per ref and cancel superseded runs.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: '3.44.4'
