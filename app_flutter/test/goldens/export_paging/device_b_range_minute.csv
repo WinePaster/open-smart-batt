@@ -1,0 +1,7 @@
+# OpenSmartBatt history
+# scope: device_b_range
+# rows: 2  range: 2026-03-10T09:59:00.000 .. 2026-03-10T10:00:00.000  devices: 1  builds: 0.7.50+26112993, 0.7.51+26120168
+# excluded: 102 rows from other devices
+timestamp,pvlt,svlt,ampere,temperature,dvol1,dvol2,dvol3,dvol4,soh,mode,twf,serial,soc,device,samples,app_build,speed,accel,g_long,g_lat,bucket_s
+2026-03-10T10:00:00.000,12.155272727272727,13.378,null,24,2.6023,2.6309,2.6481,2.6967,90,0,4,0005678,67,機車黑盒子,22,0.7.51+26120168,23.5,-0.05,0.88,-1.76,60
+2026-03-10T09:59:00.000,12.143526666666668,13.2785,null,24,2.56545,2.58735,2.5911500000000003,2.63305,90,2,4,0005678,70,機車黑盒子,120,0.7.51+26120168,15.0,-0.05,0.5700000000000001,-1.1400000000000001,60

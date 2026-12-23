@@ -1,0 +1,46 @@
+# OpenSmartBatt history
+# scope: rebound
+# rows: 40  range: 2026-03-10T09:52:00.000 .. 2026-03-10T10:00:09.000  devices: 2  builds: 0.7.40+26083100, 0.7.50+26112993, 0.7.51+26120168
+# excluded: 7 unattributed rows
+# excluded: 218 rows from other devices
+timestamp,pvlt,svlt,ampere,temperature,dvol1,dvol2,dvol3,dvol4,soh,mode,twf,serial,soc,device,samples,app_build,speed,accel,g_long,g_lat,bucket_s
+2026-03-10T10:00:09.000,12.6949,14.897,-0.74,25,null,null,null,null,94,0,0,0001234,89,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T10:00:06.000,12.7604,14.888,1.85,22,null,null,null,null,91,0,0,0001234,86,rebound-unit,1,0.7.51+26120168,149.0,-0.1,null,null,1
+2026-03-10T10:00:03.000,12.6478,14.879,0.37,28,null,null,null,null,93,0,0,0001234,83,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T10:00:00.000,12.7133,14.87,-1.1099999999999999,25,null,null,null,null,90,0,0,0001234,80,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:57.000,12.6007,14.861,1.48,22,null,null,null,null,92,0,0,0001234,77,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:54.000,12.6662,14.852,0.0,28,null,null,null,null,94,0,0,0001234,74,rebound-unit,1,0.7.51+26120168,146.0,-0.1,null,null,1
+2026-03-10T09:59:51.000,12.7317,null,-1.48,25,null,null,null,null,91,0,0,0001234,71,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:48.000,12.6191,14.834,1.1099999999999999,22,null,null,null,null,93,2,0,0001234,68,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:45.000,12.6846,14.825,-0.37,28,null,null,null,null,90,0,4,0001234,65,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:42.000,12.572,14.815999999999999,-1.85,25,null,null,null,null,92,0,0,0001234,62,rebound-unit,1,0.7.51+26120168,143.0,-0.1,null,null,1
+2026-03-10T09:59:39.000,12.637500000000001,14.807,0.74,22,null,null,null,null,94,0,0,0001234,59,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:36.000,12.703000000000001,14.798,-0.74,28,null,null,null,null,91,0,0,0001234,56,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:33.000,12.5904,14.789,1.85,25,null,null,null,null,93,0,0,0001234,53,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:30.000,12.6559,null,0.37,22,null,null,null,null,90,0,0,0001234,50,rebound-unit,1,0.7.51+26120168,140.0,-0.1,null,null,1
+2026-03-10T09:59:27.000,12.721400000000001,14.770999999999999,-1.1099999999999999,28,null,null,null,null,92,0,0,0001234,87,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:24.000,12.6088,14.762,1.48,25,null,null,null,null,94,0,0,0001234,84,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:21.000,12.6743,14.753,0.0,22,null,null,null,null,91,0,0,0001234,81,rebound-unit,1,0.7.51+26120168,null,null,null,null,1
+2026-03-10T09:59:18.000,12.5617,14.744,-1.48,28,null,null,null,null,93,0,0,0001234,78,rebound-unit,1,0.7.50+26112993,137.0,-0.1,null,null,1
+2026-03-10T09:59:15.000,12.6272,14.735,1.1099999999999999,25,null,null,null,null,90,0,0,0001234,75,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:59:12.000,12.6927,14.725999999999999,-0.37,22,null,null,null,null,92,0,0,0001234,72,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:59:09.000,12.5801,null,-1.85,28,null,null,null,null,94,0,0,0001234,69,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:59:06.000,12.6456,14.708,0.74,25,null,null,null,null,91,0,0,0001234,66,rebound-unit,1,0.7.50+26112993,134.0,-0.1,null,null,1
+2026-03-10T09:59:03.000,12.533,14.699,-0.74,22,null,null,null,null,93,0,0,0001234,63,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:59:00.000,12.5985,14.69,1.85,28,null,null,null,null,90,0,0,0001234,60,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:57.000,12.664,14.681,0.37,25,null,null,null,null,92,2,0,0001234,57,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:54.000,12.551400000000001,14.672,-1.1099999999999999,22,null,null,null,null,94,0,0,0001234,54,rebound-unit,1,0.7.50+26112993,131.0,-0.1,null,null,1
+2026-03-10T09:58:51.000,12.616900000000001,14.663,1.48,28,null,null,null,null,91,0,0,0001234,51,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:48.000,12.682400000000001,null,0.0,25,null,null,null,null,93,0,0,0001234,88,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:45.000,12.5698,14.645,-1.48,22,null,null,null,null,90,0,0,0001234,85,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:42.000,12.6353,14.636,1.1099999999999999,28,null,null,null,null,92,0,0,0001234,82,rebound-unit,1,0.7.50+26112993,128.0,-0.1,null,null,1
+2026-03-10T09:58:39.000,12.5227,14.626999999999999,-0.37,25,null,null,null,null,94,0,0,0001234,79,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:36.000,12.5882,14.618,-1.85,22,null,null,null,null,91,0,4,0001234,76,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:33.000,12.6537,14.609,0.74,28,null,null,null,null,93,0,0,0001234,73,rebound-unit,1,0.7.50+26112993,null,null,null,null,1
+2026-03-10T09:58:30.000,12.5411,14.6,-0.74,25,null,null,null,null,90,0,0,0001234,70,rebound-unit,1,0.7.50+26112993,125.0,-0.1,null,null,1
+2026-03-10T09:57:00.000,12.2735,13.715,-1.1099999999999999,27,null,null,null,null,90,0,0,0001234,55,other,55,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:56:00.000,12.354700000000001,13.712,1.1099999999999999,26,null,null,null,null,94,2,0,0001234,54,other,50,0.7.40+26083100,51.0,0.0,2.04,-4.08,60
+2026-03-10T09:55:00.000,12.2578,null,-0.74,25,null,null,null,null,93,0,0,0001234,53,other,45,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:54:00.000,12.339,13.706,1.48,24,null,null,null,null,92,0,0,0001234,52,other,40,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:53:00.000,12.2421,13.703,-0.37,23,null,null,null,null,91,0,0,0001234,51,other,35,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:52:00.000,12.3233,13.7,1.85,22,null,null,null,null,90,0,0,0001234,50,other,30,0.7.40+26083100,50.0,-0.1,null,null,60

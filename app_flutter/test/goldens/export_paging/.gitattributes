@@ -1,0 +1,2 @@
+# Byte-exact CSV goldens: rows end in CRLF, the preamble in LF. Never convert.
+* -text

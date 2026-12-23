@@ -7,6 +7,7 @@ library;
 import 'dart:io';
 
 import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../demo/demo_device.dart';
@@ -1370,6 +1371,12 @@ class HistoryRepo {
   /// Rows fetched (and converted, and written) per page — design 0030 T4b.
   static const int _exportPageSize = 5000;
 
+  /// The page size the export actually uses: [_exportPageSize], unless a test
+  /// shrinks it so that paging can be exercised without inserting thousands of
+  /// rows (`export_paging_equivalence_test.dart`).
+  @visibleForTesting
+  int exportPageSize = _exportPageSize;
+
   /// The row separator the CSV body uses. Spelled out and handed to the
   /// converter rather than left to its default, because the streamed writer has
   /// to emit it itself between pages: if the two ever disagreed, every 5,000th
@@ -1486,7 +1493,7 @@ class HistoryRepo {
               'FROM ${Db.tableHistory} WHERE $where '
               'GROUP BY $groupBy '
               'ORDER BY timestamp DESC, device_id DESC '
-              'LIMIT $_exportPageSize OFFSET $written',
+              'LIMIT $exportPageSize OFFSET $written',
               args,
             )
           : await _db.query(
@@ -1494,7 +1501,7 @@ class HistoryRepo {
               where: where,
               whereArgs: args,
               orderBy: 'timestamp DESC, id DESC',
-              limit: _exportPageSize,
+              limit: exportPageSize,
               offset: written,
             );
       if (page.isEmpty) break; // rows deleted under us; stop rather than spin

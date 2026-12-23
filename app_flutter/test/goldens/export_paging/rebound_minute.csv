@@ -1,0 +1,15 @@
+# OpenSmartBatt history
+# scope: rebound
+# rows: 9  range: 2026-03-10T09:52:00.000 .. 2026-03-10T10:00:00.000  devices: 2  builds: 0.7.40+26083100, 0.7.50+26112993, 0.7.51+26120168
+# excluded: 7 unattributed rows
+# excluded: 218 rows from other devices
+timestamp,pvlt,svlt,ampere,temperature,dvol1,dvol2,dvol3,dvol4,soh,mode,twf,serial,soc,device,samples,app_build,speed,accel,g_long,g_lat,bucket_s
+2026-03-10T10:00:00.000,12.7041,14.8835,0.09250000000000005,25,null,null,null,null,90,0,0,0001234,85,rebound-unit,4,0.7.51+26120168,149.0,-0.1,null,null,60
+2026-03-10T09:59:00.000,12.63522,14.77470588235294,0.03699999999999999,25,null,null,null,null,90,2,4,0001234,69,rebound-unit,20,0.7.51+26120168,140.0,-0.1,null,null,60
+2026-03-10T09:58:00.000,12.60255,14.639000000000001,-0.185,25,null,null,null,null,90,2,4,0001234,72,rebound-unit,10,0.7.50+26112993,128.0,-0.10000000000000002,null,null,60
+2026-03-10T09:57:00.000,12.2735,13.715000000000002,-1.1099999999999999,27,null,null,null,null,90,0,0,0001234,55,other,55,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:56:00.000,12.354700000000001,13.712,1.1099999999999999,26,null,null,null,null,94,2,0,0001234,54,other,50,0.7.40+26083100,51.0,0.0,2.04,-4.08,60
+2026-03-10T09:55:00.000,12.2578,null,-0.74,25,null,null,null,null,93,0,0,0001234,53,other,45,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:54:00.000,12.339,13.706,1.48,24,null,null,null,null,92,0,0,0001234,52,other,40,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:53:00.000,12.2421,13.703,-0.37,23,null,null,null,null,91,0,0,0001234,51,other,35,0.7.40+26083100,null,null,null,null,60
+2026-03-10T09:52:00.000,12.3233,13.7,1.85,22,null,null,null,null,90,0,0,0001234,50,other,30,0.7.40+26083100,50.0,-0.1,null,null,60
