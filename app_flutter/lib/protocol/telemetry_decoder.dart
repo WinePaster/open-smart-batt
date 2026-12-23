@@ -279,7 +279,7 @@ class TelemetryDecoder {
   /// guards that this table replaced always did.
   ///
   /// Every value is at or below the shortest payload the field corpus holds
-  /// for that selector (all LENs seen, 2026-12, about 300 million frames), so
+  /// for that selector (all LENs seen, 2026-12, about 220 million frames), so
   /// no frame a real unit sends is refused — except `0x24` LEN 0, a black
   /// box's, which design 0108 refuses on purpose. Where the corpus is longer
   /// than what is read (`0x27` 6 vs 4, `0x2B` 4 vs 3, `0x4B` 5 vs 4) the

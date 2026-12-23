@@ -124,8 +124,8 @@ const Map<int, int> _reads = {
 };
 
 /// Shortest payload per selector in the field corpus (all LENs seen, about
-/// 300 million frames, 2026-12; review evidence file
-/// `corpus-len-by-selector.txt`). `0x96` has never been seen on the wire.
+/// 220 million frames, 2026-12-24; the table is kept with the project's
+/// internal notes). `0x96` has never been seen on the wire.
 const Map<int, int> _corpusShortest = {
   0x10: 1,
   0x19: 2,
