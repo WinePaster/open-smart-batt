@@ -6,12 +6,13 @@ library;
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_smart_batt/protocol/protocol.dart';
 import 'package:open_smart_batt/ui/dashboard/status_controls_shared.dart';
 
 /// Runs [watchModeAfterWrite] under a fake clock, with [script] giving the mode
 /// the device reports at each 500 ms poll (the last value repeats).
 ModeWatch _watch(int? before, List<int?> script,
-    {Duration window = const Duration(seconds: 3)}) {
+    {Duration window = const Duration(seconds: 3), int? target}) {
   late ModeWatch result;
   var polls = 0;
   fakeAsync((fa) {
@@ -19,7 +20,7 @@ ModeWatch _watch(int? before, List<int?> script,
       final v = script[polls < script.length ? polls : script.length - 1];
       polls++;
       return v;
-    }, before, window)
+    }, before, window, target: target)
         .then((r) => result = r);
     fa.elapse(window + const Duration(seconds: 1));
   });
@@ -47,7 +48,53 @@ void main() {
     expect(_watch(null, [null]), ModeWatch.unchanged);
   });
 
-  test('no reading before, then a first reading → changed (as before)', () {
-    expect(_watch(null, [null, 0]), ModeWatch.changed);
+  // 🔴 2026-12-24 review. This used to read 'no reading before, then a first
+  // reading → changed (as before)': with nothing to compare against, ANY
+  // reading counted as a change. But the first reading after a write is the
+  // one our own `0x23` read-back provokes, so a pack that was still cut off
+  // was reported as 「復電完成 —— 裝置現在回報：斷電」 and the plan stopped
+  // retrying. With no reading before, only the state the write aims for is a
+  // success; anything else is "unchanged" and the plan carries on.
+  test('no reading before, then the TARGET reading → changed', () {
+    expect(
+        _watch(null, [null, 0], target: ReportedStatus.normal),
+        ModeWatch.changed);
+  });
+
+  test('no reading before, then a non-target reading → unchanged', () {
+    expect(
+        _watch(null, [null, ReportedStatus.cutOffActive],
+            target: ReportedStatus.normal),
+        ModeWatch.unchanged);
+  });
+
+  test('no reading before, a non-target reading, then the target → changed',
+      () {
+    expect(
+        _watch(null, [ReportedStatus.cutOffActive, ReportedStatus.normal],
+            target: ReportedStatus.normal),
+        ModeWatch.changed);
+  });
+
+  test('no reading before and no target → nothing can count as changed', () {
+    expect(_watch(null, [null, 0]), ModeWatch.unchanged);
+  });
+
+  test('a known reading before is judged exactly as it was: any move counts',
+      () {
+    // Not the target (released, but to anti-theft) — still "changed", as
+    // before the 2026-12-24 change; only the unknown-before rule moved.
+    expect(
+        _watch(ReportedStatus.cutOffActive, [ReportedStatus.antiTheftActive],
+            target: ReportedStatus.normal),
+        ModeWatch.changed);
+  });
+
+  test('the target each run-mode write aims for', () {
+    expect(modeWriteTargetReading(ModeArg.unlock), ReportedStatus.normal);
+    expect(modeWriteTargetReading(ModeArg.antiTheft),
+        ReportedStatus.antiTheftActive);
+    expect(modeWriteTargetReading(ModeArg.cutOff), ReportedStatus.cutOffActive);
+    expect(modeWriteTargetReading(ModeArg.capacitorSelfCheck), isNull);
   });
 }

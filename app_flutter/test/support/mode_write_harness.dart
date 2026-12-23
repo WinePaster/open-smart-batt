@@ -80,6 +80,10 @@ class ModeWriteFakeBle extends BleService {
     _telemetryOut.add(_sample(mode));
   }
 
+  /// What the unit is in without having said so yet: answered by the next
+  /// `0x23` read-back, not streamed now.
+  void primeMode(int? mode) => _mode = mode;
+
   void emitLink(BleLinkState s) => _linkOut.add(s);
 
   @override
@@ -120,12 +124,13 @@ class ModeWriteFakeBle extends BleService {
 }
 
 /// Builds the services over [ble], pumps [body] under the providers the
-/// control bodies read, brings the link to `ready` and reports [mode].
-/// The writes list is cleared before returning.
+/// control bodies read, brings the link to `ready` and reports [mode] (null:
+/// a sample with no `0x23` — not received yet). The writes list is cleared
+/// before returning.
 Future<AppServices> pumpModeWriteHarness(
   WidgetTester tester, {
   required ModeWriteFakeBle ble,
-  required int mode,
+  required int? mode,
   required Widget body,
   ControlFeatures? controls,
 }) async {
@@ -164,6 +169,8 @@ Future<AppServices> pumpModeWriteHarness(
   await tester.runAsync(() async {
     ble.emitLink(BleLinkState.ready);
     await Future<void>.delayed(Duration.zero);
+    // A null mode still streams a sample: the dealer code arrives without
+    // `0x23`, which is the state under test, not the manual-auth path.
     ble.emitMode(mode);
     await Future<void>.delayed(Duration.zero);
   });

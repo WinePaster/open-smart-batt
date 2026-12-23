@@ -666,7 +666,8 @@ Future<bool> _waitFor(
 /// What watching `0x23` after a mode write found.
 @visibleForTesting
 enum ModeWatch {
-  /// The device reported a mode other than [before].
+  /// The device reported a mode other than [before] — or, with no reading
+  /// before the write, the mode the write aims for (see [watchModeAfterWrite]).
   changed,
 
   /// The window ran out with the device still reporting [before].
@@ -691,9 +692,19 @@ enum ModeWatch {
 /// Shared by every mode write — 復電, 斷電 and (design 0108) 上鎖 all run
 /// through [sendModeWithAuthPlan] — so none of them can report a disconnect as
 /// success.
+///
+/// 🔴 2026-12-24 review: with no reading before the write ([before] null —
+/// `0x23` not received yet), "any reading" used to count as a change. The
+/// first reading is the one our own read-back provokes, so a pack still cut
+/// off reported 「復電完成 —— 裝置現在回報：斷電」 and the plan stopped retrying.
+/// Now, with [before] null, only [target] — the reading the write aims for,
+/// see [modeWriteTargetReading] — counts; anything else is [ModeWatch
+/// .unchanged] and the plan goes on to its retries. No [target] means nothing
+/// can count. With [before] known, the rule is unchanged.
 @visibleForTesting
 Future<ModeWatch> watchModeAfterWrite(
-    int? Function() read, int? before, Duration window) async {
+    int? Function() read, int? before, Duration window,
+    {int? target}) async {
   const step = Duration(milliseconds: 500);
   final deadline = clock.now().add(window);
   while (clock.now().isBefore(deadline)) {
@@ -703,10 +714,28 @@ Future<ModeWatch> watchModeAfterWrite(
       if (before != null) return ModeWatch.linkLost;
       continue;
     }
+    if (before == null) {
+      if (target != null && now == target) return ModeWatch.changed;
+      continue;
+    }
     if (now != before) return ModeWatch.changed;
   }
   return ModeWatch.unchanged;
 }
+
+/// The `0x23` reading a pack run-mode write aims for: [ModeArg.unlock] ⇒
+/// [ReportedStatus.normal], [ModeArg.antiTheft] ⇒ [ReportedStatus
+/// .antiTheftActive], [ModeArg.cutOff] ⇒ [ReportedStatus.cutOffActive] — the
+/// write encoding and the pack's reported status are numbered alike, and the
+/// release's success on the wire is exactly this (`0x00` written, `0x23` 02→00).
+/// Named so the correspondence is stated, not assumed. Null for any other mode.
+@visibleForTesting
+int? modeWriteTargetReading(int mode) => switch (mode) {
+      ModeArg.unlock => ReportedStatus.normal,
+      ModeArg.antiTheft => ReportedStatus.antiTheftActive,
+      ModeArg.cutOff => ReportedStatus.cutOffActive,
+      _ => null,
+    };
 
 /// The success check for a 復電 sent while the pack's low-voltage protection
 /// had cut the output (design 0111 §9): `0x23` already reads normal and will
@@ -987,7 +1016,8 @@ Future<void> sendModeWithAuthPlan(
         await conn.pollMode(); // 0x23 read-back — match the eng-app pairing
       },
       watch: watch ??
-          () => watchModeAfterWrite(() => tele.mode, before, _releaseWindow),
+          () => watchModeAfterWrite(() => tele.mode, before, _releaseWindow,
+              target: modeWriteTargetReading(mode)),
     );
     conn.noteDetailEvent('mode-write: result=${run.result.name} '
         'mode=$modeHex writes=${run.writes} now=${_modeHex(tele.mode)}');
