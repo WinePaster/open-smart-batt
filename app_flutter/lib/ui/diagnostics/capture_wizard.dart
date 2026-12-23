@@ -68,6 +68,13 @@ class _CaptureWizardState extends State<_CaptureWizard> {
   /// The raw-logging setting as we found it, restored on the way out.
   bool? _loggingWasOn;
 
+  /// A step has its `mark:` and not yet its `mark_end:` (or its `skipped`).
+  bool _stepOpen = false;
+
+  /// [_finish] has started; a second way out (a back press during the abort,
+  /// say) must not pop twice, and [_start] must not open a step behind it.
+  bool _finishing = false;
+
   ConnectionController get _conn => context.read<ConnectionController>();
 
   CaptureMark get _current => widget.marks[_index];
@@ -87,14 +94,25 @@ class _CaptureWizardState extends State<_CaptureWizard> {
   }
 
   Future<void> _start() async {
+    if (!mounted || _finishing) return;
     final settings = context.read<SettingsController>();
     _loggingWasOn = settings.rawPacketLog;
     if (!settings.rawPacketLog) await settings.setRawPacketLog(true);
+    // 2026-12-24 review (SET-04): the wizard can be gone, or on its way out,
+    // by the time the setting is written. Opening a step then would write a
+    // `mark:` nobody closes. If it is already gone, [_finish] never ran, so
+    // give the setting back here.
+    if (_finishing) return;
+    if (!mounted) {
+      if (_loggingWasOn == false) await settings.setRawPacketLog(false);
+      return;
+    }
     _enterStep();
   }
 
   void _enterStep() {
     _conn.markCaptureState(_current, widget.labelFor(_current));
+    _stepOpen = true;
     _elapsed = 0;
     _tick?.cancel();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -107,6 +125,7 @@ class _CaptureWizardState extends State<_CaptureWizard> {
   void _closeStep() {
     _tick?.cancel();
     _conn.markCaptureEnd(_current);
+    _stepOpen = false;
   }
 
   void _advanceFrom(int index) {
@@ -128,13 +147,22 @@ class _CaptureWizardState extends State<_CaptureWizard> {
     // Deliberately NOT a mark_end: the step never really ran, and pretending it
     // did would hand the analysis side an interval containing unrelated data.
     _conn.markCaptureSkipped(_current);
+    _stepOpen = false;
     _advanceFrom(_index);
   }
 
+  /// The one way out — completion, 「中止」 and the system back gesture all
+  /// come here.
   Future<void> _finish({required bool completed}) async {
+    if (_finishing) return;
+    _finishing = true;
     _tick?.cancel();
     final settings = context.read<SettingsController>();
     final navigator = Navigator.of(context);
+    // 2026-12-24 review (SET-04): an abort mid-step closes the step it is in,
+    // so the interval the header promises is closed on every exit. (A
+    // completed run has already closed its last step in `_next`.)
+    if (_stepOpen) _closeStep();
     // Restore rather than leave it on: we borrowed the setting, we give it back.
     if (_loggingWasOn == false) await settings.setRawPacketLog(false);
     navigator.pop(completed);
@@ -142,6 +170,22 @@ class _CaptureWizardState extends State<_CaptureWizard> {
 
   @override
   Widget build(BuildContext context) {
+    // 2026-12-24 review (SET-04): `barrierDismissible: false` only stops a tap
+    // outside. The Android back button and predictive back would close the
+    // dialog without [_finish], leaving raw packet logging on and the open
+    // step with no `mark_end:`. So the route never pops by itself; a back
+    // press is an abort.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _finish(completed: false);
+      },
+      child: _dialog(context),
+    );
+  }
+
+  Widget _dialog(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final remaining = kCaptureStepDwell.inSeconds - _elapsed;
