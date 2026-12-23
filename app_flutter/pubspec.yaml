@@ -29,11 +29,11 @@ environment:
   sdk: ^3.12.2
 
 # Dependencies specify other packages that your package needs in order to work.
-# To automatically upgrade your package dependencies to the latest versions
-# consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
+# ⛔ Do NOT run `flutter pub upgrade --major-versions` (the Flutter template
+# used to suggest it here). A major bump can change a dependency's LICENCE, not
+# just its API — flutter_blue_plus 2.x is the case in point, see below. Raise
+# major versions one package at a time, after reading its licence. To see which
+# dependencies have newer versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
     sdk: flutter
@@ -53,7 +53,15 @@ dependencies:
   clock: ^1.1.1
 
   # BLE transport
-  flutter_blue_plus: ^1.32.0
+  #
+  # 🔴 Pinned below 2.0.0 on purpose — Owner ruling 2026-12-24 (review Q6).
+  # 1.x (the lock resolves 1.36.8) is BSD-3-Clause. 2.0.0 switched to the
+  # "FlutterBluePlus License" (pub.dev changelog, 2.0.0), whose text says a
+  # commercial licence is required for for-profit use. This app is GPLv3 and
+  # anyone may redistribute it, so moving to 2.x needs an explicit owner
+  # ruling on the licence first; `test/dependency_pins_test.dart` fails if
+  # this upper bound is dropped.
+  flutter_blue_plus: ">=1.32.0 <2.0.0"
   # Local storage (history, saved devices, settings, diagnostic log)
   sqflite: ^2.3.0
   path: ^1.9.0
