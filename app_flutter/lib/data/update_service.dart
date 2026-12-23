@@ -72,7 +72,8 @@ class UpdateService {
         for (final a in assets) {
           final name = (a is Map ? a['name'] as String? : null) ?? '';
           if (name.toLowerCase().endsWith('.apk')) {
-            apk = a['browser_download_url'] as String?;
+            // `a` is a Map here: a non-Map gave `name` ''.
+            apk = (a as Map)['browser_download_url'] as String?;
             break;
           }
         }

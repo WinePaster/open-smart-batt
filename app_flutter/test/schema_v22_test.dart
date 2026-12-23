@@ -147,19 +147,19 @@ const String _batteryId = 'AA:BB:CC:DD:EE:01';
 const String _bankId = 'AA:BB:CC:DD:EE:02';
 
 Future<Map<String, Object?>> _columnInfo(
-    dynamic db, String table, String column) async {
+    Database db, String table, String column) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return info
       .cast<Map<String, Object?>>()
       .firstWhere((r) => r['name'] == column);
 }
 
-Future<Set<String>> _columnsOf(dynamic db, String table) async {
+Future<Set<String>> _columnsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {for (final row in info) row['name'] as String};
 }
 
-Future<Map<String, Object?>> _rowOf(dynamic db, String id) async =>
+Future<Map<String, Object?>> _rowOf(Database db, String id) async =>
     (await db.query('saved_devices', where: 'id = ?', whereArgs: [id])).single;
 
 void main() {

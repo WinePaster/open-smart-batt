@@ -86,12 +86,12 @@ const String _v11DiagLog = '''
     note TEXT, device_id TEXT, session_id INTEGER, app_build TEXT
   )''';
 
-Future<Set<String>> _columnsOf(dynamic db, String table) async {
+Future<Set<String>> _columnsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {for (final row in info) row['name'] as String};
 }
 
-Future<Set<String>> _indexesOf(dynamic db, String table) async {
+Future<Set<String>> _indexesOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA index_list($table)');
   return {for (final row in info) row['name'] as String};
 }

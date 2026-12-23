@@ -99,13 +99,13 @@ const List<String> _declaredColumns = <String>[
   'declared_at',
 ];
 
-Future<Set<String>> _columnsOf(dynamic db, String table) async {
+Future<Set<String>> _columnsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {for (final row in info) row['name'] as String};
 }
 
 Future<Map<String, Object?>> _columnInfo(
-    dynamic db, String table, String column) async {
+    Database db, String table, String column) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return (info as List).cast<Map<String, Object?>>().firstWhere(
         (r) => r['name'] == column,

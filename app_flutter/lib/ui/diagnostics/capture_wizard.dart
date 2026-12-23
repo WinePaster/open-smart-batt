@@ -130,7 +130,7 @@ class _CaptureWizardState extends State<_CaptureWizard> {
 
   void _advanceFrom(int index) {
     if (index + 1 >= widget.marks.length) {
-      _finish(completed: true);
+      unawaited(_finish(completed: true));
       return;
     }
     setState(() => _index = index + 1);
@@ -179,7 +179,7 @@ class _CaptureWizardState extends State<_CaptureWizard> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        _finish(completed: false);
+        unawaited(_finish(completed: false));
       },
       child: _dialog(context),
     );

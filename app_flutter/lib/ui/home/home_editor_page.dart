@@ -308,7 +308,8 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
 
   void _apply(List<HomeTile> next) {
     setState(() => _tiles = next);
-    _persist();
+    // TODO(review INFRA-07): looks like a missing await — a database write not registered with PendingWrites, and two quick edits race.
+    unawaited(_persist());
   }
 
   void _remove(int index) => _apply(HomeGridOps.remove(_tiles!, index));
@@ -807,7 +808,7 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
     final module = tile.module;
     final views = module == null ? const <String>[] : cardViewSlugs(module);
 
-    showModalBottomSheet<void>(
+    unawaited(showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
@@ -919,7 +920,7 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
           );
         },
       ),
-    );
+    ));
   }
 
   void _showAddSheet(BuildContext context) {
@@ -977,7 +978,7 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
           (homeModuleLabel(l10n, m), HomeTile.module(m)),
     ];
 
-    showModalBottomSheet<void>(
+    unawaited(showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
@@ -1014,7 +1015,7 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

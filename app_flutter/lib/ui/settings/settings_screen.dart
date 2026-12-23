@@ -1078,7 +1078,7 @@ class _DataCardState extends State<_DataCard> {
   @override
   void initState() {
     super.initState();
-    _measure();
+    unawaited(_measure());
   }
 
   Future<void> _measure() async {
@@ -1394,7 +1394,8 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
         label: l10n.captureWizardReportNow,
         onPressed: () {
           if (!mounted) return;
-          reportProblem(context, deviceId: scriptedId, afterCapture: true);
+          unawaited(reportProblem(context,
+              deviceId: scriptedId, afterCapture: true));
         },
       ),
     ));
@@ -1748,7 +1749,7 @@ class _AboutCard extends StatelessWidget {
 
 void _showAbout(BuildContext context) {
   final l10n = AppLocalizations.of(context);
-  showDialog<void>(
+  unawaited(showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: context.colors.panel,
@@ -1797,7 +1798,7 @@ void _showAbout(BuildContext context) {
         ),
       ],
     ),
-  );
+  ));
 }
 
 // ---------------------------------------------------------------------------

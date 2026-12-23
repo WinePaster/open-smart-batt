@@ -11,6 +11,7 @@
 /// warning compared against the device's live OV/UV/OT thresholds when known).
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -1385,7 +1386,7 @@ class _HistoryTrendCardState extends State<HistoryTrendCard> {
   /// blink it shut before the first move event set it again.
   void _select(int i, {bool haptic = false}) {
     if (_selected == i) return; // no rebuild, and no buzz, for the same point
-    if (haptic) HapticFeedback.selectionClick();
+    if (haptic) unawaited(HapticFeedback.selectionClick());
     setState(() => _selected = i);
   }
 

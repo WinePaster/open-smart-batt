@@ -1221,7 +1221,7 @@ class TelemetryController extends ChangeNotifier
   /// master switch is off, since with it off no face lays out the speed card —
   /// so "detection off ⇒ nothing recorded" needs no check of its own here.
   void bindSpeedEstimates(Stream<SpeedEstimate> estimates) {
-    _speedSub?.cancel();
+    unawaited(_speedSub?.cancel());
     // A rebind is a new stream and therefore a new series: intervals measured
     // across the seam would span whatever gap the rebind covered.
     _resetSpeedTiming();
@@ -1429,7 +1429,7 @@ class TelemetryController extends ChangeNotifier
   /// so "a frozen speed must not record an acceleration" needs no check here
   /// either (0044 G2 is enforced at the source).
   void bindAccelEstimates(Stream<AccelEstimate> estimates) {
-    _accelSub?.cancel();
+    unawaited(_accelSub?.cancel());
     _accelSub = estimates.listen(_onAccelEstimate);
   }
 
@@ -1455,7 +1455,7 @@ class TelemetryController extends ChangeNotifier
   /// calibration. "Off or uncalibrated ⇒ nothing recorded" therefore needs no
   /// check here, exactly as it needs none for speed.
   void bindGForceEstimates(Stream<GForceEstimate> samples) {
-    _gForceSub?.cancel();
+    unawaited(_gForceSub?.cancel());
     _gForceSub = samples.listen(_onGForceEstimate);
   }
 
@@ -1638,16 +1638,16 @@ class TelemetryController extends ChangeNotifier
     _historyBatchTimer?.cancel();
     _historyBatchTimer = null;
     _stallTimer?.cancel();
-    _speedSub?.cancel();
+    unawaited(_speedSub?.cancel());
     // Cancelling does not fire `onDone`, so the partial window is dropped here
     // explicitly — see [_resetSpeedTiming] for why it is dropped and not
     // flushed.
     _resetSpeedTiming();
-    _accelSub?.cancel();
-    _gForceSub?.cancel();
-    _telemetrySub?.cancel();
-    _packetSub?.cancel();
-    _linkSub?.cancel();
+    unawaited(_accelSub?.cancel());
+    unawaited(_gForceSub?.cancel());
+    unawaited(_telemetrySub?.cancel());
+    unawaited(_packetSub?.cancel());
+    unawaited(_linkSub?.cancel());
     _trend.dispose();
     super.dispose();
   }

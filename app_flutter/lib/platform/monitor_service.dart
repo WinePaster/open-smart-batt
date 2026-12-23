@@ -274,6 +274,6 @@ class AndroidMonitorService implements MonitorService {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
-    _stop.close();
+    unawaited(_stop.close());
   }
 }

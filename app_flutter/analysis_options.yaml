@@ -9,6 +9,13 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
+# 2026-12-24 review (INFRA-07). strict-inference reports a literal or a
+# parameter whose type silently became `dynamic` (the `_emitTo(_scan, const [])`
+# regression noted in lib/ble/ble_service.dart is that shape).
+analyzer:
+  language:
+    strict-inference: true
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`
@@ -21,6 +28,13 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
+    # 2026-12-24 review (INFRA-07). discarded_futures: a Future dropped in a
+    # synchronous context must be awaited or say `unawaited(...)`, so a
+    # deliberate fire-and-forget reads differently from a forgotten await.
+    # Not applied to test/ (see test/analysis_options.yaml).
+    - discarded_futures
+    # A call on a `dynamic` value is not checked at all.
+    - avoid_dynamic_calls
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 

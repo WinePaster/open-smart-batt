@@ -294,7 +294,7 @@ class GForceController extends ChangeNotifier {
 
   void _stopRide() {
     final was = _rideLinear != null;
-    _rideLinear?.cancel();
+    unawaited(_rideLinear?.cancel());
     _rideLinear = null;
     _estimator = null;
     if (!was) return;
@@ -367,8 +367,8 @@ class GForceController extends ChangeNotifier {
   }
 
   void cancelCalibration() {
-    _wizardLinear?.cancel();
-    _wizardRaw?.cancel();
+    unawaited(_wizardLinear?.cancel());
+    unawaited(_wizardRaw?.cancel());
     _wizardLinear = null;
     _wizardRaw = null;
     _session = null;
@@ -425,11 +425,11 @@ class GForceController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _rideLinear?.cancel();
-    _rideRaw?.cancel();
-    _wizardLinear?.cancel();
-    _wizardRaw?.cancel();
-    _estimates.close();
+    unawaited(_rideLinear?.cancel());
+    unawaited(_rideRaw?.cancel());
+    unawaited(_wizardLinear?.cancel());
+    unawaited(_wizardRaw?.cancel());
+    unawaited(_estimates.close());
     super.dispose();
   }
 }

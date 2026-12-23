@@ -166,7 +166,7 @@ void main() {
 
   /// The AUTOINCREMENT high-water mark SQLite is holding for `diag_log`, or
   /// null when it has no row for the table at all.
-  Future<int?> sequenceOf(dynamic db) async {
+  Future<int?> sequenceOf(Database db) async {
     final rows = await db.rawQuery(
       "SELECT seq FROM sqlite_sequence WHERE name = 'diag_log'",
     );
@@ -198,7 +198,7 @@ void main() {
   /// produce any more.
   Future<AppDatabase> upgradeFromV23(
     String tag,
-    Future<void> Function(dynamic db) seed,
+    Future<void> Function(Database db) seed,
   ) async {
     final dir = await Directory.systemTemp.createTemp('osb_$tag');
     addTearDown(() => dir.delete(recursive: true));
@@ -229,7 +229,7 @@ void main() {
 
   /// Exactly what the OLD `clearLog` left behind: [n] rows written, all of them
   /// deleted, the high-water mark untouched.
-  Future<void> clearedTheOldWay(dynamic db, int n) async {
+  Future<void> clearedTheOldWay(Database db, int n) async {
     for (var i = 0; i < n; i++) {
       await db.insert('diag_log', {
         'timestamp': 1757000000000 + i,

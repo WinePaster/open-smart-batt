@@ -339,7 +339,7 @@ class ConnectionController extends ChangeNotifier {
     final shouldKeep = keepsScreenAwake;
     // Fire-and-forget; ignore platform errors (e.g. in unit tests / unsupported
     // platforms where the plugin channel is absent).
-    WakelockPlus.toggle(enable: shouldKeep).catchError((_) {});
+    unawaited(WakelockPlus.toggle(enable: shouldKeep).catchError((_) {}));
   }
 
   /// Start/stop the foreground service that keeps this process at foreground
@@ -4317,7 +4317,7 @@ class ConnectionController extends ChangeNotifier {
   @override
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
-    WakelockPlus.toggle(enable: false).catchError((_) {});
+    unawaited(WakelockPlus.toggle(enable: false).catchError((_) {}));
     // Never leave an ongoing notification behind claiming we are monitoring.
     if (_monitorRunning) {
       _monitorRunning = false;
@@ -4337,13 +4337,13 @@ class ConnectionController extends ChangeNotifier {
     // down first, and ChangeNotifier.removeListener documents that it "is
     // allowed to be called on disposed instances for usability reasons".
     _health?.removeListener(_onHealthChanged);
-    _linkSub?.cancel();
-    _diagnosticsSub?.cancel();
-    _scanSub?.cancel();
-    _scanningSub?.cancel();
-    _adapterSub?.cancel();
-    _telemetrySub?.cancel();
-    _monitorStopSub?.cancel();
+    unawaited(_linkSub?.cancel());
+    unawaited(_diagnosticsSub?.cancel());
+    unawaited(_scanSub?.cancel());
+    unawaited(_scanningSub?.cancel());
+    unawaited(_adapterSub?.cancel());
+    unawaited(_telemetrySub?.cancel());
+    unawaited(_monitorStopSub?.cancel());
     _monitor.dispose();
     _modeWritesInFlight.clear();
     super.dispose();

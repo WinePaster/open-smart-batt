@@ -507,8 +507,8 @@ class GpsSpeedController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stop();
-    _speedToAccel?.cancel();
-    _transitionsToAccel?.cancel();
+    unawaited(_speedToAccel?.cancel());
+    unawaited(_transitionsToAccel?.cancel());
     _estimator.dispose().ignore();
     _accel.dispose().ignore();
     super.dispose();
@@ -596,7 +596,7 @@ class GpsSpeedController extends ChangeNotifier {
 
   void _stop() {
     final had = _fixes != null;
-    _fixes?.cancel();
+    unawaited(_fixes?.cancel());
     _fixes = null;
     _ticker?.cancel();
     _ticker = null;

@@ -297,7 +297,7 @@ class _DevicesPageState extends State<DevicesPage>
     if (widget.active) {
       unawaited(_startScan());
     } else {
-      _conn?.stopScan();
+      unawaited(_conn?.stopScan());
       // C3 (design 0075 §6.2): the user left this tab while a connect was in
       // flight. Whatever they went to do, having a device page shove itself in
       // front of it two seconds later is the R22 harm with a different target —
@@ -322,7 +322,7 @@ class _DevicesPageState extends State<DevicesPage>
     _abandonReadyWait();
     _conn?.removeListener(_onConnectionChanged);
     // Best-effort stop; controller tolerates a no-op when not scanning.
-    _conn?.stopScan();
+    unawaited(_conn?.stopScan());
     _tabs.dispose();
     super.dispose();
   }
@@ -1594,14 +1594,14 @@ class _ScanDotState extends State<_ScanDot>
       vsync: this,
       duration: const Duration(seconds: 1),
     );
-    if (widget.active) _c.repeat(reverse: true);
+    if (widget.active) unawaited(_c.repeat(reverse: true));
   }
 
   @override
   void didUpdateWidget(_ScanDot old) {
     super.didUpdateWidget(old);
     if (widget.active && !_c.isAnimating) {
-      _c.repeat(reverse: true);
+      unawaited(_c.repeat(reverse: true));
     } else if (!widget.active && _c.isAnimating) {
       _c.stop();
       _c.value = 1;

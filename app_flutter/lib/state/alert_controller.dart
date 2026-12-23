@@ -595,7 +595,7 @@ class AlertController extends ChangeNotifier implements TelemetryAlertSink {
   void dispose() {
     _settings.removeListener(_applySettings);
     unawaited(_tapSub?.cancel());
-    _tapped.close();
+    unawaited(_tapped.close());
     _notifier.dispose();
     super.dispose();
   }

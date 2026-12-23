@@ -75,7 +75,7 @@ const String _v11DiagLog = '''
 
 /// Column NAMES only. Kept because several assertions read better as a set
 /// difference; [_columnSpecsOf] is what actually guards the migration.
-Future<Set<String>> _columnsOf(dynamic db, String table) async {
+Future<Set<String>> _columnsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {for (final row in info) row['name'] as String};
 }
@@ -92,7 +92,7 @@ Future<Set<String>> _columnsOf(dynamic db, String table) async {
 /// cannot alter a column's constraints afterwards. So a constraint that lands
 /// wrong in v12 lands wrong permanently, and only this comparison can say so
 /// before it ships.
-Future<Set<String>> _columnSpecsOf(dynamic db, String table) async {
+Future<Set<String>> _columnSpecsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {
     for (final row in info)

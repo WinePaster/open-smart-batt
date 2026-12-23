@@ -13,12 +13,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:open_smart_batt/data/data.dart';
 import 'package:open_smart_batt/models/models.dart';
 
-Future<Set<String>> _columnsOf(dynamic db, String table) async {
+Future<Set<String>> _columnsOf(Database db, String table) async {
   final info = await db.rawQuery('PRAGMA table_info($table)');
   return {for (final row in info) row['name'] as String};
 }
 
-Future<Set<String>> _tablesOf(dynamic db) async {
+Future<Set<String>> _tablesOf(Database db) async {
   final rows = await db
       .rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'");
   return {for (final r in rows) r['name'] as String};

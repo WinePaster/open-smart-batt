@@ -7,6 +7,8 @@
 /// identically.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -710,7 +712,7 @@ class _ExportScopeSheetState extends State<_ExportScopeSheet> {
   @override
   void initState() {
     super.initState();
-    if (widget.offerGranularity) _estimate();
+    if (widget.offerGranularity) unawaited(_estimate());
   }
 
   /// 🔴 Off the build path, deliberately. At second resolution this counts a

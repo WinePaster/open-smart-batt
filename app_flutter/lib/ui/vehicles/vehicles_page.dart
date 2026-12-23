@@ -9,6 +9,8 @@
 /// here read as a different app (owner, 2026-11-15).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:open_smart_batt/l10n/app_localizations.dart';
@@ -77,7 +79,8 @@ class VehiclesPage extends StatelessWidget {
                           final ids = [for (final v in cars) v.id];
                           final id = ids.removeAt(from);
                           ids.insert(to, id);
-                          vc.reorderCars(ids);
+                          // TODO(review INFRA-07): looks like a missing await — a database write not registered with PendingWrites, and two quick drags race.
+                          unawaited(vc.reorderCars(ids));
                         },
                         children: [
                           for (var i = 0; i < cars.length; i++)

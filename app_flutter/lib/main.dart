@@ -350,7 +350,7 @@ class _OpenSmartBattAppState extends State<OpenSmartBattApp>
     // Before the services go: its timer's callback drives one of them.
     _speedLifecycle.dispose();
     // Fire-and-forget teardown of streams / BLE link / DB on app exit.
-    widget.services.dispose();
+    unawaited(widget.services.dispose());
     super.dispose();
   }
 
@@ -692,9 +692,9 @@ class _RootShellState extends State<RootShell> {
     nav.popUntil((r) => r.isFirst);
     _setTab(_Tab.devices);
     _openDetail(deviceId);
-    nav.push(MaterialPageRoute<void>(
+    unawaited(nav.push(MaterialPageRoute<void>(
       builder: (_) => AlertSettingsPage(deviceId: deviceId),
-    ));
+    )));
   }
 
   /// React to a settings write. Only the mode is of interest here; every other
@@ -832,8 +832,8 @@ class _RootShellState extends State<RootShell> {
   /// vehicle's layout; otherwise the single settings layout, as before.
   void _openHomeEditor() {
     final vehicleId = readVisibleVehicles(context)?.current?.id;
-    Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => HomeEditorPage(vehicleId: vehicleId)));
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => HomeEditorPage(vehicleId: vehicleId))));
   }
 
   /// One unit's page, pushed from the shell (home tile, or the pill below).

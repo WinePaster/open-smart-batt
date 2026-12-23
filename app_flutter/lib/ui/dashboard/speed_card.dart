@@ -32,6 +32,8 @@
 /// first.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:provider/provider.dart';
@@ -206,7 +208,7 @@ class _SpeedCardState extends State<SpeedCard>
   /// one per fix and one per tick.
   void _syncTicker({required bool wants}) {
     if (wants) {
-      if (!_ticker.isActive) _ticker.start();
+      if (!_ticker.isActive) unawaited(_ticker.start());
     } else if (_ticker.isActive) {
       _ticker.stop();
     }

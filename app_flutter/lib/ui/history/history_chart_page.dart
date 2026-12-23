@@ -171,8 +171,8 @@ class _HistoryChartPageState extends State<HistoryChartPage> {
     // design 0105 P1: through the one orientation policy, never directly.
     unawaited(OrientationPolicy.enterFullScreenLandscape());
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _reload();
-      _loadOverview();
+      unawaited(_reload());
+      unawaited(_loadOverview());
     });
   }
 
@@ -264,7 +264,7 @@ class _HistoryChartPageState extends State<HistoryChartPage> {
   void _crosshairTo(double dx, double width) {
     final i = _geometry(width).indexAt(dx);
     if (i == null || i == _selected) return;
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() => _selected = i);
   }
 

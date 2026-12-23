@@ -1,0 +1,9 @@
+# The package's settings, minus one lint. 2026-12-24 review (INFRA-07):
+# discarded_futures found 51 dropped Futures in test/ (mostly fakes and
+# harness calls whose result a test does not need). It is enforced for lib/
+# only; test/ keeps every other setting from the parent file.
+include: ../analysis_options.yaml
+
+linter:
+  rules:
+    discarded_futures: false
