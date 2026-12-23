@@ -66,9 +66,9 @@ are written **only** from `docs/`, never touching the original app.
 - ⚠️ **Super-capacitor**: monitoring + capacitor-check focused. `cut-off / anti-theft`
   are battery-class features; clearing a capacitor "abnormal protection lock" is not
   implemented yet (needs an HCI capture from a faulty unit).
-- 🧪 The release command supports three paths — enter the cut-off password, enter the
-  validation values directly (cb/pwSum), or an experimental "send mode only, skip
-  auth". Whether a release actually takes effect must be verified electrically.
+- 🧪 The release command supports two paths — enter the cut-off password, or enter the
+  validation values directly (cb/pwSum); it is always sent with auth. Whether a
+  release actually takes effect must be verified electrically.
 
 ## Install
 
