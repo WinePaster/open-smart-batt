@@ -70,3 +70,8 @@ phone_db/
 # enter git history (owner ruling 2026-11-25: a rider who asks to be taken off
 # could not be). Release builds write it; a build from source has none.
 app_flutter/assets/credits/thanks.json
+
+# Golden-comparison failure output that `flutter test` writes next to a failing
+# golden test. It is a local artifact of one run, never a fixture; four of these
+# were committed by mistake once (2026-12-24 review, INFRA-12).
+app_flutter/test/failures/
