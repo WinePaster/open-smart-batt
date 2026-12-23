@@ -53,6 +53,33 @@ bytes** — 96 sessions, four device classes, using exactly the layout above.
 `byte[2]` was `0x01` on **every one** of those frames. (The earlier figure of
 3342/3342 was a single two-device capture; the conclusion is unchanged, the
 evidence is two orders of magnitude larger.)
+
+**Rejected candidates, counted separately (2026-12-24).** A walk that requires
+`byte[2] = 0x01` cannot by itself show that no frame carries another value — it
+would never have counted one. So the candidates a strict parser REJECTS were
+counted over the 218 corpus logs that have any (about 178 million accepted
+frames in those logs; the logs are rolling exports and overlap, so every count
+here includes repeats): 84,149 rejected, 77,292 of them on the XOR and 6,857 on
+`byte[2]`. Of the 6,857, only **5** were complete, XOR-correct and ended on a
+frame boundary. All five were read byte by byte and have one shape:
+
+```
+b8 49 01 04 23 7c 06 b8 | b8 20 01 01 20 b8 | b8 19 01 02 01 8f 2c
+   0x49, cut short         a real 0x20 frame    the next real frame
+   (its XOR byte never     (status 0x20, so
+   arrived)                its XOR is 0xB8)
+```
+
+The last payload byte of the cut-short frame is `0xB8`; read as a sync, it
+makes `b8 b8 20 01 01 20` — selector `0xB8`, `byte[2] = 0x20`, LEN 1, a correct
+XOR, and a `0xB8` right after it. That is a false sync, not a frame, and
+accepting it swallows the real `0x20` frame. The five are two distinct events
+(payloads `23 7c 06 b8` and `23 84 06 b8`) from one power bank, each present in
+more than one export. **No unit in the corpus has been seen sending a frame
+whose `byte[2]` is not `0x01`.** Verified against the corpus only; it says
+nothing about firmware the corpus does not hold. The app's reassembler has
+required `byte[2] = 0x01` since the same day.
+
 Because inbound frames are self-delimiting, a reassembler can and should walk
 them by length rather than by scanning for `0xB8` — payload bytes can equal
 `0xB8`, so substring/scan-based parsing produces phantom frames (see §10.1).
