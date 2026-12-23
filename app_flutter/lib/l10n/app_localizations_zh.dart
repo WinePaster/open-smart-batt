@@ -666,7 +666,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get releaseConfirmBody =>
-      '此功能用於：如果您的電池處於防盜或斷電模式，可以恢復正常。\\n\\n目前還是實驗功能，請小心使用。';
+      '此功能用於：如果你的電池處於防盜或斷電模式，可以恢復正常。\n\n目前還是實驗功能，請小心使用。';
 
   @override
   String get releaseConfirmContinue => '復電';

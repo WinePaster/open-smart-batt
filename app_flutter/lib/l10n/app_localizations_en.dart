@@ -695,7 +695,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get releaseConfirmBody =>
-      'Use this if your battery is in anti-theft or cut-off mode — it asks the pack to return to normal.\\n\\nThis is still an experimental function. Please use it with care.';
+      'Use this if your battery is in anti-theft or cut-off mode — it asks the pack to return to normal.\n\nThis is still an experimental function. Please use it with care.';
 
   @override
   String get releaseConfirmContinue => 'Restore';

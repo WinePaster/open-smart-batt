@@ -179,7 +179,7 @@
   "antiTheftSentSnack": "已送出防盜指令",
   "antiTheftFailedSnack": "指令失敗：{error}",
   "releaseConfirmTitle": "恢復正常運作",
-  "releaseConfirmBody": "此功能用於：如果您的電池處於防盜或斷電模式，可以恢復正常。\\n\\n目前還是實驗功能，請小心使用。",
+  "releaseConfirmBody": "此功能用於：如果你的電池處於防盜或斷電模式，可以恢復正常。\n\n目前還是實驗功能，請小心使用。",
   "releaseConfirmContinue": "復電",
   "releaseDialogErrorAuthFormat": "驗證值格式錯誤（用十進位或 0x 十六進位）",
   "releaseDialogErrorDealerLength": "代理碼需至少 8 碼",

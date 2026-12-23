@@ -1175,7 +1175,7 @@ abstract class AppLocalizations {
   /// No description provided for @releaseConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Use this if your battery is in anti-theft or cut-off mode — it asks the pack to return to normal.\\n\\nThis is still an experimental function. Please use it with care.'**
+  /// **'Use this if your battery is in anti-theft or cut-off mode — it asks the pack to return to normal.\n\nThis is still an experimental function. Please use it with care.'**
   String get releaseConfirmBody;
 
   /// No description provided for @releaseConfirmContinue.
