@@ -19,14 +19,16 @@ void main() {
   test('a power-bank 0x10 switches this session to the 5-tick schedule', () {
     final s = RceSession();
     expect(s.nextPoll(5), cmd.keepAlive());
-    expect(s.ingest(buildFrame(Selectors.deviceType, const [0x22]), t), isTrue);
+    expect(
+        s.ingest(buildFrame(Selectors.deviceType, const [0x22], flag: 0x01), t),
+        isTrue);
     expect(s.nextPoll(5), cmd.extendedPoll());
     expect(s.nextPoll(25), cmd.slowMetadataPoll());
   });
 
   test('a frame split across chunks is decoded once, when complete', () {
     final s = RceSession();
-    final f = buildFrame(Selectors.deviceType, const [0x02]);
+    final f = buildFrame(Selectors.deviceType, const [0x02], flag: 0x01);
     expect(s.ingest(f.sublist(0, 3), t), isFalse);
     expect(s.sample.deviceType, isNull);
     expect(s.ingest(f.sublist(3), t), isTrue);
@@ -35,7 +37,7 @@ void main() {
 
   test('a frame with a bad checksum changes nothing', () {
     final s = RceSession();
-    final f = buildFrame(Selectors.deviceType, const [0x02]).toList();
+    final f = buildFrame(Selectors.deviceType, const [0x02], flag: 0x01).toList();
     f[f.length - 1] ^= 0xFF;
     final before = s.sample;
     expect(s.ingest(f, t), isFalse);
@@ -44,8 +46,8 @@ void main() {
 
   test('discardPartial drops half a frame but keeps the sample', () {
     final s = RceSession();
-    s.ingest(buildFrame(Selectors.deviceType, const [0x17]), t);
-    final f = buildFrame(Selectors.deviceType, const [0x02]);
+    s.ingest(buildFrame(Selectors.deviceType, const [0x17], flag: 0x01), t);
+    final f = buildFrame(Selectors.deviceType, const [0x02], flag: 0x01);
     s.ingest(f.sublist(0, 3), t);
     s.discardPartial();
     // The tail alone cannot complete a frame any more.

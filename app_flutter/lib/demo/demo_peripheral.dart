@@ -167,8 +167,7 @@ class DemoPeripheral implements SimulatedPeer {
 
   List<Uint8List> _answerCommands(List<int> written) {
     final out = <Uint8List>[];
-    for (final f in FrameReassembler().addBytes(written)) {
-      if (!f.checksumOk) continue;
+    for (final f in _writtenFrames(written)) {
       final isReadBack = f.flag == 0x01 && f.len == 0;
       switch (f.selector) {
         case Commands.modeSet:
@@ -180,6 +179,31 @@ class DemoPeripheral implements SimulatedPeer {
         default:
           break;
       }
+    }
+    return out;
+  }
+
+  /// The command frames in one write, walked by LEN; stops at the first one
+  /// that is not well formed. Not [FrameReassembler]: that reads what a unit
+  /// SENDS and accepts only byte[2] = 0x01, while a write carries 0x00 on a
+  /// mode or standalone auth frame (PROTOCOL.md §4.1).
+  static List<InboundFrame> _writtenFrames(List<int> w) {
+    final out = <InboundFrame>[];
+    var i = 0;
+    while (i + 4 < w.length && w[i] == kSyncByte) {
+      final len = w[i + 3];
+      final end = i + 4 + len + 1;
+      if (end > w.length || xorFold(w.sublist(i, end - 1)) != w[end - 1]) {
+        break;
+      }
+      out.add(InboundFrame(
+        selector: w[i + 1],
+        flag: w[i + 2],
+        len: len,
+        payload: Uint8List.fromList(w.sublist(i + 4, i + 4 + len)),
+        checksumOk: true,
+      ));
+      i = end;
     }
     return out;
   }
@@ -220,16 +244,16 @@ class DemoPeripheral implements SimulatedPeer {
   List<Uint8List> _telemetryFrames() {
     final r = readingAt(kind, _clock());
     return [
-      buildFrame(Selectors.deviceType, [kind.deviceType]),
-      buildFrame(Selectors.pvlt, _u16(r.pvlt * 100)),
-      buildFrame(Selectors.temperature, [r.temperatureC & 0xFF]),
+      _rx(Selectors.deviceType, [kind.deviceType]),
+      _rx(Selectors.pvlt, _u16(r.pvlt * 100)),
+      _rx(Selectors.temperature, [r.temperatureC & 0xFF]),
       _modeFrame(),
-      buildFrame(Selectors.current, _u16(512 - r.currentA)),
+      _rx(Selectors.current, _u16(512 - r.currentA)),
       _thresholdsFrame(),
-      if (r.svlt != null) buildFrame(Selectors.svlt, _u16(r.svlt! * 100)),
+      if (r.svlt != null) _rx(Selectors.svlt, _u16(r.svlt! * 100)),
       if (r.cellsV != null) ...[
-        buildFrame(Selectors.vadj, _u16(_vadjRaw)),
-        buildFrame(Selectors.dvol, [
+        _rx(Selectors.vadj, _u16(_vadjRaw)),
+        _rx(Selectors.dvol, [
           for (final v in r.cellsV!) (v * 1000 / (_vadjRaw / 100)).round() & 0xFF,
         ]),
       ],
@@ -240,18 +264,24 @@ class DemoPeripheral implements SimulatedPeer {
     final r = readingAt(kind, _clock());
     return [
       // Serial 000001 and dealer 00000000: plainly not a real unit's.
-      buildFrame(Selectors.serialB, const [0, 0, 0, 0, 0, 1]),
-      buildFrame(Selectors.dealerCode, const [0, 0, 0, 0]),
+      _rx(Selectors.serialB, const [0, 0, 0, 0, 0, 1]),
+      _rx(Selectors.dealerCode, const [0, 0, 0, 0]),
       if (r.cellsV != null)
-        buildFrame(Selectors.cellVoltagesMv, [
+        _rx(Selectors.cellVoltagesMv, [
           for (final v in r.cellsV!) ..._u16(v * 1000),
         ]),
     ];
   }
 
-  Uint8List _modeFrame() => buildFrame(Selectors.mode, [statusByte]);
+  Uint8List _modeFrame() => _rx(Selectors.mode, [statusByte]);
 
-  Uint8List _thresholdsFrame() => buildFrame(Selectors.thresholds, _thresholds);
+  Uint8List _thresholdsFrame() => _rx(Selectors.thresholds, _thresholds);
+
+  /// One frame as a unit sends it: byte[2] = 0x01, which [FrameReassembler]
+  /// requires (PROTOCOL.md §4.3). [buildFrame] defaults to the 0x00 of an
+  /// app write; the demo sent that until 2026-12-24 (review BLE-11).
+  static Uint8List _rx(int selector, List<int> payload) =>
+      buildFrame(selector, payload, flag: 0x01);
 
   static bool _isToken(List<int> a, List<int> b) {
     if (a.length != b.length) return false;

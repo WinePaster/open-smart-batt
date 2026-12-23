@@ -25,7 +25,9 @@ class InboundFrame {
   /// Dispatch key: byte[1]. See [Selectors].
   final int selector;
 
-  /// byte[2] flag (0x01 on every inbound frame observed).
+  /// byte[2] flag (0x01 on every inbound frame observed). [FrameReassembler]
+  /// accepts no other value: a frame with another flag has [checksumOk] false
+  /// and carries the value it had here.
   final int flag;
 
   /// Declared payload length (byte[3]).
@@ -34,7 +36,9 @@ class InboundFrame {
   /// Payload bytes (`payload[0]` is the spec's `b4`).
   final Uint8List payload;
 
-  /// True if the trailing XOR matched the fold of the preceding bytes.
+  /// True if the trailing XOR matched the fold of the preceding bytes — and,
+  /// from [FrameReassembler], [flag] is 0x01 and the frame ends on a frame
+  /// boundary. False means "not a frame": do not decode it.
   final bool checksumOk;
 
   const InboundFrame({
@@ -78,9 +82,10 @@ class FrameReassembler {
 
   /// Feed one notification chunk; returns every complete frame now decodable.
   ///
-  /// Frames whose XOR fails are still returned, with [InboundFrame.checksumOk]
-  /// = false, so the diagnostics layer can surface corruption rather than
-  /// silently dropping bytes.
+  /// Frames whose XOR fails, or whose byte[2] is not 0x01, are still
+  /// returned, with [InboundFrame.checksumOk] = false (and the byte[2] they
+  /// had in [InboundFrame.flag]), so the diagnostics layer can surface
+  /// corruption rather than silently dropping bytes.
   List<InboundFrame> addBytes(List<int> chunk) {
     _buf.addAll(chunk.map((b) => b & 0xFF));
     final out = <InboundFrame>[];
@@ -104,7 +109,14 @@ class FrameReassembler {
       final frameBytes = _buf.sublist(0, total);
       final expectedXor = xorFold(frameBytes.sublist(0, total - 1));
       final actualXor = frameBytes[total - 1];
-      var ok = expectedXor == actualXor;
+      // byte[2] is 0x01 on every inbound frame (PROTOCOL.md §4.3), so a
+      // candidate with any other value is a false sync — typically a 0xB8
+      // inside a payload, reached by the one-byte resync below — and is
+      // treated exactly like an XOR failure. Without this, such a candidate
+      // was accepted whenever its XOR happened to come out right (about 1 in
+      // 256 for arbitrary bytes); now its byte[2] must also be 0x01, about
+      // 256 times less likely. 2026-12-24 review (BLE-04).
+      var ok = frameBytes[2] == 0x01 && expectedXor == actualXor;
       if (ok) {
         // A passing XOR is not proof the frame is real — see [_boundary].
         final verdict = _boundary(total);
@@ -118,13 +130,15 @@ class FrameReassembler {
         payload: Uint8List.fromList(frameBytes.sublist(4, 4 + len)),
         checksumOk: ok,
       ));
-      // 🔴 FB-117. A bad XOR (or a hijacked frame, see [_boundary]) means LEN
-      // cannot be trusted to say where this frame ends: the usual cause is a lost notification fragment, and then
+      // 🔴 FB-117. A bad XOR (or flag, or a hijacked frame, see [_boundary])
+      // means LEN cannot be trusted to say where this frame ends: the usual cause is a lost notification fragment, and then
       // the "frame" above was completed out of the NEXT frame's opening bytes.
       // Consuming all `total` bytes used to throw that next frame away with it
       // (field `2026.10.14/001`: PVLT survived 11 of 3,041 in a background
       // stretch). Drop only the sync byte and resync — the same rule
-      // `tools/fbparse.py` uses, which kept all 3,041.
+      // `tools/fbparse.py` uses, which kept all 3,041. (fbparse rejects a
+      // wrong flag as soon as byte[2] arrives; this waits for the whole
+      // candidate, as for a bad XOR, so it can be returned.)
       _buf.removeRange(0, ok ? total : 1);
     }
     return out;

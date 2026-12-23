@@ -169,7 +169,7 @@ void main() {
     expect(_token(5, isPowerBank: decoder.sample.isPowerBank),
         const CommandBuilder().keepAlive());
     for (final f in FrameReassembler()
-        .addBytes(buildFrame(Selectors.deviceType, const [0x22]))) {
+        .addBytes(buildFrame(Selectors.deviceType, const [0x22], flag: 0x01))) {
       decoder.ingest(f, at: t);
     }
     expect(decoder.sample.isPowerBank, isTrue);
