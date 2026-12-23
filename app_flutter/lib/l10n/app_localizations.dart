@@ -1310,6 +1310,36 @@ abstract class AppLocalizations {
   /// **'Add your first device'**
   String get homeAddFirstDevice;
 
+  /// Home's zero-device card while an unsaved unit is linked (owner ruling 2026-12-24, review Q10). {name} is the advertised name or the id, never 'Unnamed' (design 0055).
+  ///
+  /// In en, this message translates to:
+  /// **'Connected: {name} (not saved)'**
+  String homeUnsavedConnected(String name);
+
+  /// No description provided for @homeUnsavedConnectedSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Once saved, it will appear on the home page.'**
+  String get homeUnsavedConnectedSub;
+
+  /// No description provided for @homeUnsavedView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get homeUnsavedView;
+
+  /// No description provided for @homeDemoNotOnHome.
+  ///
+  /// In en, this message translates to:
+  /// **'The demo device doesn\'t stay on the home page'**
+  String get homeDemoNotOnHome;
+
+  /// No description provided for @homeDemoOpenDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'View demo dashboard'**
+  String get homeDemoOpenDashboard;
+
   /// Home-grid heading for the GPS speed module. The other six modules reuse the headings their cards already carry (design 0046 §4.2: the home editor and the watchface picker must name a module the same way), and speed is the one with no card heading of its own.
   ///
   /// In en, this message translates to:

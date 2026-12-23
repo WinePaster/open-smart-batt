@@ -507,6 +507,19 @@
   "deviceBadgeFailed": "Connection failed",
   "deviceBadgeNotAnswering": "Not answering",
   "homeAddFirstDevice": "Add your first device",
+  "homeUnsavedConnected": "Connected: {name} (not saved)",
+  "@homeUnsavedConnected": {
+    "description": "Home's zero-device card while an unsaved unit is linked (owner ruling 2026-12-24, review Q10). {name} is the advertised name or the id, never 'Unnamed' (design 0055).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeUnsavedConnectedSub": "Once saved, it will appear on the home page.",
+  "homeUnsavedView": "View",
+  "homeDemoNotOnHome": "The demo device doesn't stay on the home page",
+  "homeDemoOpenDashboard": "View demo dashboard",
   "homeModuleSpeed": "Speed",
   "homeEditTitle": "Edit home",
   "homeEditAddCard": "Add card",

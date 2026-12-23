@@ -729,6 +729,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeAddFirstDevice => '加入第一台裝置';
 
   @override
+  String homeUnsavedConnected(String name) {
+    return '已連線：$name（尚未儲存）';
+  }
+
+  @override
+  String get homeUnsavedConnectedSub => '儲存後會出現在主頁';
+
+  @override
+  String get homeUnsavedView => '查看';
+
+  @override
+  String get homeDemoNotOnHome => '示範裝置不會留在主頁';
+
+  @override
+  String get homeDemoOpenDashboard => '查看示範儀表板';
+
+  @override
   String get homeModuleSpeed => '速度';
 
   @override

@@ -29,15 +29,20 @@
 /// no guard against controls — the type already refused.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
+import '../../demo/demo.dart' show isDemoDeviceId;
 import '../../models/models.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
 import '../dashboard/dashboard_cards.dart';
 import '../dashboard/status_controls_shared.dart' show AdvisoryNote;
+import '../devices/save_device_flow.dart'
+    show promptAndSaveDevice, unsavedDeviceTitle;
 import '../widgets/card_device_scope.dart';
 import '../widgets/industrial_card.dart';
 import '../util/relative_time.dart';
@@ -181,7 +186,17 @@ class HomeTileView extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (tile.kind) {
       case HomeTileKind.addDevice:
-        return _shell(_AddDeviceTile(onTap: onOpenDevices));
+        // The editor (and the plan probe, which draws with the editor's
+        // preview) keeps the plain card: it reads no controller there, and
+        // what is linked right now is not part of a layout (design 0051 §5).
+        return _shell(
+          preview != null
+              ? _AddDeviceTile(onTap: onOpenDevices)
+              : _EmptyHomeTile(
+                  onOpenDevices: onOpenDevices,
+                  onOpenDetail: onOpenDetail,
+                ),
+        );
       case HomeTileKind.deviceCard:
         return _shell(
           _DeviceTile(
@@ -254,6 +269,196 @@ class _AddDeviceTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The zero-device empty state on the LIVE page — [_AddDeviceTile], unless a
+/// unit is linked that the home grid cannot show. Owner ruling 2026-12-24
+/// (review Q10).
+///
+/// 🔴 Design 0046 §4.7's "one card, one action, no explanation" was written
+/// for "there really is no device". With a unit linked it is not true any
+/// more, and the card said it anyway: the demo running under its banner, or a
+/// real unit connected with 略過 on the naming dialog, left this page saying
+/// 加入第一台裝置 — and a newcomer who reads that right after connecting
+/// concludes the connect failed and does it again.
+///
+/// ⛔ Design 0055 stays in force (owner, verbatim: 「主頁是只有儲存的裝置才可以
+/// 用」). Nothing here draws a tile for an unsaved unit, and the grid is still
+/// built from saved devices only — only what the EMPTY state says changes:
+///
+///   * a real unsaved unit is up ⇒ 「已連線：{name}（尚未儲存）」, with 儲存
+///     (design 0055's own [promptAndSaveDevice], so a save from here is the
+///     same save as from the list or the device page) and 查看 (its page);
+///   * the demo unit is up ⇒ it can never be saved (design 0097 §3.5), so no
+///     save button — just its dashboard, one tap away;
+///   * nothing is up ⇒ [_AddDeviceTile], exactly as before.
+///
+/// Drawing a demo home layout during the demo was proposed with this and NOT
+/// ruled; it would reopen design 0055, so it is not done here.
+///
+/// Reads the controllers through nullable lookups, as the scan list does:
+/// several tests pump this page with only part of the provider graph, and the
+/// plain card is the honest answer when the link cannot be asked.
+class _EmptyHomeTile extends StatelessWidget {
+  const _EmptyHomeTile({this.onOpenDevices, this.onOpenDetail});
+
+  final VoidCallback? onOpenDevices;
+  final void Function(String deviceId)? onOpenDetail;
+
+  @override
+  Widget build(BuildContext context) {
+    final devices = context.watch<DeviceController?>();
+    final conn = context.watch<ConnectionController?>();
+    // 🔑 ZERO SAVED DEVICES, not "this page drew the add card". The add card
+    // is also what `renderedFor` falls back to when every saved unit is still
+    // unclassified, and there a unit IS saved — 「尚未儲存」 would be false.
+    // With anything saved the page is out of this ruling's scope.
+    final id = conn?.connectedDeviceId;
+    // 🔴 The PRIMARY link, and `isOnline` rather than `connectedDeviceId`
+    // alone. That id falls back to the desired one while a link is still
+    // connecting or between retries, and 「已連線」 over a link that is not up
+    // is the same false statement one state earlier — the pill already says
+    // CONNECTING then.
+    //
+    // ⚠️ Secondary links (design 0103) are deliberately not consulted: they
+    // are only ever opened to SAVED units (`MultiLinkController._eligible`
+    // walks the saved list), so with zero saved there are none — and
+    // [promptAndSaveDevice] reads the primary's name, class and voltage, so
+    // offering 儲存 for a secondary would file the primary's facts under
+    // another unit's id (FB-41's attribution mistake, in the save flow).
+    if (devices == null ||
+        conn == null ||
+        devices.devices.isNotEmpty ||
+        id == null ||
+        !conn.isOnline) {
+      return _AddDeviceTile(onTap: onOpenDevices);
+    }
+    if (isDemoDeviceId(id)) {
+      return _LinkedNotOnHomeTile(
+        icon: Icons.science_outlined,
+        title: AppLocalizations.of(context).homeDemoNotOnHome,
+        onOpen: onOpenDetail == null ? null : () => onOpenDetail!(id),
+        demo: true,
+      );
+    }
+    final l10n = AppLocalizations.of(context);
+    // design 0055 §4.2: the advertised name, else the id — never 未命名裝置.
+    final name = unsavedDeviceTitle(
+      id: id,
+      advertisedName: conn.connectedDeviceName,
+    );
+    return _LinkedNotOnHomeTile(
+      icon: Icons.bluetooth_connected,
+      title: l10n.homeUnsavedConnected(name),
+      subtitle: l10n.homeUnsavedConnectedSub,
+      // Not awaited, as on the device page's 尚未儲存 row: the save itself
+      // rebuilds this card away (the unit is saved ⇒ the grid takes over), and
+      // the flow is written not to need its caller afterwards.
+      onSave: () => unawaited(promptAndSaveDevice(context, id)),
+      onOpen: onOpenDetail == null ? null : () => onOpenDetail!(id),
+    );
+  }
+}
+
+/// A linked unit the home grid will not show: what it is, and what to do.
+///
+/// Sized for large text (pinned by `home_empty_linked_test.dart` at 320 pt
+/// wide up to a 2.2 text scale): the title wraps and then ellipsises,
+/// so a long advertised name shortens instead of pushing the buttons off the
+/// card, and the buttons sit in a [Wrap] so two that no longer fit side by
+/// side stack rather than overflow. Every button is at least 44 pt tall —
+/// above the project's 40 pt floor (FB-70), because a control on the first
+/// screen a newcomer sees is the last place to be stingy with it.
+class _LinkedNotOnHomeTile extends StatelessWidget {
+  const _LinkedNotOnHomeTile({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onSave,
+    this.onOpen,
+    this.demo = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+
+  /// 儲存. Null hides the button — the demo case, which can never be saved.
+  final VoidCallback? onSave;
+
+  /// 查看 / 查看示範儀表板.
+  final VoidCallback? onOpen;
+
+  /// Which wording the open button carries.
+  final bool demo;
+
+  static const Size _minButton = Size(96, 44);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final sub = subtitle;
+    return IndustrialCard(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(icon, size: 30, color: context.accent.accent),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              key: const ValueKey('home-linked-title'),
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: context.colors.text,
+              ),
+            ),
+            if (sub != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: context.colors.muted,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                if (onSave != null)
+                  ElevatedButton(
+                    key: const ValueKey('home-linked-save'),
+                    onPressed: onSave,
+                    style: ElevatedButton.styleFrom(minimumSize: _minButton),
+                    child: Text(l10n.devicesSave, textAlign: TextAlign.center),
+                  ),
+                OutlinedButton(
+                  key: const ValueKey('home-linked-open'),
+                  onPressed: onOpen,
+                  style: OutlinedButton.styleFrom(minimumSize: _minButton),
+                  child: Text(
+                    demo ? l10n.homeDemoOpenDashboard : l10n.homeUnsavedView,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

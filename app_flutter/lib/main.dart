@@ -850,7 +850,18 @@ class _RootShellState extends State<RootShell> {
       final go = await showPowerBankExclusiveDialog(context, ml);
       if (!go || !mounted) return;
     }
-    _openDetail(deviceId);
+    // Owner ruling 2026-12-24 (review Q10): the home page's empty card can
+    // now open an UNSAVED unit, whose only name is the advertised one — so it
+    // travels with the push, as from the pill (design 0055 §4.2). A saved
+    // unit's page titles itself from its alias first; one saved with an EMPTY
+    // alias, opened from its tile while connected, now gets the advertised
+    // name instead of its id — what the devices list already passes for it.
+    final conn = context.read<ConnectionController>();
+    _openDetail(
+      deviceId,
+      fallbackName:
+          conn.connectedDeviceId == deviceId ? conn.connectedDeviceName : '',
+    );
   }
 
   void _openDetail(String deviceId, {String fallbackName = ''}) =>

@@ -770,6 +770,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeAddFirstDevice => 'Add your first device';
 
   @override
+  String homeUnsavedConnected(String name) {
+    return 'Connected: $name (not saved)';
+  }
+
+  @override
+  String get homeUnsavedConnectedSub =>
+      'Once saved, it will appear on the home page.';
+
+  @override
+  String get homeUnsavedView => 'View';
+
+  @override
+  String get homeDemoNotOnHome =>
+      'The demo device doesn\'t stay on the home page';
+
+  @override
+  String get homeDemoOpenDashboard => 'View demo dashboard';
+
+  @override
   String get homeModuleSpeed => 'Speed';
 
   @override
