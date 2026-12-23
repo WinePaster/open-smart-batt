@@ -52,10 +52,66 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # Quality gate: nothing is written back, tagged or built until the commit
+  # this run was started on passes the same checks as ci.yml (l10n sync,
+  # analyze, flutter test). ci.yml only runs on main and on PRs, so a branch
+  # given to `--ref` may never have been tested; and depending on ci.yml's
+  # check-runs instead would make every release wait for its macOS job.
+  # `version` needs this job, so in mode A the pubspec bump is only pushed
+  # after it passed; the commit built then differs from the one tested only
+  # in the `version:` line of pubspec.yaml (no test reads that line).
+  # Keep the steps in step with ci.yml's analyze-build and test jobs.
+  # ---------------------------------------------------------------------------
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # sqflite_common_ffi loads the unversioned libsqlite3.so on Linux.
+      - name: sqlite3 for ffi
+        run: sudo apt-get install -y --no-install-recommends libsqlite3-dev
+
+      - name: flutter pub get
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter pub get
+
+      # Same check as ci.yml (see the comment there: the 3e15a73 false green).
+      - name: l10n generated files are in sync with the .arb
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          flutter gen-l10n
+          untracked="$(git ls-files --others --exclude-standard -- lib/l10n/)"
+          if ! git diff --exit-code -- lib/l10n/ || [ -n "$untracked" ]; then
+            [ -n "$untracked" ] && echo "untracked generated file(s): $untracked"
+            echo "::error title=l10n out of sync::lib/l10n/app_localizations*.dart do not match lib/l10n/app_*.arb. Run 'flutter gen-l10n' in app_flutter/ and commit the regenerated files."
+            exit 1
+          fi
+
+      - name: analyze
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter analyze
+
+      # -j 2 and TZ as in ci.yml's test job (4-core runner; the seam goldens
+      # were recorded in UTC+8).
+      - name: flutter test
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          TZ: Asia/Taipei
+        run: flutter test -j 2
+
+  # ---------------------------------------------------------------------------
   # 版號單一來源。Android 與 iOS 都消費這個 job 的 output，
   # 兩平台在結構上不可能算出不同的 build number。
   # ---------------------------------------------------------------------------
   version:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -182,7 +238,7 @@ jobs:
           fi
 
   build-release:
-    needs: version
+    needs: [verify, version]   # verify is also reached via version; named so the gate is visible here
     runs-on: ubuntu-latest
     timeout-minutes: 45   # APK + Play AAB (design 0102)
     permissions:
@@ -478,7 +534,7 @@ jobs:
   # ---------------------------------------------------------------------------
   ios-ipa:
     name: iOS IPA (TestFlight)
-    needs: version
+    needs: [verify, version]
     if: vars.IOS_RELEASE_ENABLED == 'true' && inputs.play_aab_only != true
     runs-on: macos-15
     timeout-minutes: 40

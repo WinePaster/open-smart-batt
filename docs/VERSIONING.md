@@ -210,9 +210,14 @@ apksigner verify --print-certs opensmartbatt-*.apk
 | 1 | 把該進的 PR 都合進 `main` | CI 綠燈後合併 |
 | 2 | 本機確認 `main` 沒問題 | `flutter analyze && flutter test`（各 PR 分開過 CI，合起來沒人測過） |
 | 3 | **觸發 Android 發版** | Actions →「Release APK」→ Run workflow → **取消勾選 `play_aab_only`** → `bump=patch` |
-| 4 | 等 workflow 綠燈 | 它會回寫 pubspec、打 tag、編 APK、發 Release |
+| 4 | 等 workflow 綠燈 | 先跑 `verify`（同 CI：l10n 同步、`flutter analyze`、`flutter test -j 2`），過了才回寫 pubspec、打 tag、編 APK、發 Release |
 | 5 | **抄下 build number** | 看 Release 的 APK 檔名 `…-v0.6.9-26072881.apk` |
 | 6 | **本機出 iOS** | 見「手動上傳 TestFlight」——**務必用同一個 build number** |
+
+> 🔵 **2026-12-24 起，三種模式都先過 `verify` job**（review INFRA-04）：它對觸發的那個
+> commit 跑與 `ci.yml` 相同的 l10n 同步檢查、`analyze`、`flutter test -j 2`（`TZ=Asia/Taipei`），
+> 不過就什麼都不做（不回寫、不打 tag、不建置）。步驟 2 仍建議先在本機跑，省一趟 CI 等待。
+> `--ref <branch>` 的分支即使從沒跑過 CI，也會先在這裡跑過測試。代價是每次發版多等一輪測試（CI 上約 7–8 分鐘）。
 
 > 步驟 3 的 workflow 若在中途失敗（例如簽章斷言），`pubspec.yaml` 可能**已經被
 > 回寫成新版號、但沒有 tag 也沒有 Release**。修好之後**直接重跑同一個
@@ -231,7 +236,7 @@ GitHub → Actions → 「Release APK」→ Run workflow → **取消勾選 `pla
 > 不回寫、不打 tag。同理，在 tag 上手動重跑（`gh workflow run release.yml --ref <tag>`）
 > 也要加 `-f play_aab_only=false`，否則只會出 AAB、不會發 Release。
 
-CI 會：讀最新 stable tag → 算出下一版號 → **把 `pubspec.yaml` 回寫成新版號並
+CI 會：跑 `verify`（analyze＋測試）→ 讀最新 stable tag → 算出下一版號 → **把 `pubspec.yaml` 回寫成新版號並
 commit 回分支** → 建立 tag → 編 APK → 發佈 Release。
 
 回寫這一步是刻意加的：舊流程從 git tag 算版號、**從不回寫 pubspec**，

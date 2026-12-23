@@ -11,7 +11,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main: a newer push there used to cancel the run of the commit before
+  # it (conclusion "cancelled", and ci-rerun.yml does not re-run that), so some
+  # commits on main never got a verdict. PR branches still cancel superseded runs.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   FLUTTER_VERSION: '3.44.4'
