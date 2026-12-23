@@ -259,6 +259,11 @@ class DeviceRepo {
       // The home layout. Stored as one JSON blob on the settings row, so this
       // is a read-modify-write — inside the same transaction precisely because
       // it is.
+      // ⚠️ This moves the DATABASE copy only. `SettingsController` keeps its
+      // own and saves the whole row from it, so `DeviceController.rebind`
+      // moves that one too (2026-12-24 review) — a caller of this method that
+      // skips the controller leaves a stale copy that undoes this on the next
+      // settings save.
       final settingsRows = await txn.query(Db.tableSettings,
           columns: ['home_layout'],
           where: 'id = ?',

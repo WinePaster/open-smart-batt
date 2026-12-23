@@ -204,7 +204,9 @@ class AppServices {
     }
 
     final settings = SettingsController(settingsRepo, history: historyRepo);
-    final devices = DeviceController(deviceRepo);
+    // `settings:` so a rebind's home-tile move reaches the settings
+    // controller's copy too (2026-12-24 review; see [DeviceController.rebind]).
+    final devices = DeviceController(deviceRepo, settings: settings);
     // design 0077 path A (FB-93) — the composition root is the only place that
     // holds both halves: the repos know how to filter by `device_id`, the
     // controller knows which ids one record has worn. Wiring them here keeps

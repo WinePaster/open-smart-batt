@@ -227,6 +227,43 @@ class SettingsController extends ChangeNotifier {
   /// itself. A snapshot would freeze the list at the moment of the reset.
   Future<void> setHomeLayout(String? v) => update(
       _settings.copyWith(homeLayout: v, clearHomeLayout: v == null));
+
+  /// A saved unit was re-keyed from [oldId] to [newId] (design 0077, FB-93):
+  /// point this controller's home tiles at the new id, and persist that.
+  ///
+  /// 🔴 **Why this exists (2026-12-24 review).** `DeviceRepo.rebind` already
+  /// moved the tiles in the DATABASE, inside the transaction that moved the
+  /// record — and this controller never heard about it. Its copy still named
+  /// [oldId], so the unit's card vanished from a custom home for the rest of
+  /// the session (the grid drops tiles whose unit is not saved), and the next
+  /// write of ANY setting — a theme change will do — saved the whole row back
+  /// with the old ids, undoing the move for good.
+  ///
+  /// 🔑 It transforms the IN-MEMORY layout rather than re-reading the row.
+  /// That is the copy every later save starts from, and it may be newer than
+  /// the database: a save issued just before the rebind can still be queued
+  /// behind the transaction and land after it with the old ids. This write is
+  /// queued after that one and corrects it; a re-read could pick up either.
+  ///
+  /// ⚠️ The in-memory change is SYNCHRONOUS ([update] assigns, then notifies,
+  /// then awaits the write), so a caller that invokes this straight after the
+  /// rebind's commit — with no await in between — leaves no moment in which a
+  /// save could start from the stale copy. [DeviceController.rebind] does.
+  ///
+  /// Same transform as the repo's, deliberately: one tile list, every tile on
+  /// [oldId] re-keyed, nothing else touched. A no-op (no write) when no tile
+  /// names [oldId].
+  Future<void> rebindHomeLayout(String oldId, String newId) {
+    final layout = HomeLayout.decode(_settings.homeLayout);
+    if (layout == null || !layout.tiles.any((t) => t.deviceId == oldId)) {
+      return Future<void>.value();
+    }
+    final moved = HomeLayout([
+      for (final t in layout.tiles)
+        t.deviceId == oldId ? t.copyWith(deviceId: newId) : t,
+    ]);
+    return update(_settings.copyWith(homeLayout: moved.encode()));
+  }
   /// Change how long history is kept, then apply it immediately.
   ///
   /// Applying on change is the honest behaviour: the user picked "30 days"

@@ -8,12 +8,21 @@ import 'package:flutter/foundation.dart';
 
 import '../data/data.dart';
 import '../models/models.dart';
+import 'settings_controller.dart';
 
 /// ChangeNotifier over the `saved_devices` table.
 class DeviceController extends ChangeNotifier {
-  DeviceController(this._repo);
+  /// [settings] is optional so a harness that exercises only the device list
+  /// keeps constructing this as before; the app always passes it (see
+  /// [rebind] for the one thing it is needed for).
+  DeviceController(this._repo, {SettingsController? settings})
+      // ignore: prefer_initializing_formals
+      : _settings = settings;
 
   final DeviceRepo _repo;
+
+  /// Told when a rebind re-keys home tiles — see [rebind].
+  final SettingsController? _settings;
 
   List<SavedDevice> _devices = const [];
   bool _loaded = false;
@@ -94,11 +103,29 @@ class DeviceController extends ChangeNotifier {
   /// still believes the unit has no former ids — and its history stays
   /// invisible, which is precisely the symptom FB-93 is about.
   ///
+  /// 🔴 **And the settings controller is the other half (2026-12-24 review).**
+  /// The repo moves the home tiles in the database in the same transaction as
+  /// the record — that is what keeps the two together or not at all, and it
+  /// stays there. But [SettingsController] holds its own copy of the layout
+  /// and saves the WHOLE settings row from it, so without
+  /// [SettingsController.rebindHomeLayout] the next save of any setting put
+  /// the old ids back. It is called with no await between the commit and the
+  /// call, so the in-memory copy is moved before anything else can run — see
+  /// that method for why it transforms memory rather than re-reading the row.
+  /// Vehicle layouts need nothing here: [VehicleController] re-reads its
+  /// tables when this list's id set changes, and writes them field by field.
+  ///
   /// Returns whether anything was written; false means a precondition was
   /// stale (see the repo).
   Future<bool> rebind(String oldId, String newId) async {
     final ok = await _repo.rebind(oldId, newId);
-    if (ok) await load();
+    if (ok) {
+      // Not awaited before [load]: its in-memory half has already happened
+      // by the time it returns, which is the part that has to come first.
+      final layoutMoved = _settings?.rebindHomeLayout(oldId, newId);
+      await load();
+      await layoutMoved;
+    }
     return ok;
   }
 
