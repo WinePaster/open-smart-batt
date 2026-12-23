@@ -47,8 +47,9 @@ class TelemetryDecoder {
   }
 
   /// Fold one frame into the accumulator and return the new snapshot. Unknown
-  /// selectors and bad-checksum frames leave the snapshot unchanged (except the
-  /// timestamp is NOT bumped on no-op).
+  /// selectors, bad-checksum frames and frames too short for their decode
+  /// ([payloadBytesRead]) leave the snapshot unchanged (the timestamp is NOT
+  /// bumped on no-op).
   ///
   /// Selectors the injected [parser] claims are folded into the opaque
   /// [deviceMetadata] side-channel instead; the open build's
@@ -266,12 +267,55 @@ class TelemetryDecoder {
     return '$dec$h6$h7';
   }
 
+  /// How many payload bytes [apply] reads for each selector it decodes —
+  /// the highest byte it touches, counted from `b4` (2026-12-24 review,
+  /// BLE-03).
+  ///
+  /// [InboundFrame.b] returns 0 past the end of the payload, so a frame
+  /// shorter than this would decode its missing bytes as zeros: `0x2E` LEN 0
+  /// is +512 A, `0x30` LEN 0 a VADJ of 0.00 that zeroes every later cell,
+  /// `0x23` LEN 0 "normal", `0x10` LEN 0 a different class. [apply] leaves
+  /// the sample unchanged instead, silently, as the `0x24` / `0x47` / `0x3A`
+  /// guards that this table replaced always did.
+  ///
+  /// Every value is at or below the shortest payload the field corpus holds
+  /// for that selector (all LENs seen, 2026-12, about 300 million frames), so
+  /// no frame a real unit sends is refused — except `0x24` LEN 0, a black
+  /// box's, which design 0108 refuses on purpose. Where the corpus is longer
+  /// than what is read (`0x27` 6 vs 4, `0x2B` 4 vs 3, `0x4B` 5 vs 4) the
+  /// table holds what is read, so a frame of that length still decodes as it
+  /// did. `0x96` has never been seen on the wire; 3 is what its decode reads.
+  /// Selectors not listed — not decoded, or `0x38` whose decode checks its
+  /// own payload — are not affected.
+  static const Map<int, int> payloadBytesRead = {
+    Selectors.deviceType: 1,
+    Selectors.pvlt: 2,
+    Selectors.twf: 1,
+    Selectors.temperature: 1,
+    Selectors.mode: 1,
+    Selectors.dvol: 4,
+    Selectors.serialB: 6,
+    Selectors.dealerCode: 4,
+    Selectors.thresholds: 3,
+    Selectors.current: 2,
+    Selectors.vadj: 2,
+    Selectors.svlt: 2,
+    Selectors.functionFlags: 2,
+    Selectors.cellVoltagesMv: 8,
+    Selectors.chargeCurrent: 4,
+    Selectors.discharge: 4,
+    Selectors.powerBankCapacity: 4,
+    Selectors.capacity: 3,
+  };
+
   /// Folds a single frame into [base], returning a new sample. Pure.
   static TelemetrySample apply(
     TelemetrySample base,
     InboundFrame f, {
     DateTime? at,
   }) {
+    // Too short for what its decode reads: see [payloadBytesRead].
+    if (f.payload.length < (payloadBytesRead[f.selector] ?? 0)) return base;
     final ts = at ?? DateTime.now();
     switch (f.selector) {
       case Selectors.pvlt:
@@ -296,14 +340,15 @@ class TelemetryDecoder {
         return base.copyWith(timestamp: ts, vadj: vadj(f));
       case Selectors.cellVoltagesMv:
         // Four big-endian u16s = 8 payload bytes. Anything shorter is refused
-        // outright: InboundFrame.b() returns 0 out of range, so a truncated
+        // outright ([payloadBytesRead], which replaced the `f.len < 8` check
+        // here): InboundFrame.b() returns 0 out of range, so a truncated
         // frame would decode to 0.000 V per cell AND clear `dvolPending` —
         // publishing "we measured zero" where the truth is "we did not
         // receive it". That is the FB-13 mistake (a plausible number instead
         // of a pending state) arriving through a different door, and the
         // evidence base here is three frames, which is not enough to assume
         // the length is always right.
-        if (f.len < 8) return base;
+        //
         // The device did the scaling for us, so this clears `dvolPending`
         // WITHOUT needing 0x30 — a unit that streams 0x47 can show per-cell
         // voltages even if the VADJ frame never arrives.
@@ -317,8 +362,8 @@ class TelemetryDecoder {
         // answers 0x24 with LEN 0 — it has no cells — and InboundFrame.b()
         // returns 0 out of range, so without this the frame decoded to four
         // 0.000 V cells and the CSV said "measured zero" where the truth is
-        // "there is nothing to measure". Same rule, same reason as 0x47 above.
-        if (f.len < 4) return base;
+        // "there is nothing to measure". Same rule, same reason as 0x47 above;
+        // the `f.len < 4` check is now [payloadBytesRead].
         final scale = base.vadj;
         if (scale == null) {
           // 0x47 may already have published real per-cell voltages. Do NOT
@@ -492,10 +537,9 @@ class TelemetryDecoder {
         // FB-111. Stored raw as the big-endian u16 of the two payload bytes;
         // the ONE interpretation lives in [CapacitorFunctionFlags] and is
         // class-gated at the call site. A short frame is dropped rather than
-        // zero-padded — a
+        // zero-padded ([payloadBytesRead]) — a
         // fabricated `0x0000` carries neither of the two observed bits, which
         // is a reading the app would then have to explain.
-        if (f.payload.length < 2) return base;
         return base.copyWith(timestamp: ts, funcFlagsRaw: f.u16(4));
       default:
         // Unknown / not-stored selector (e.g. 0x2F secondary current): no-op.

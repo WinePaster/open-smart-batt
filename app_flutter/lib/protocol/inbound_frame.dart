@@ -45,7 +45,8 @@ class InboundFrame {
     required this.checksumOk,
   });
 
-  /// Spec-indexed byte access: `b(4)` == `payload[0]`. Returns 0 if out of range.
+  /// Spec-indexed byte access: `b(4)` == `payload[0]`. Returns 0 if out of range
+  /// (so `TelemetryDecoder.apply` refuses a frame too short for what it reads).
   int b(int specIndex) {
     final i = specIndex - 4;
     if (i < 0 || i >= payload.length) return 0;
