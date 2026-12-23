@@ -944,6 +944,7 @@ Future<void> sendModeWithAuthPlan(
     final req = await showReleaseCutOffDialog(
       context,
       initialDealerCode: tele.dealerCode,
+      mode: mode,
     );
     if (req == null) {
       // 2026-12-24 review: backing out here used to leave no trace at all.

@@ -671,6 +671,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseDialogBody => '送出「解除斷電」指令。可用斷電密碼，或直接輸入你的驗證值。';
 
   @override
+  String get modeAuthDialogBody => '可用斷電密碼，或直接輸入你的驗證值。';
+
+  @override
   String get releaseDialogAuthModePassword => '密碼';
 
   @override

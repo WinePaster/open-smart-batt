@@ -504,6 +504,7 @@
   "releaseDialogErrorAuthFormat": "Invalid auth value format (use decimal or 0x hexadecimal)",
   "releaseDialogErrorDealerLength": "Dealer code must be at least 8 digits",
   "releaseDialogBody": "Sends the \"release cut-off\" command. Use the cut-off password, or enter your auth values directly.",
+  "modeAuthDialogBody": "Use the cut-off password, or enter your auth values directly.",
   "releaseDialogAuthModePassword": "Password",
   "releaseDialogAuthModeCode": "Advanced: My Code",
   "releaseDialogDealerCodeHint": "Dealer code (auto-filled when connected)",

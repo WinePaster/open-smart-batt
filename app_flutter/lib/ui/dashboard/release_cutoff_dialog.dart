@@ -22,8 +22,13 @@
 ///
 /// SAFETY (as it actually stands): callers of this dialog send `0x00`
 /// (release), `0x02` (cut-off) or `0x01` (anti-theft) — never anything else,
-/// and each gates its own code before opening this. The copy reproduces the
-/// mockup's "do not re-lock" warning.
+/// and each gates its own code before opening this. The release copy
+/// reproduces the mockup's "do not re-lock" warning.
+///
+/// 🔴 2026-12-24 review: the copy used to be the release's whatever the mode
+/// — title 「復電」, "do not re-lock", 「確認解除」 — while a cut-off or a lock
+/// (a black box before its dealer code arrives) put `0x02` / `0x01` on the
+/// wire. The caller now passes the mode and the dialog names that action.
 library;
 
 import 'package:flutter/material.dart';
@@ -52,23 +57,34 @@ class ReleaseRequest {
 /// cancel/dismiss.
 ///
 /// [initialDealerCode] pre-fills from live telemetry (selector 0x27).
+/// [mode] is the run mode the credentials will be sent with — [ModeArg.unlock]
+/// (the default), [ModeArg.cutOff] or [ModeArg.antiTheft] — and decides the
+/// copy; any other value is refused.
 Future<ReleaseRequest?> showReleaseCutOffDialog(
   BuildContext context, {
   String? initialDealerCode,
+  int mode = ModeArg.unlock,
 }) {
+  if (mode != ModeArg.unlock &&
+      mode != ModeArg.cutOff &&
+      mode != ModeArg.antiTheft) {
+    throw ArgumentError.value(mode, 'mode', 'no auth dialog copy for it');
+  }
   return showDialog<ReleaseRequest>(
     context: context,
     barrierColor: const Color(0xD904060A), // mockup rgba(4,6,10,.85)
-    builder: (_) => _ReleaseDialog(initialDealerCode: initialDealerCode ?? ''),
+    builder: (_) => _ReleaseDialog(
+        initialDealerCode: initialDealerCode ?? '', mode: mode),
   );
 }
 
 enum _AuthMode { password, code }
 
 class _ReleaseDialog extends StatefulWidget {
-  const _ReleaseDialog({required this.initialDealerCode});
+  const _ReleaseDialog({required this.initialDealerCode, required this.mode});
 
   final String initialDealerCode;
+  final int mode;
 
   @override
   State<_ReleaseDialog> createState() => _ReleaseDialogState();
@@ -139,6 +155,21 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // The cut-off and lock reuse their risk dialog's title and confirm label,
+    // so the action keeps one name from the first dialog to the second. No
+    // warn box for them: its text is about the release, and the risk dialog
+    // they just passed already states the consequence.
+    final release = widget.mode == ModeArg.unlock;
+    final title = switch (widget.mode) {
+      ModeArg.cutOff => l10n.cutOffDialogTitle,
+      ModeArg.antiTheft => l10n.lockDialogTitle,
+      _ => l10n.commonReleaseCutOff,
+    };
+    final confirm = switch (widget.mode) {
+      ModeArg.cutOff => l10n.cutOffDialogConfirm,
+      ModeArg.antiTheft => l10n.lockDialogConfirm,
+      _ => l10n.releaseDialogConfirm,
+    };
     return Dialog(
       insetPadding: const EdgeInsets.all(26),
       child: ConstrainedBox(
@@ -154,7 +185,7 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                l10n.commonReleaseCutOff,
+                title,
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -163,7 +194,7 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
               ),
               const SizedBox(height: 5),
               Text(
-                l10n.releaseDialogBody,
+                release ? l10n.releaseDialogBody : l10n.modeAuthDialogBody,
                 style: TextStyle(
                   fontSize: 11.5,
                   height: 1.6,
@@ -247,8 +278,10 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
                 Text(_error!,
                     style: const TextStyle(fontSize: 11, color: AppSemantics.danger)),
               ],
-              const SizedBox(height: 14),
-              _WarnBox(text: l10n.releaseDialogWarnBox),
+              if (release) ...[
+                const SizedBox(height: 14),
+                _WarnBox(text: l10n.releaseDialogWarnBox),
+              ],
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -262,7 +295,7 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
                   const SizedBox(width: 9),
                   Expanded(
                     child: _Btn(
-                      label: l10n.releaseDialogConfirm,
+                      label: confirm,
                       filled: true,
                       onTap: _canSubmit ? _submit : null,
                     ),

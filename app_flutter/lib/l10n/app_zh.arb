@@ -182,6 +182,7 @@
   "releaseDialogErrorAuthFormat": "驗證值格式錯誤（用十進位或 0x 十六進位）",
   "releaseDialogErrorDealerLength": "代理碼需至少 8 碼",
   "releaseDialogBody": "送出「解除斷電」指令。可用斷電密碼，或直接輸入你的驗證值。",
+  "modeAuthDialogBody": "可用斷電密碼，或直接輸入你的驗證值。",
   "releaseDialogAuthModePassword": "密碼",
   "releaseDialogAuthModeCode": "進階：我的碼",
   "releaseDialogDealerCodeHint": "代理碼 (Dealer code, 連線時自動帶入)",

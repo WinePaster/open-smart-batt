@@ -703,6 +703,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sends the \"release cut-off\" command. Use the cut-off password, or enter your auth values directly.';
 
   @override
+  String get modeAuthDialogBody =>
+      'Use the cut-off password, or enter your auth values directly.';
+
+  @override
   String get releaseDialogAuthModePassword => 'Password';
 
   @override

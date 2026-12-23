@@ -1190,6 +1190,12 @@ abstract class AppLocalizations {
   /// **'Sends the \"release cut-off\" command. Use the cut-off password, or enter your auth values directly.'**
   String get releaseDialogBody;
 
+  /// No description provided for @modeAuthDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the cut-off password, or enter your auth values directly.'**
+  String get modeAuthDialogBody;
+
   /// No description provided for @releaseDialogAuthModePassword.
   ///
   /// In en, this message translates to:
