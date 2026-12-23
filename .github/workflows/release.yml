@@ -1,8 +1,9 @@
 name: Release APK
 
-# 兩種觸發：
-#   A. 一鍵自動推進 — Actions → Run workflow → 選 bump(patch/minor/major/prerelease)
+# 三種模式。**Run workflow 的預設是 C**（2026-12-24 起；見下方 play_aab_only 的說明）。
+#   A. 一鍵自動推進 — Actions → Run workflow → **取消勾選 play_aab_only** → 選 bump(patch/minor/major/prerelease)
 #      CI 算出下一版號、**回寫 pubspec.yaml 並 commit 回分支**、再建 tag 與 Release。
+#      算出的版號低於 pubspec 時直接失敗（不降版）。
 #   B. 明確版號     — 先把 pubspec.yaml 的 version 改成目標版號並 commit，
 #      再推 tag v*.*.*（例 git push origin v0.4.0）。版號不符會**直接失敗**。
 #   C. 只出 Play AAB — Run workflow 勾 play_aab_only（2026-11-11 擁有者裁：rc 不再發 GitHub Release）。
@@ -14,17 +15,26 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: '版號推進方式'
+        description: '版號推進方式（只在取消勾選 play_aab_only 時有效）'
         type: choice
         default: patch
         options: [patch, minor, major, prerelease]
+      # Default TRUE since 2026-12-24. GitHub Releases stopped at v0.7.50 (owner
+      # rulings 2026-11-11 / 2026-12-01: Android ships through Google Play only),
+      # so the everyday run is mode C. With the old default (false) a plain
+      # "Run workflow" was mode A: it computed the next version from the last
+      # STABLE TAG (v0.7.50 -> 0.7.51) while pubspec was already at 0.7.52,
+      # rewrote pubspec downwards and tagged a shipped version number onto
+      # different code. Mode A now has to be asked for explicitly.
       play_aab_only:
-        description: '只出 Play AAB（不打 tag、不發 GitHub Release、不回寫 pubspec）'
+        description: '只出 Play AAB（不打 tag、不發 GitHub Release、不回寫 pubspec）。取消勾選＝模式 A，會打 tag 並發 GitHub Release'
         type: boolean
-        default: false
+        default: true
 
+# Least privilege: read-only by default; the two jobs that push or publish ask
+# for write themselves. The iOS job never writes to the repo.
 permissions:
-  contents: write   # 建立 tag / 發佈 Release / 回寫 pubspec
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -34,6 +44,12 @@ env:
   FLUTTER_VERSION: '3.44.4'
   APP_DIR: app_flutter
 
+# Every action below is pinned to a full commit SHA (the tag it was taken from
+# is in the trailing comment). A tag can be moved by whoever controls the
+# action's repo; a SHA cannot. This workflow handles the Android signing key and
+# the Play service account, so it does not run code it has not been pointed at
+# exactly. Dependabot (github-actions ecosystem) keeps the pins current.
+
 jobs:
   # ---------------------------------------------------------------------------
   # 版號單一來源。Android 與 iOS 都消費這個 job 的 output，
@@ -42,6 +58,8 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write   # 模式 A 回寫 pubspec 並 push
     outputs:
       version:    ${{ steps.ver.outputs.VERSION }}
       numeric:    ${{ steps.ver.outputs.NUMERIC }}
@@ -50,7 +68,7 @@ jobs:
       prerelease: ${{ steps.ver.outputs.PRERELEASE }}
       sha:        ${{ steps.pubspec.outputs.SHA }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # 需要完整 tag 歷史來算下一版
 
@@ -90,6 +108,22 @@ jobs:
               prerelease) PA=$((PA+1));         VER="$MA.$MI.$PA-rc.${BUILD}" ;;
             esac
             TAG="v${VER}"
+
+            # Never move the version backwards. The bump above starts from the
+            # last stable TAG, but tags stopped at v0.7.50 while pubspec kept
+            # advancing through Play / App Store builds. A version computed
+            # here that is lower than pubspec would be written back over it
+            # and tagged onto code that already shipped under a higher number.
+            # Fail before anything is written or tagged.
+            CUR="$(grep -m1 '^version:' "${APP_DIR}/pubspec.yaml" | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+            CUR_NUM="${CUR%%-*}"
+            NEW_NUM="${VER%%-*}"
+            LOWEST="$(printf '%s\n%s\n' "$CUR_NUM" "$NEW_NUM" | sort -V | head -n1)"
+            if [ "$NEW_NUM" != "$CUR_NUM" ] && [ "$LOWEST" = "$NEW_NUM" ]; then
+              echo "::error::模式 A 算出的版號 ${VER} 低於 pubspec.yaml 的 ${CUR}（最新 stable tag：${LATEST}）。不會回寫、不會打 tag。"
+              echo "::error::要發指定版號請用模式 B（先確認 pubspec，再推 tag）；只要 Play AAB 請勾選 play_aab_only。"
+              exit 1
+            fi
           fi
 
           # CFBundleShortVersionString 只吃純數字 x.y.z，須剝除 -rc.N 後綴
@@ -151,17 +185,19 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 45   # APK + Play AAB (design 0102)
+    permissions:
+      contents: write   # 建立 tag / 發佈 Release（模式 A、B）
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -305,11 +341,21 @@ jobs:
           sha256sum "$OUT" | tee "${OUT}.sha256"
           echo "AAB=$OUT" >> "$GITHUB_ENV"
 
+      # Nothing below signs anything: the APK and the AAB are built and their
+      # certificates checked. Everything that follows is third-party code
+      # (artifact upload, Play upload, release publishing), and this key signs
+      # BOTH the GitHub APK and the Play build — a leak could not be revoked for
+      # side-loaded installs. So the keystore and its passwords leave the disk
+      # here, also when an earlier step failed.
+      - name: Remove the release keystore and key.properties
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "${APP_DIR}/android/key.properties"
+
       # Not attached to the GitHub Release (design 0102 Q3): a phone cannot
       # install an AAB, so offering one next to the APK only invites the wrong
       # download. It is kept as a workflow artifact for manual Play uploads.
       - name: 保存 Play AAB（workflow artifact，不附在 Release）
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: play-aab-${{ needs.version.outputs.tag }}
           path: |
@@ -336,7 +382,7 @@ jobs:
 
       - name: 上傳 Google Play 內部測試軌
         if: vars.PLAY_UPLOAD_ENABLED == 'true'
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.winepaster.openSmartBatt
@@ -360,7 +406,7 @@ jobs:
 
       - name: 上傳 release APK artifact（模式 C）
         if: inputs.play_aab_only == true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apk-${{ needs.version.outputs.tag }}
           path: |
@@ -388,7 +434,7 @@ jobs:
 
       - name: 發佈 GitHub Release（含 APK）
         if: inputs.play_aab_only != true
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           target_commitish: ${{ needs.version.outputs.sha }}
@@ -437,7 +483,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
 
@@ -463,11 +509,11 @@ jobs:
           fi
 
       - name: Pin Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable   # TODO(maintainer): pin to match Flutter 3.44.4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable

@@ -209,7 +209,7 @@ apksigner verify --print-certs opensmartbatt-*.apk
 |---|---|---|
 | 1 | 把該進的 PR 都合進 `main` | CI 綠燈後合併 |
 | 2 | 本機確認 `main` 沒問題 | `flutter analyze && flutter test`（各 PR 分開過 CI，合起來沒人測過） |
-| 3 | **觸發 Android 發版** | Actions →「Release APK」→ Run workflow → `bump=patch` |
+| 3 | **觸發 Android 發版** | Actions →「Release APK」→ Run workflow → **取消勾選 `play_aab_only`** → `bump=patch` |
 | 4 | 等 workflow 綠燈 | 它會回寫 pubspec、打 tag、編 APK、發 Release |
 | 5 | **抄下 build number** | 看 Release 的 APK 檔名 `…-v0.6.9-26072881.apk` |
 | 6 | **本機出 iOS** | 見「手動上傳 TestFlight」——**務必用同一個 build number** |
@@ -221,7 +221,15 @@ apksigner verify --print-certs opensmartbatt-*.apk
 
 ### A. 自動推進（推薦，一鍵）
 
-GitHub → Actions → 「Release APK」→ Run workflow → 選 `bump = patch / minor / major`。
+GitHub → Actions → 「Release APK」→ Run workflow → **取消勾選 `play_aab_only`** → 選 `bump = patch / minor / major`。
+
+> **2026-12-24 起，Run workflow 的預設是「只出 Play AAB」**（`play_aab_only` 預設勾選；
+> 命令列要跑本模式須明寫 `-f play_aab_only=false -f bump=patch`）。原因：GitHub Release
+> 停在 `v0.7.50` 之後，pubspec 仍隨 Play／App Store 的版本往前走（`0.7.52`）；本模式從
+> **最新 stable tag** 起算，直接按預設值會算出 `0.7.51`、把 pubspec **降版回寫**，並把一個
+> 已上架的版號打在不同的程式碼上。另加一道檢查：**算出的版號低於 pubspec 就失敗**，
+> 不回寫、不打 tag。同理，在 tag 上手動重跑（`gh workflow run release.yml --ref <tag>`）
+> 也要加 `-f play_aab_only=false`，否則只會出 AAB、不會發 Release。
 
 CI 會：讀最新 stable tag → 算出下一版號 → **把 `pubspec.yaml` 回寫成新版號並
 commit 回分支** → 建立 tag → 編 APK → 發佈 Release。
@@ -331,7 +339,7 @@ open-smart-batt-v<versionName>-<build>-play.aab
 - **同號、同金鑰**：與 APK 共用 `key.properties` 與 build number；CI 會比對兩者的簽章憑證 SHA-256，不同就失敗。Play App Signing 設定為沿用這把金鑰 ⇒ Play 版與 GitHub APK **可以互相覆蓋更新**，換通路不必移除重裝。
 - **`--dart-define=OSB_CHANNEL=play`**：Play 版不檢查 GitHub 更新、不提示下載 APK（`lib/config/app_config.dart` `AppConfig.forChannel`）。
 - **不附在 GitHub Release**（手機裝不了 AAB），只存成 workflow artifact `play-aab-<tag>`（保留 90 天），手動上傳時從 Actions 頁面下載。
-- **只出 AAB 模式**（2026-11-11 加）：Run workflow 勾 `play_aab_only`
+- **只出 AAB 模式**（2026-11-11 加；**2026-12-24 起是 Run workflow 的預設**）：Run workflow 勾 `play_aab_only`
   （`gh workflow run release.yml --ref main -f play_aab_only=true`）。versionName 取
   `pubspec.yaml` 版號去掉 `-rc` 後綴（例 `0.7.51`），build number 照常由時鐘推導；
   **不打 tag、不發 GitHub Release、不回寫 pubspec**，iOS job 也不跑。APK 仍會建
