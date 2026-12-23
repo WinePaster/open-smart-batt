@@ -146,8 +146,19 @@ import 'minute_seconds_sheet.dart';
 /// inside half a minute does not re-query. Worth keeping — and worth being
 /// explicit that it is now the ONLY thing this constant does.
 ///
-/// ⚠️ It can never mask an arrival: [DeviceHistoryTab.activationEpoch] loads
-/// with `force: true`, which bypasses it (design 0079 T-3 / FB-84).
+/// ⚠️ ~~It can never mask an arrival: [DeviceHistoryTab.activationEpoch] loads
+/// with `force: true`, which bypasses it (design 0079 T-3 / FB-84).~~
+/// 🔴 **2026-12-24 review (DEVHIST-03): that was only half true.** The epoch
+/// forces a re-query when the tab is selected AGAIN on the same page; the
+/// FIRST selection on a newly opened page builds a new State, and `initState`
+/// loaded without `force` — so leaving a unit's page and coming back within
+/// the TTL drew the previous visit's snapshot. Now every arrival is forced:
+/// `initState` (first selection on this page) and the epoch (every later
+/// one). Only a range change inside one visit can be served from here.
+///
+/// ⚠️ And a delete can never be served from here either: each entry remembers
+/// [HistoryRepo.deletionGeneration] as it was when its query STARTED, and is
+/// dropped once a clear, prune or demo purge has moved it on.
 const Duration kDeviceHistoryCacheTtl = Duration(seconds: 30);
 
 /// The P-4 cache: one entry per (unit, range).
@@ -156,8 +167,8 @@ const Duration kDeviceHistoryCacheTtl = Duration(seconds: 30);
 /// truth — a miss simply re-queries.
 class _QueryCache {
   static const int _maxEntries = 8;
-  static final Map<String, ({DateTime at, HistorySlice data})> _entries =
-      <String, ({DateTime at, HistorySlice data})>{};
+  static final Map<String, ({DateTime at, int gen, HistorySlice data})>
+      _entries = <String, ({DateTime at, int gen, HistorySlice data})>{};
 
   /// 🔴 **The single most dangerous line in this file, and design 0083 S2 is
   /// exactly the change it was warning about.** Until 2026-08-23 the key was
@@ -175,19 +186,22 @@ class _QueryCache {
   static HistorySlice? get(String key) {
     final e = _entries[key];
     if (e == null) return null;
-    if (DateTime.now().difference(e.at) > kDeviceHistoryCacheTtl) {
+    if (e.gen != HistoryRepo.deletionGeneration ||
+        DateTime.now().difference(e.at) > kDeviceHistoryCacheTtl) {
       _entries.remove(key);
       return null;
     }
     return e.data;
   }
 
-  static void put(String key, HistorySlice data) {
+  /// [gen] is [HistoryRepo.deletionGeneration] read BEFORE the query ran: a
+  /// delete that lands while the query is in flight must still invalidate it.
+  static void put(String key, HistorySlice data, {required int gen}) {
     // Insertion-ordered, so the first key is the oldest write.
     if (_entries.length >= _maxEntries && !_entries.containsKey(key)) {
       _entries.remove(_entries.keys.first);
     }
-    _entries[key] = (at: DateTime.now(), data: data);
+    _entries[key] = (at: DateTime.now(), gen: gen, data: data);
   }
 
   static void clear() => _entries.clear();
@@ -326,6 +340,10 @@ class DeviceHistoryTab extends StatefulWidget {
   /// is a moment that exists — and the epoch turns each arrival into a forced
   /// re-query.
   ///
+  /// 🔴 **Each arrival AFTER the first** (2026-12-24 review, DEVHIST-03). The
+  /// first selection on a page builds this widget, so no epoch change is ever
+  /// seen; `initState` forces that one itself.
+  ///
   /// ⚠️ An `int` rather than a `GlobalKey` or a listener: it arrives through
   /// `didUpdateWidget` like any other prop, so a test can drive it without
   /// reaching into anybody's State.
@@ -376,7 +394,11 @@ class _DeviceHistoryTabState extends State<DeviceHistoryTab> {
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    // 🔴 `force: true` — 2026-12-24 review (DEVHIST-03). This State exists only
+    // because the user just selected the tab (T-1), so mounting IS an arrival,
+    // and [kDeviceHistoryCacheTtl] would otherwise hand a newly opened page
+    // whatever the previous page for this unit left behind.
+    _future = _load(force: true);
   }
 
   @override
@@ -390,7 +412,9 @@ class _DeviceHistoryTabState extends State<DeviceHistoryTab> {
       // this one's calendar bounds.
       _extent = null;
       _extentFor = null;
-      _future = _load();
+      // Forced for the same reason as `initState`: for this State, the new
+      // unit's rows are an arrival (2026-12-24 review, DEVHIST-03).
+      _future = _load(force: true);
       return;
     }
     // 🔴 `force: true` — design 0079 T-3. Serving this from the cache would
@@ -423,6 +447,7 @@ class _DeviceHistoryTabState extends State<DeviceHistoryTab> {
       final hit = _QueryCache.get(key);
       if (hit != null) return hit;
     }
+    final gen = HistoryRepo.deletionGeneration;
     debugDeviceHistoryQueries++;
     // 🔵 design 0079 S4: the three queries live in [loadHistorySlice], shared
     // with the History tab. What stays here is what is genuinely this
@@ -446,7 +471,7 @@ class _DeviceHistoryTabState extends State<DeviceHistoryTab> {
       until: until,
       deviceId: deviceId,
     );
-    _QueryCache.put(key, data);
+    _QueryCache.put(key, data, gen: gen);
     return data;
   }
 

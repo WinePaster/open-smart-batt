@@ -282,6 +282,30 @@ class HistoryRepo {
 
   final Database _db;
 
+  /// Bumped after every delete from the history table — clear, retention
+  /// prune, demo purge (2026-12-24 review, DEVHIST-03).
+  ///
+  /// A cheap way for a cache above this layer to know a result it holds may
+  /// show rows that are gone: remember the value when the query started, and
+  /// treat the result as stale once it differs. The data layer owns it so no
+  /// caller of a delete has to remember to tell any cache, and so this file
+  /// never has to know a cache exists.
+  ///
+  /// Process-wide (static) because the cache that reads it is. Two repos on
+  /// two databases (tests) share it; that can only over-invalidate.
+  static int get deletionGeneration => _deletionGeneration;
+  static int _deletionGeneration = 0;
+
+  /// Run [delete], then bump [deletionGeneration] whether or not it succeeded:
+  /// a failed delete may still have removed rows.
+  static Future<int> _deleting(Future<int> Function() delete) async {
+    try {
+      return await delete();
+    } finally {
+      _deletionGeneration++;
+    }
+  }
+
   /// design 0077 path A (FB-93) — see `device_id_aliases.dart`. Settable
   /// rather than constructor-injected so the composition root can wire it
   /// after the controller that answers it exists; null until then, and null
@@ -1185,7 +1209,8 @@ class HistoryRepo {
   }
 
   /// Delete all history rows.
-  Future<int> clearHistory() => _db.delete(Db.tableHistory);
+  Future<int> clearHistory() =>
+      _deleting(() => _db.delete(Db.tableHistory));
 
   /// The one predicate behind [deleteOlderThan] and [countOlderThan].
   ///
@@ -1197,11 +1222,11 @@ class HistoryRepo {
 
   /// Delete rows older than [before]; returns rows removed.
   Future<int> deleteOlderThan(DateTime before) {
-    return _db.delete(
-      Db.tableHistory,
-      where: _olderThanWhere,
-      whereArgs: [before.millisecondsSinceEpoch],
-    );
+    return _deleting(() => _db.delete(
+          Db.tableHistory,
+          where: _olderThanWhere,
+          whereArgs: [before.millisecondsSinceEpoch],
+        ));
   }
 
   /// How many rows [deleteOlderThan] would remove for the same [before].
@@ -1701,13 +1726,14 @@ class HistoryRepo {
   /// the seed demo B has just written. Returns the number of rows removed.
   Future<int> purgeDemoRows({String? deviceId}) {
     if (deviceId == null) {
-      return _db.delete(Db.tableHistory, where: kDemoRowSql);
+      return _deleting(
+          () => _db.delete(Db.tableHistory, where: kDemoRowSql));
     }
     if (!isDemoDeviceId(deviceId)) {
       throw ArgumentError.value(deviceId, 'deviceId', 'not a demo unit');
     }
-    return _db.delete(Db.tableHistory,
-        where: 'device_id = ?', whereArgs: <Object?>[deviceId]);
+    return _deleting(() => _db.delete(Db.tableHistory,
+        where: 'device_id = ?', whereArgs: <Object?>[deviceId]));
   }
 
   /// Rows in range belonging to some OTHER unit than [deviceId] — the other

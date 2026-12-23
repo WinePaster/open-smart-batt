@@ -730,53 +730,131 @@ void main() {
   // ==========================================================================
 
   // ==========================================================================
-  // P-4 — the cache that exists for FB-75's host swap (R3).
+  // P-4 — the cache. ~~It exists for FB-75's host swap (R3).~~
+  //
+  // 🔴 2026-12-24 review (DEVHIST-03): the test that stood here was titled
+  // "re-mounting the block within the TTL does not re-query", and it pinned the
+  // bug. Under design 0079 a mount only happens when the user selects the tab,
+  // so a re-mount inside the TTL is a NEW VISIT — and serving it the previous
+  // visit's rows is FB-84 again. What the cache may still do is the in-page
+  // range round trip, and that is what these pin.
   // ==========================================================================
-  testWidgets('re-mounting the block within the TTL does not re-query',
-      (tester) async {
-    // CATCHES: the query cache being made per-State. FB-75 auto-connects on
-    // opening a saved unit's page; when it succeeds the page swaps its offline
-    // body for the dashboard, which DESTROYS this widget and builds a fresh one
-    // in the other subtree. Without a cache that outlives the State, that is
-    // three database queries twice inside a second or two (design 0065 R3).
-    await boot(tester);
-    await addRows(tester, unitA, vA);
-    await pumpSection(tester, deviceId: unitA, live: false);
-    expect(showsVoltage(vA), isTrue);
-
-    // 🔴 A window of its own. A row sharing a display window with an existing
-    // one would be AVERAGED into it, and neither voltage would appear — which
-    // would make this test pass for the wrong reason. A far slot rather than
-    // "30 minutes ago" because the window's WIDTH moves with the local hour;
-    // see `addRows`.
-    await addRows(tester, unitA, 9.87, count: 1, startSlot: 30);
-
-    // 🔴 And the widget really has to be DESTROYED, not merely rebuilt.
-    // Re-pumping the same tree keeps the State — and therefore the already
-    // resolved future — so a test that skipped this would be pinning State
-    // preservation while believing it was pinning the cache.
-    Future<void> remount(bool live) async {
-      await tester.pumpWidget(const SizedBox());
+  group('P-4 — the cache', () {
+    Future<void> tapRange(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label).first);
       await tester.pump();
-      await pumpSection(tester, deviceId: unitA, live: live);
+      await settleTracked(tester);
+      await tester.pump();
+      await tester.pump();
     }
 
-    // 🔴 Counted, not inferred from what is on screen. Until 2026-08-16 this
-    // read "9.87 is not rendered yet" — the row list was the observable. The
-    // list is gone and the stats strip AGGREGATES, so a newer row can arrive
-    // and move nothing visible. `debugDeviceHistoryQueries` says the thing this
-    // test actually means.
-    final queriesBefore = debugDeviceHistoryQueries;
-    await remount(true);
-    expect(showsVoltage(vA), isTrue);
-    expect(debugDeviceHistoryQueries, queriesBefore,
-        reason: 'served from the P-4 cache — a re-query would have gone to the '
-            'database for the row written since');
+    testWidgets('re-mounting the block within the TTL DOES re-query',
+        (tester) async {
+      await boot(tester);
+      await addRows(tester, unitA, vA);
+      await pumpSection(tester, deviceId: unitA, live: false);
+      expect(showsVoltage(vA), isTrue);
 
-    debugClearDeviceHistoryCache();
-    await remount(true);
-    expect(debugDeviceHistoryQueries, greaterThan(queriesBefore),
-        reason: 'and once the entry is gone the block really does re-query');
+      // 🔴 A window of its own. A row sharing a display window with an existing
+      // one would be AVERAGED into it, and its voltage would not appear. A far
+      // slot rather than "30 minutes ago" because the window's WIDTH moves with
+      // the local hour; see `addRows`.
+      await addRows(tester, unitA, 9.87, count: 1, startSlot: 30);
+      expect(showsVoltage(9.87), isFalse,
+          reason: 'the premise: nothing re-queries while it stays mounted');
+
+      // 🔴 The widget really has to be DESTROYED, not merely rebuilt:
+      // re-pumping the same tree keeps the State and its resolved future.
+      final queriesBefore = debugDeviceHistoryQueries;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      await pumpSection(tester, deviceId: unitA, live: false);
+
+      expect(debugDeviceHistoryQueries, greaterThan(queriesBefore),
+          reason: 'a mount is an arrival, and an arrival goes to the database');
+      expect(showsVoltage(9.87), isTrue,
+          reason: 'the row written since the last visit is on screen');
+    });
+
+    testWidgets('leaving the page and coming back shows the new row',
+        (tester) async {
+      // DEVHIST-03, as a user does it: open A's page ⇒ History ⇒ back ⇒ open
+      // A again within 30 s ⇒ History.
+      await boot(tester);
+      await addRows(tester, unitA, vA);
+      await tester.runAsync(
+          () => services.devices.saveNew(unitA, 'Cap #1', name: 'RCE-SCAP_II'));
+      await pumpDetailPage(tester);
+      await openHistoryTab(tester);
+      expect(showsVoltage(vA), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      await addRows(tester, unitA, 9.87, count: 1, startSlot: 30);
+
+      await pumpDetailPage(tester);
+      await openHistoryTab(tester);
+      expect(showsVoltage(9.87), isTrue,
+          reason: 'a newly opened page must not draw the previous one\'s rows');
+    });
+
+    testWidgets('after "clear history" the page that comes back is empty',
+        (tester) async {
+      await boot(tester);
+      await addRows(tester, unitA, vA);
+      await tester.runAsync(
+          () => services.devices.saveNew(unitA, 'Cap #1', name: 'RCE-SCAP_II'));
+      await pumpDetailPage(tester);
+      await openHistoryTab(tester);
+      expect(showsVoltage(vA), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      await tester.runAsync(services.telemetry.clearHistory);
+
+      await pumpDetailPage(tester);
+      await openHistoryTab(tester);
+      expect(showsVoltage(vA), isFalse,
+          reason: 'deleted rows are never drawn again');
+    });
+
+    testWidgets('today ⇒ all ⇒ today inside one visit is served from it',
+        (tester) async {
+      // What the cache is still FOR (see `kDeviceHistoryCacheTtl`).
+      await boot(tester);
+      await addRows(tester, unitA, vA);
+      await pumpSection(tester, deviceId: unitA, live: false);
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+
+      await tapRange(tester, l10n.historyRangeAll);
+      final afterAll = debugDeviceHistoryQueries;
+      await tapRange(tester, l10n.historyRangeToday);
+      expect(debugDeviceHistoryQueries, afterAll,
+          reason: 'the round trip back to a range seen seconds ago is cached');
+      expect(showsVoltage(vA), isTrue);
+    });
+
+    testWidgets('but a delete in between is never served from it',
+        (tester) async {
+      // A prune or a clear can land while the tab is open (the startup
+      // prune, a retention change). The cached "today" from before it must not
+      // come back.
+      await boot(tester);
+      await addRows(tester, unitA, vA);
+      await pumpSection(tester, deviceId: unitA, live: false);
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(showsVoltage(vA), isTrue);
+
+      await tapRange(tester, l10n.historyRangeAll);
+      await tester.runAsync(services.telemetry.clearHistory);
+      final afterClear = debugDeviceHistoryQueries;
+      await tapRange(tester, l10n.historyRangeToday);
+
+      expect(debugDeviceHistoryQueries, greaterThan(afterClear),
+          reason: 'the entry from before the delete is stale');
+      expect(showsVoltage(vA), isFalse,
+          reason: 'deleted rows are never drawn again');
+    });
   });
 
   // ==========================================================================
