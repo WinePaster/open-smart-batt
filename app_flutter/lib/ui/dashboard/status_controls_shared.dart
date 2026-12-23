@@ -497,7 +497,9 @@ Future<CapacitorSelfCheckOutcome> _selfCheckBoundTo(
   String? unit,
   bool Function() backToBaseline,
 ) async {
-  void check() => conn.checkModeWriteTarget(target, step: 'watch');
+  // Throws only for another unit or connection: a plain drop leaves the
+  // reading empty and is handled below exactly as it was before targets.
+  void check() => conn.watchModeWriteTarget(target, step: 'watch');
   var entered = false;
   AuthCredentials? enteredWith;
   for (final creds in plan) {
@@ -621,7 +623,7 @@ Future<CapacitorSelfCheckOutcome> _selfCheckBoundTo(
 Future<bool> _restoreOnce(ConnectionController conn, TelemetryController tele,
     AuthCredentials creds, ModeWriteTarget target) async {
   if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) return false;
-  void check() => conn.checkModeWriteTarget(target, step: 'watch');
+  void check() => conn.watchModeWriteTarget(target, step: 'watch');
   try {
     await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum, target: target);
     await conn.pollAuth(target: target);
@@ -746,7 +748,8 @@ Future<bool> _capacitorRestoreOutput(BuildContext context,
 /// autoConnect deadline read it.
 ///
 /// [check] runs before every reading and may throw — the flows pass their
-/// [ModeWriteTarget] check, since `tele` follows whatever the primary is.
+/// [ConnectionController.watchModeWriteTarget], since `tele` follows whatever
+/// the primary is.
 Future<bool> _waitFor(
     TelemetryController tele, bool Function(int?) test, Duration window,
     {void Function()? check}) async {
@@ -1036,8 +1039,13 @@ Future<void> _releaseCutOff(BuildContext context, TelemetryController tele,
     failedSnack: l10n.releaseFailedSnack,
     target: target,
     reason: protectionCut ? 'uv-output-cut' : null,
+    // The rail reader goes through the same rule as the default watch's.
     watch: protectionCut
-        ? () => watchOutputRestored(() => tele.svlt, _releaseWindow)
+        ? () => watchOutputRestored(
+            () => conn.watchModeWriteTarget(target, step: 'watch')
+                ? tele.svlt
+                : null,
+            _releaseWindow)
         : null,
   );
 }
@@ -1075,6 +1083,8 @@ Future<void> _releaseCutOff(BuildContext context, TelemetryController tele,
 /// watch reading of the plan is bound to it: if the primary link stops being
 /// that unit (another unit promoted, a reconnect), nothing more is sent, the
 /// plan stops, and the user is told so — never "done" about the wrong unit.
+/// A plain drop is not that: the watch sees no reading and the plan ends in
+/// its own link-lost answer ([linkLostSnack]), as it did before targets.
 Future<void> sendModeWithAuthPlan(
   BuildContext context,
   TelemetryController tele, {
@@ -1146,14 +1156,19 @@ Future<void> sendModeWithAuthPlan(
       // `tele` follows the primary link, so a reading taken after it changed
       // would be another unit's: each poll checks first, and any watch's
       // verdict is checked again before it is believed.
+      // A plain drop is not a change of unit: the reader then answers null,
+      // and the watch's own link-lost rule applies, as before targets.
       watch: () async {
         final result = watch != null
             ? await watch()
-            : await watchModeAfterWrite(() {
-                conn.checkModeWriteTarget(bound, step: 'watch');
-                return tele.mode;
-              }, before, _releaseWindow, target: modeWriteTargetReading(mode));
-        conn.checkModeWriteTarget(bound, step: 'watch');
+            : await watchModeAfterWrite(
+                () => conn.watchModeWriteTarget(bound, step: 'watch')
+                    ? tele.mode
+                    : null,
+                before,
+                _releaseWindow,
+                target: modeWriteTargetReading(mode));
+        conn.watchModeWriteTarget(bound, step: 'watch');
         return result;
       },
     );

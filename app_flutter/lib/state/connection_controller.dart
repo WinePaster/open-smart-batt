@@ -198,6 +198,26 @@ class ModeWriteTarget {
   int get hashCode => Object.hash(deviceId, sessionId);
 }
 
+/// Where a [ModeWriteTarget] stands — [ConnectionController
+/// .modeWriteTargetState].
+///
+/// Three states, not two, because a plain drop and a change of unit call for
+/// different answers. A write is refused unless [held]. A WATCH treats
+/// [linkDown] as "no reading" — the flow's own link-lost handling then says
+/// what it always said (after a cut-off: the pack may already be cut off,
+/// reconnect and release) — and stops only on [other].
+enum ModeWriteTargetState {
+  /// The link held is the target's unit, on the target's connection.
+  held,
+
+  /// The target's connection has ended and no other unit has taken the
+  /// primary link (yet).
+  linkDown,
+
+  /// Another unit is the primary, or the same unit on a new connection.
+  other,
+}
+
 /// Live BLE connection + scan state for the UI.
 class ConnectionController extends ChangeNotifier {
   ConnectionController(
@@ -2579,10 +2599,42 @@ class ConnectionController extends ChangeNotifier {
   /// connection. `_ble.connectedDeviceId`, not [connectedDeviceId]: the
   /// latter falls back to the id last ASKED for, and a write goes to the link
   /// actually held.
-  bool isModeWriteTarget(ModeWriteTarget target) {
+  bool isModeWriteTarget(ModeWriteTarget target) =>
+      modeWriteTargetState(target) == ModeWriteTargetState.held;
+
+  /// [target]'s [ModeWriteTargetState] now. A drop ends the session at
+  /// `disconnected`, so "nothing else on the link and no session for the
+  /// unit" is the drop; a session for it that is not the target's is a
+  /// reconnect, i.e. [ModeWriteTargetState.other].
+  ModeWriteTargetState modeWriteTargetState(ModeWriteTarget target) {
     final id = _ble.connectedDeviceId;
-    return id == target.deviceId &&
-        _session.sessionIdFor(id) == target.sessionId;
+    final session = _session.sessionIdFor(target.deviceId);
+    if (id == target.deviceId && session == target.sessionId) {
+      return ModeWriteTargetState.held;
+    }
+    if ((id == null || id == target.deviceId) && session == null) {
+      return ModeWriteTargetState.linkDown;
+    }
+    return ModeWriteTargetState.other;
+  }
+
+  /// The WATCH side of [checkModeWriteTarget]: true while [target] is held
+  /// (or none is given), false when its link is down — the caller then reads
+  /// "no reading", exactly as before targets existed — and throws
+  /// [WriteTargetChanged], after one line, only when another unit or
+  /// connection is on the link.
+  bool watchModeWriteTarget(ModeWriteTarget? target, {required String step}) {
+    if (target == null) return true;
+    switch (modeWriteTargetState(target)) {
+      case ModeWriteTargetState.held:
+        return true;
+      case ModeWriteTargetState.linkDown:
+        return false;
+      case ModeWriteTargetState.other:
+        _event('write refused: target changed step=$step',
+            deviceId: target.deviceId);
+        throw const WriteTargetChanged();
+    }
   }
 
   /// Units with a mode-write flow in flight (2026-12-24 review), keyed by
@@ -2621,8 +2673,9 @@ class ConnectionController extends ChangeNotifier {
   /// given and no longer [isModeWriteTarget]; does nothing otherwise. [step]
   /// names what was refused (`auth`, `mode`, `watch` …) for that line.
   ///
-  /// Public so a flow can check between its own steps (the watch reads
-  /// telemetry, not the link); the command methods call it themselves.
+  /// Strict: a dropped link is refused too (nothing can be written to it, and
+  /// the snack's "the connection changed" is true of a drop). Watches use
+  /// [watchModeWriteTarget]. The command methods call this themselves.
   void checkModeWriteTarget(ModeWriteTarget? target, {required String step}) {
     if (target == null || isModeWriteTarget(target)) return;
     // Filed under the unit the flow was FOR: that is whose story this is.

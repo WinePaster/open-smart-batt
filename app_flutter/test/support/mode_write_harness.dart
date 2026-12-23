@@ -49,6 +49,10 @@ class ModeWriteFakeBle extends BleService {
   final int deviceType;
   String? dealerCode;
 
+  /// Streamed with every sample when set. A sample with no reading at all is
+  /// not "data" to the telemetry controller, so a drop would not clear it.
+  double? pvlt;
+
   /// What [connectedDeviceId] answers — the identity of the primary link.
   String? linkedId;
 
@@ -59,6 +63,18 @@ class ModeWriteFakeBle extends BleService {
 
   /// Called after each write is recorded — lets a test act mid-flow.
   void Function(List<int> bytes)? onWrite;
+
+  /// False after [simulateDrop]: writes throw as the real transport's do on a
+  /// torn-down link, and nothing more is streamed.
+  bool linkUp = true;
+
+  /// A real drop as the layers above see it: `disconnected` on the link
+  /// stream, and no id from the transport any more.
+  void simulateDrop() {
+    linkUp = false;
+    linkedId = null;
+    _linkOut.add(BleLinkState.disconnected);
+  }
 
   final _telemetryOut = StreamController<TelemetrySample>.broadcast();
   final _linkOut = StreamController<BleLinkState>.broadcast();
@@ -71,6 +87,7 @@ class ModeWriteFakeBle extends BleService {
   TelemetrySample _sample(int? mode) => TelemetrySample(
         timestamp: DateTime.now(),
         mode: mode,
+        pvlt: pvlt,
         deviceType: deviceType,
         dealerCode: dealerCode,
       );
@@ -94,6 +111,9 @@ class ModeWriteFakeBle extends BleService {
 
   @override
   Future<void> writeCommand(List<int> bytes, {Duration? timeout}) async {
+    if (!linkUp) {
+      throw StateError('writeCommand: not connected / write char unresolved');
+    }
     writes.add(List<int>.unmodifiable(bytes));
     final hex = hexOf(bytes);
     if (hex.startsWith('b82301')) {
