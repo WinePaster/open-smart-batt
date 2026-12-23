@@ -330,6 +330,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
       offerGranularity: true,
       since: since,
       until: until,
+      // 🔵 Owner ruling 2026-12-24 (review Q3): "this device" is the unit the
+      // menu above is on — the one every number on this screen belongs to —
+      // not whichever unit happens to be on the link. PREFERRED, not pinned
+      // (`deviceId:` would be the detail page's lock): design 0043 §3.5.1
+      // keeps "all devices" on this tab, because it is the only way to export
+      // the rows that belong to no unit. Null only before the first load, and
+      // then the sheet behaves as it always did.
+      preferredDeviceId: _deviceId,
     );
     if (target == null || !mounted) return;
     setState(() => _exporting = true);

@@ -25,7 +25,8 @@ enum ExportScope {
   /// Every row, including rows recorded before device attribution existed.
   allDevices,
 
-  /// Only the unit currently connected.
+  /// Only one unit: the one currently connected, or the one the caller named
+  /// (`chooseExportScope`'s `deviceId` / `preferredDeviceId`).
   currentDevice,
 
   /// Only the current connection of the current unit (diagnostic log only).
@@ -527,6 +528,24 @@ const int kApproxCsvRowBytes = 134;
 /// all-devices fallback, and the sheet withholds the all-devices row
 /// ([_ExportScopeSheet.lockedToDevice]) so the user cannot walk around it
 /// either. Passing null leaves every existing caller byte-for-byte unchanged.
+///
+/// [preferredDeviceId] is the History tab's half-way house, and it is NOT a
+/// softer [deviceId]. Owner ruling 2026-12-24 (review Q3): the tab's export
+/// must offer the unit chosen in the tab's own device menu — the chart, the
+/// stats and the list are all that unit, and the sheet used to offer only the
+/// unit on the LINK (or, offline, nothing but "all devices"). So it names which
+/// unit the "this device" row exports, and does nothing else:
+///
+///  * the all-devices row STAYS. Design 0043 §3.5.1 needs it on this tab — it
+///    is the only way out for the rows that belong to no unit at all — so the
+///    sheet is not [_ExportScopeSheet.lockedToDevice];
+///  * `isLive` is asked exactly as the pinned path asks it, so a unit that is
+///    not on the link never borrows the link's serial or class;
+///  * offline it still offers the unit, because the unit is named by the
+///    caller and not inferred from the link.
+///
+/// Null means "no unit chosen on screen" and is today's behaviour. Passing
+/// both is a caller bug: a pinned export has nothing left to prefer.
 Future<ExportTarget?> chooseExportScope(
   BuildContext context, {
   required bool offerSession,
@@ -534,7 +553,10 @@ Future<ExportTarget?> chooseExportScope(
   DateTime? since,
   DateTime? until,
   String? deviceId,
+  String? preferredDeviceId,
 }) async {
+  assert(deviceId == null || preferredDeviceId == null,
+      'deviceId pins the export; preferredDeviceId only names a default');
   // The two halves of the snapshot, taken together. `layout` first because
   // `currentDeviceTarget` takes it: there is no code path that builds a target
   // and then goes looking for a layout.
@@ -543,19 +565,23 @@ Future<ExportTarget?> chooseExportScope(
   // after the sheet is up, by which time a `context.read` may be against a
   // screen that is gone.
   final tele = context.read<TelemetryController>();
-  final current = deviceId == null
+  // The unit the caller names, pinned or preferred — the two differ only in
+  // whether the sheet may still offer "all devices" (below), never in how the
+  // unit's identity is resolved.
+  final named = deviceId ?? preferredDeviceId;
+  final current = named == null
       ? currentDeviceTarget(context, layout: layout)
       // 🔴 `isLive` is asked, never assumed. This unit gets the wire's class and
       // serial only if it is the unit the wire is about; otherwise the stored
       // and cached rungs answer, and an unknown stays unknown. Assuming `true`
       // here would print the CONNECTED unit's identity on THIS unit's file.
-      : _targetFor(context, deviceId,
-          isLive: deviceId == tele.recordingDeviceId, layout: layout);
+      : _targetFor(context, named,
+          isLive: named == tele.recordingDeviceId, layout: layout);
   if (current == null) {
-    // Only reachable with no `deviceId` override: `_targetFor` always returns
-    // a target, so a pinned export cannot fall through to "all devices" — which
-    // is the half of the 0065 ruling that matters most, since a detail page is
-    // offline exactly when its owner most wants the file.
+    // Only reachable when the caller named no unit: `_targetFor` always
+    // returns a target, so a pinned export cannot fall through to "all
+    // devices" — which is the half of the 0065 ruling that matters most, since
+    // a detail page is offline exactly when its owner most wants the file.
     //
     // 🔴 Offline still gets the choice when the caller offers it. Nothing here
     // depends on a link — the rows are already on disk — and short-circuiting
@@ -582,9 +608,15 @@ Future<ExportTarget?> chooseExportScope(
     );
   }
   // Derived from `current`, never resolved again — see [ExportTarget.asSession].
-  final sessionTarget = offerSession
-      ? current.asSession(context.read<TelemetryController>().recordingSessionId)
-      : null;
+  // ⚠️ Only for the unit on the link: the recording session belongs to the
+  // recording unit, so a named unit that is not on the link has no "this
+  // connection" to offer (review Q3 — a preferred unit can be offline). For
+  // every caller that existed before, `current` IS the recording unit
+  // whenever a session is offered, so this changes nothing for them.
+  final sessionTarget =
+      offerSession && current.deviceId == tele.recordingDeviceId
+          ? current.asSession(tele.recordingSessionId)
+          : null;
   final label = exportScopeDeviceLabel(
     // Looked up as a nullable type on purpose (design 0057): provider returns
     // null instead of throwing where nobody supplied one, so a screen without
