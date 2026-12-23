@@ -25,8 +25,8 @@
 ///    own protocol notes had said it did not exist.
 ///
 /// So this view asserts nothing about the hardware and offers one action: the
-/// diagnostic export, which is the thing that actually gets the device
-/// supported.
+/// problem report (Settings' 「回報問題」 flow, pinned to this unit), which is
+/// the thing that actually gets the device supported.
 ///
 /// ⚠️ It is NOT [ClassPendingView]. That one is a WAIT — no byte has arrived —
 /// and it resolves itself on almost every connect within a second. This is a
@@ -41,15 +41,12 @@ import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
 import '../alerts/alert_settings_page.dart';
+import '../settings/report_problem.dart';
 import '../widgets/one_screen_report.dart';
 
 /// Shown when the device-type byte is one this build does not map.
 class UnidentifiedView extends StatelessWidget {
-  const UnidentifiedView({
-    super.key,
-    required this.deviceId,
-    this.onExportLog,
-  });
+  const UnidentifiedView({super.key, required this.deviceId});
 
   /// The unit this page is about — see [DashboardPage.deviceId].
   ///
@@ -58,10 +55,6 @@ class UnidentifiedView extends StatelessWidget {
   /// from the session, never from the class). So this route has records to
   /// show — design 0065 §0.4.
   final String deviceId;
-
-  /// Route to the diagnostic export. Null hides the button — the view still
-  /// says what it knows, which is the part that must never depend on a caller.
-  final VoidCallback? onExportLog;
 
   @override
   Widget build(BuildContext context) {
@@ -130,18 +123,25 @@ class UnidentifiedView extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 260),
           child: Column(
             children: [
-              if (onExportLog != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: onExportLog,
-                    icon: const Icon(Icons.file_download_outlined, size: 16),
-                    label: Text(l10n.settingsExportLogLabel),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
+              // The body asks the user to send us a diagnostic record, so the
+              // way to do it is on this page. This used to be an optional
+              // callback that hid the button when null — and the only caller
+              // never passed it, so the button never appeared (2026-12-24
+              // review, FEAT-01). It is the Settings report flow, pinned to
+              // this unit; it works for a unit that is connected but not
+              // saved, which is the usual case here.
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('unidentified-report'),
+                  onPressed: () => reportProblem(context, deviceId: deviceId),
+                  icon: const Icon(Icons.outgoing_mail, size: 16),
+                  label: Text(l10n.settingsReportLabel),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
+              ),
               const SizedBox(height: 10),
               // Reconnecting cannot change the answer — the byte is
               // what it is — but a re-read costs nothing and rules out

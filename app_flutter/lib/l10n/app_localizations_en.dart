@@ -2396,7 +2396,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unidentifiedBody =>
-      'This unit reports a device type this build does not know, so nothing can be shown for it — a layout chosen by guesswork would be worse than none.\n\nExport the diagnostic log and send it to us; support for it can then be added in a later version.';
+      'This unit reports a device type this build does not know, so nothing can be shown for it — a layout chosen by guesswork would be worse than none.\n\nTap “Report a problem” below to send us the record; support for it can then be added in a later version.';
 
   @override
   String get devicesTabSaved => 'Saved';

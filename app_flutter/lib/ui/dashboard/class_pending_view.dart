@@ -31,6 +31,7 @@ import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../models/models.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
+import '../settings/report_problem.dart';
 import '../widgets/one_screen_report.dart';
 
 /// Placeholder shown while the product class is undetermined.
@@ -188,6 +189,26 @@ class _ClassPendingViewState extends State<ClassPendingView> {
                 //
                 // Retrying is what remains, because it is the only
                 // action that can actually change the answer.
+                //
+                // …and when it does not, the user needs a way to tell us
+                // without hunting through Settings (2026-12-24 review,
+                // FEAT-01). Secondary to the retry, so it is the outlined
+                // style under it; the flow is Settings' report, pinned to
+                // this unit, saved or not.
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('class-pending-report'),
+                    onPressed: () =>
+                        reportProblem(context, deviceId: widget.deviceId),
+                    icon: const Icon(Icons.outgoing_mail, size: 16),
+                    label: Text(l10n.settingsReportLabel),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

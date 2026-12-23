@@ -2249,7 +2249,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get unidentifiedBody =>
-      '這台回報的裝置類型是本版本不認得的，因此不會顯示任何讀數 —— 用猜的選出一套版面，比什麼都不顯示更糟。\n\n請匯出診斷紀錄寄給我們，之後的版本就能支援它。';
+      '這台回報的裝置類型是本版本不認得的，因此不會顯示任何讀數 —— 用猜的選出一套版面，比什麼都不顯示更糟。\n\n請按下面的「回報問題」把紀錄傳給我們，之後的版本就能支援它。';
 
   @override
   String get devicesTabSaved => '已儲存';
