@@ -83,9 +83,11 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show
         BluetoothAdapterState,
+        BluetoothDevice,
         FbpErrorCode,
         FlutterBluePlus,
         FlutterBluePlusException,
@@ -193,6 +195,31 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   /// Writes whose answer [writeReplyGate] is withholding.
   int gatedWrites = 0;
 
+  /// Per unit: how many of its NEXT connect attempts fail the way
+  /// [failConnect] fails them; the attempt after that succeeds. An Android
+  /// first attempt that gives up and a retry that gets through (G5).
+  final Map<String, int> failFirstConnects = <String, int>{};
+
+  /// Units whose connect requests are accepted and never answered, and whose
+  /// cancel does not end them either — unlike [connectPending], every attempt
+  /// against one of these runs out its timeout (G5).
+  final Set<String> connectSilent = <String>{};
+
+  /// Per unit: what the platform connect call itself throws. That is the only
+  /// way an `autoConnect: true` request can fail, because the plugin does not
+  /// wait for an outcome on that path (G5).
+  final Map<String, Object> connectThrows = <String, Object>{};
+
+  /// The `autoConnect` flag of every request in [connectRequests], in order.
+  final List<bool> connectAutoFlags = <bool>[];
+
+  final _connectRequested = StreamController<String>.broadcast();
+
+  /// One event per connect request, sent as it reaches the platform and
+  /// before any [connectHold] is awaited — so a test can wait for "attempt n
+  /// is on the air" without a clock.
+  Stream<String> get connectRequested => _connectRequested.stream;
+
   void reset() {
     discoverGate = null;
     disconnectGate = null;
@@ -207,6 +234,10 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
     discoverReplyGate = null;
     writeReplyGate = null;
     gatedWrites = 0;
+    failFirstConnects.clear();
+    connectSilent.clear();
+    connectThrows.clear();
+    connectAutoFlags.clear();
   }
 
   // ---- events the app listens to ----
@@ -248,22 +279,31 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   /// lets two setups be released at the same instant, the way one radio event
   /// delivered to two subscriptions does in the field.
   ///
-  /// [failConnect] and [connectHold] override this per unit.
+  /// [failConnect], [connectHold] and the G5 knobs override this per unit.
   @override
   Future<bool> connect(BmConnectRequest request) async {
     final id = request.remoteId.str;
     connectRequests.add(id);
+    connectAutoFlags.add(request.autoConnect);
+    // Which attempt this is for the unit, so each failure is told apart.
+    final n = connectRequests.where((r) => r == id).length;
+    _connectRequested.add(id);
     final hold = connectHold[id];
     if (hold != null) await hold.future;
+    final thrown = connectThrows[id];
+    if (thrown != null) throw thrown;
     if (connectPending.contains(id)) return true; // the outcome never comes
-    if (!failConnect.contains(id)) return false;
+    if (connectSilent.contains(id)) return true; // …nor will it, ever
+    final failsLeft = failFirstConnects[id] ?? 0;
+    if (failsLeft > 0) failFirstConnects[id] = failsLeft - 1;
+    if (failsLeft == 0 && !failConnect.contains(id)) return false;
     // `true` ("state changed") makes the plugin wait for the outcome, and the
     // outcome is already on its way: the plugin subscribed before calling us.
     _conn.add(BmConnectionStateResponse(
       remoteId: request.remoteId,
       connectionState: BmConnectionStateEnum.disconnected,
       disconnectReasonCode: failedConnectCode,
-      disconnectReasonString: 'GATT_ERROR',
+      disconnectReasonString: 'GATT_ERROR attempt $n',
     ));
     return true;
   }
@@ -1103,6 +1143,242 @@ void main() {
       await done;
       expect(radio.disconnectCalls, before + 1);
       expect(rig.ble.currentState, BleLinkState.disconnected);
+      await rig.shutdown();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // G5 — 2026-12-24 review (BLE-07). The rest of `BleService.connect` against
+  // the platform: a retry that gets through, a loop that fails every attempt,
+  // an attempt that times out, and the `autoConnect: true` path.
+  //
+  // The host running these tests is not iOS, so the Android branch is the one
+  // under test: three attempts, 600 ms apart. That pause is the service's own
+  // timer and is waited out for real, as G3's control test already does.
+  // Nothing here waits on a clock of its own: "attempt n is on the air" is the
+  // fake's [_FakeRadio.connectRequested] event.
+  // -------------------------------------------------------------------------
+  group('G5 — the connect paths: retry, failure, timeout, autoConnect', () {
+    const otherUnit = 'unit-out-of-range';
+    const autoUnit = 'unit-auto-connect';
+
+    /// The link-state broadcasts from the moment the attempt starts.
+    List<BleLinkState> sinceConnecting(List<BleLinkState> states) =>
+        states.sublist(states.indexOf(BleLinkState.connecting));
+
+    test('attempt 1 fails, attempt 2 gets through: the link survives the '
+        'failure and comes up', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.failFirstConnects[_Rig.deviceId] = 1;
+
+      await rig.ble.connect(_Rig.deviceId); // completes: the retry succeeded
+      expect(radio.connectRequests, [_Rig.deviceId, _Rig.deviceId],
+          reason: 'one failure, one retry that got through, nothing more');
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+
+      expect(rig.ble.currentState, BleLinkState.ready,
+          reason: 'the link built before attempt 1 is the one that comes up: '
+              'its connection-state subscription outlived the failure');
+      expect(sinceConnecting(states),
+          [BleLinkState.connecting, BleLinkState.connected, BleLinkState.ready],
+          reason: 'the failed attempt is not broadcast as the link ending');
+      expect(rig.countNotes('GATT dump:'), 1);
+      final before = rig.rxEvents;
+      radio.notify(_Rig.deviceId, const [0xB8, 0x0B]);
+      await rig.settle();
+      expect(rig.rxEvents - before, 1);
+      await statesSub.cancel();
+      await rig.shutdown();
+    });
+
+    test('every attempt fails: the link stays up through the loop, is torn '
+        'down once at the end, and the last attempt\'s own error comes out',
+        () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.failConnect.add(otherUnit);
+      final hold1 = radio.connectHold[otherUnit] = Completer<void>();
+
+      final attempt = rig.ble.connect(otherUnit);
+      Object? thrown;
+      final ended = attempt.then<void>((_) {}, onError: (Object e) {
+        thrown = e;
+      });
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit]);
+
+      // Attempt 2 will park on a hold of its own, which is how the middle of
+      // the loop is made observable.
+      final hold2 = radio.connectHold[otherUnit] = Completer<void>();
+      final second = radio.connectRequested.first;
+      hold1.complete(); // attempt 1 fails
+      // …and attempt 2 is on the air — or, if the loop gave up early, the
+      // connect has ended and the assertions below say so.
+      await Future.any<void>([second, ended]);
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit, otherUnit]);
+      expect(rig.ble.currentState, BleLinkState.connecting,
+          reason: 'a failure the loop will retry does not end the link');
+      expect(states, isNot(contains(BleLinkState.disconnected)));
+      expect(thrown, isNull);
+
+      radio.connectHold.remove(otherUnit);
+      hold2.complete(); // attempts 2 and 3 fail
+      await expectLater(
+          attempt,
+          throwsA(isA<FlutterBluePlusException>()
+              .having((e) => e.code, 'code', _FakeRadio.failedConnectCode)
+              .having((e) => e.description, 'description',
+                  'GATT_ERROR attempt 3')),
+          reason: 'the platform\'s own error from the LAST attempt, not '
+              'wrapped and not attempt 1\'s');
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit, otherUnit, otherUnit]);
+      expect(sinceConnecting(states),
+          [BleLinkState.connecting, BleLinkState.disconnected],
+          reason: 'one `disconnected`, after the last attempt');
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      expect(rig.ble.connectedDeviceId, isNull);
+
+      // Torn down for real: a late `connected` from the radio reaches no
+      // subscription and starts no setup.
+      radio.reportConnected(otherUnit);
+      await rig.settle();
+      expect(radio.discoverCalls, 0);
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      expect(
+          ConnectionController.connectFailureError(
+              adapter: BluetoothAdapterState.on,
+              isIOS: false,
+              error: thrown),
+          'connect_failed');
+      await statesSub.cancel();
+      radio.reportDisconnected(otherUnit);
+      await rig.shutdown();
+    });
+
+    test('an attempt that times out: the timeout given is the one used, every '
+        'attempt is withdrawn, and the caller hears a timeout', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.connectSilent.add(otherUnit);
+
+      // Zero seconds, so the plugin's own timer fires at once. Were the
+      // argument ignored, each attempt would wait out the 20 s Android
+      // default and this test would time out instead.
+      Object? thrown;
+      try {
+        await rig.ble.connect(otherUnit, timeout: Duration.zero);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(
+          thrown,
+          isA<FlutterBluePlusException>()
+              .having((e) => e.code, 'code', FbpErrorCode.timeout.index));
+      await rig.settle();
+      expect(radio.connectRequests, [otherUnit, otherUnit, otherUnit],
+          reason: 'a timeout is retried like any other failure');
+      expect(radio.disconnectCalls, greaterThanOrEqualTo(3),
+          reason: 'the plugin cancels each timed-out attempt with the '
+              'platform before the next one');
+      expect(sinceConnecting(states),
+          [BleLinkState.connecting, BleLinkState.disconnected]);
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      expect(
+          ConnectionController.connectFailureError(
+              adapter: BluetoothAdapterState.on,
+              isIOS: false,
+              error: thrown),
+          'device_unreachable',
+          reason: 'what the controller makes of it');
+      await statesSub.cancel();
+      await rig.shutdown();
+    });
+
+    test('autoConnect: one request, flagged, and no wait for the outcome; the '
+        'radio\'s `connected` brings the link up', () async {
+      final rig = _Rig(radio);
+      await rig.ble.connect(autoUnit, autoConnect: true);
+      expect(radio.connectRequests, [autoUnit]);
+      expect(radio.connectAutoFlags, [true]);
+      expect(rig.ble.currentState, BleLinkState.connecting,
+          reason: 'the OS holds the pending connection');
+      radio.reportConnected(autoUnit);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.connectedDeviceId, autoUnit);
+      await rig.ble.disconnect(); // also takes it off the plugin's list
+      radio.reportDisconnected(autoUnit);
+      await rig.shutdown();
+    });
+
+    test('autoConnect that fails: no retry loop, the link is torn down once, '
+        'and the platform\'s error is rethrown as it is', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      final refusal = PlatformException(code: 'connect', message: 'refused');
+      radio.connectThrows[autoUnit] = refusal;
+
+      Object? thrown;
+      try {
+        await rig.ble.connect(autoUnit, autoConnect: true);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown, same(refusal));
+      await rig.settle();
+      expect(radio.connectRequests, [autoUnit],
+          reason: 'the OS owns the retrying on this path; the app does not');
+      expect(sinceConnecting(states),
+          [BleLinkState.connecting, BleLinkState.disconnected]);
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      radio.reportConnected(autoUnit);
+      await rig.settle();
+      expect(radio.discoverCalls, 0, reason: 'nothing is listening any more');
+      await statesSub.cancel();
+      // The plugin remembered the unit for its own auto-reconnect; clear that
+      // so no later event in this file re-dials it.
+      await BluetoothDevice.fromId(autoUnit).disconnect();
+      radio.reportDisconnected(autoUnit);
+      await rig.shutdown();
+    });
+
+    test('autoConnect that fails after a newer connect took over: withdrawn, '
+        'and the new link comes up undisturbed', () async {
+      final rig = _Rig(radio);
+      final states = <BleLinkState>[];
+      final statesSub = rig.ble.linkState.listen(states.add);
+      radio.connectThrows[autoUnit] =
+          PlatformException(code: 'connect', message: 'refused');
+      final hold = radio.connectHold[autoUnit] = Completer<void>();
+
+      final first = rig.ble.connect(autoUnit, autoConnect: true);
+      await rig.settle();
+      final second = rig.ble.connect(_Rig.deviceId);
+      await rig.settle();
+      hold.complete();
+      await expectLater(
+          first,
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', FbpErrorCode.connectionCanceled.index)),
+          reason: 'withdrawn, not failed: the classifier files no error');
+      await second;
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(states.sublist(states.lastIndexOf(BleLinkState.connecting)),
+          [BleLinkState.connecting, BleLinkState.connected, BleLinkState.ready],
+          reason: 'nothing ends the new link once it has started');
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.connectedDeviceId, _Rig.deviceId);
+      await statesSub.cancel();
+      await BluetoothDevice.fromId(autoUnit).disconnect();
       await rig.shutdown();
     });
   });
