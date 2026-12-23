@@ -355,6 +355,14 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
   // 2026-12-24 review: every write and watch below is bound to this unit —
   // see [sendModeWithAuthPlan]'s `target`.
   final target = conn.captureModeWriteTarget();
+  return _oneFlowPerUnit(conn, target, 'capacitor-self-check',
+      CapacitorSelfCheckOutcome.notSent,
+      () => _capacitorSelfCheck(context, tele, conn, target));
+}
+
+Future<CapacitorSelfCheckOutcome> _capacitorSelfCheck(BuildContext context,
+    TelemetryController tele, ConnectionController conn,
+    ModeWriteTarget target) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   // 🔑 Read BEFORE the dialog, not after it. This is the reference the unlock
@@ -439,6 +447,14 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
     ),
   );
   if (confirmed != true) return CapacitorSelfCheckOutcome.notSent;
+  // The button was judged before the dialog: no `0x06` onto a unit that has
+  // since entered (or failed) a check on its own.
+  if (CapacitorStatus.isSelfCheck(tele.mode) ||
+      CapacitorStatus.isSelfCheckFailed(tele.mode)) {
+    _gateChanged(conn, messenger, l10n, target, l10n.controlDetectCapacitor,
+        'self-check');
+    return CapacitorSelfCheckOutcome.notSent;
+  }
 
   // Auth rides along automatically, exactly as the release does. No manual
   // dialog fallback here: that dialog is written for the cut-off flow, and
@@ -639,6 +655,13 @@ Future<bool> capacitorRestoreOutput(
   if (!context.mounted) return false;
   final conn = context.read<ConnectionController>();
   final target = conn.captureModeWriteTarget(); // 2026-12-24 review
+  return _oneFlowPerUnit(conn, target, 'capacitor-restore-output', false,
+      () => _capacitorRestoreOutput(context, tele, conn, target));
+}
+
+Future<bool> _capacitorRestoreOutput(BuildContext context,
+    TelemetryController tele, ConnectionController conn,
+    ModeWriteTarget target) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) return false;
@@ -665,6 +688,11 @@ Future<bool> capacitorRestoreOutput(
     ),
   );
   if (confirmed != true) return false;
+  if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) {
+    _gateChanged(conn, messenger, l10n, target,
+        l10n.controlRestoreCapacitorOutput, 'capacitor-restore');
+    return false;
+  }
   // Found holding a fail code: the next check on it gets the extra question.
   // `foundHolding`: not a check this phone ran — it must not count as another
   // failure in the remembered streak (review Q2).
@@ -947,20 +975,25 @@ Future<void> releaseCutOff(
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'release-cut-off')) return;
   if (!context.mounted) return;
+  final conn = context.read<ConnectionController>();
   // 2026-12-24 review: the unit this press is for, taken after the hand-over
   // and before the confirmation, so the confirmation is bound to it too.
-  final target =
-      context.read<ConnectionController>().captureModeWriteTarget();
+  final target = conn.captureModeWriteTarget();
+  await _oneFlowPerUnit<void>(conn, target, 'release-cut-off', null,
+      () => _releaseCutOff(context, tele, conn, target));
+}
+
+Future<void> _releaseCutOff(BuildContext context, TelemetryController tele,
+    ConnectionController conn, ModeWriteTarget target) async {
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonReleaseCutOff;
   final before = tele.mode;
   // design 0111 §9: pressed because low-voltage protection cut the output, not
   // because of a cut-off mode. Same write; success is the rail coming back.
-  final protectionCut = outputCutByLowVoltageProtection(
-      context.read<ConnectionController>().packLabel,
-      twf: tele.twfRaw,
-      pvlt: tele.pvlt,
-      svlt: tele.svlt);
+  bool protectionCutNow() => outputCutByLowVoltageProtection(conn.packLabel,
+      twf: tele.twfRaw, pvlt: tele.pvlt, svlt: tele.svlt);
+  final protectionCut = protectionCutNow();
+  final gateBefore = releaseActionEnabled(before) || protectionCut;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -985,6 +1018,15 @@ Future<void> releaseCutOff(
   );
   if (ok != true) return;
   if (!context.mounted) return;
+  // The button's gate, on what the pack reports now. Only a gate that passed
+  // before the dialog and fails now refuses: that is a change during the
+  // confirmation, and the release leans toward sending (see
+  // [releaseActionEnabled]).
+  if (gateBefore && !releaseActionEnabled(tele.mode) && !protectionCutNow()) {
+    _gateChanged(conn, ScaffoldMessenger.of(context), l10n, target, action,
+        'mode-write');
+    return;
+  }
   await sendModeWithAuthPlan(
     context,
     tele,
@@ -1198,10 +1240,16 @@ Future<void> cutOff(BuildContext context, TelemetryController tele) async {
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'cut-off')) return;
   if (!context.mounted) return;
+  final conn = context.read<ConnectionController>();
   // 2026-12-24 review: the unit this press is for, taken after the hand-over
   // and before the confirmation, so the confirmation is bound to it too.
-  final target =
-      context.read<ConnectionController>().captureModeWriteTarget();
+  final target = conn.captureModeWriteTarget();
+  await _oneFlowPerUnit<void>(conn, target, 'cut-off', null,
+      () => _cutOff(context, tele, conn, target));
+}
+
+Future<void> _cutOff(BuildContext context, TelemetryController tele,
+    ConnectionController conn, ModeWriteTarget target) async {
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonCutOffAction;
   final before = tele.mode;
@@ -1234,6 +1282,13 @@ Future<void> cutOff(BuildContext context, TelemetryController tele) async {
   );
   if (confirmed != true) return;
   if (!context.mounted) return;
+  // The button's mode gate, on what the pack reports now: never away from
+  // running unless it positively reads normal (the dialog can sit open).
+  if (!cutOffActionEnabled(tele.mode)) {
+    _gateChanged(conn, ScaffoldMessenger.of(context), l10n, target, action,
+        'mode-write');
+    return;
+  }
   await sendModeWithAuthPlan(
     context,
     tele,
@@ -1268,10 +1323,16 @@ Future<void> antiTheft(BuildContext context, TelemetryController tele) async {
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'anti-theft')) return;
   if (!context.mounted) return;
+  final conn = context.read<ConnectionController>();
   // 2026-12-24 review: the unit this press is for, taken after the hand-over
   // and before the confirmation, so the confirmation is bound to it too.
-  final target =
-      context.read<ConnectionController>().captureModeWriteTarget();
+  final target = conn.captureModeWriteTarget();
+  await _oneFlowPerUnit<void>(conn, target, 'anti-theft', null,
+      () => _antiTheft(context, tele, conn, target));
+}
+
+Future<void> _antiTheft(BuildContext context, TelemetryController tele,
+    ConnectionController conn, ModeWriteTarget target) async {
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonLockAction;
   final before = tele.mode;
@@ -1303,6 +1364,12 @@ Future<void> antiTheft(BuildContext context, TelemetryController tele) async {
   );
   if (confirmed != true) return;
   if (!context.mounted) return;
+  // Same mode gate as 斷電, re-read after the dialog.
+  if (!cutOffActionEnabled(tele.mode)) {
+    _gateChanged(conn, ScaffoldMessenger.of(context), l10n, target, action,
+        'mode-write');
+    return;
+  }
   await sendModeWithAuthPlan(
     context,
     tele,
@@ -1313,6 +1380,53 @@ Future<void> antiTheft(BuildContext context, TelemetryController tele) async {
     target: target,
     linkLostSnack: l10n.lockLinkLostSnack,
   );
+}
+
+/// 2026-12-24 review: run [body] as THE mode-write flow for [target]'s unit.
+///
+/// Refused — one log line, nothing sent, [refused] returned — when a flow is
+/// already in flight for that unit; otherwise marked in flight on
+/// [ConnectionController] until it ends, however it ends. The control areas
+/// read the same mark to disable their buttons, but the button is not the
+/// guard: two taps inside one frame both reach their `onPressed`.
+Future<T> _oneFlowPerUnit<T>(ConnectionController conn, ModeWriteTarget target,
+    String action, T refused, Future<T> Function() body) async {
+  if (!conn.beginModeWrite(target.deviceId)) {
+    conn.noteDetailEvent('mode-write: refused reason=in-flight action=$action',
+        deviceId: target.deviceId);
+    return refused;
+  }
+  try {
+    return await body();
+  } finally {
+    conn.endModeWrite(target.deviceId);
+  }
+}
+
+/// Whether a mode-write flow is in flight for the unit a control body shows
+/// ([ConnectionController.modeWriteInFlight]), rebuilding when that changes.
+/// The unit is [src]'s when the body draws a secondary link, else the primary
+/// link's — the key the flows mark.
+bool watchModeWriteInFlight(BuildContext context, DeviceLiveSource? src) =>
+    context.select<ConnectionController, bool>(
+        (c) => c.modeWriteInFlight(src?.deviceId ?? c.connectedDeviceId));
+
+/// The action's gate passed when its button was drawn and fails on what the
+/// unit reports now — the confirmation can sit open while the unit moves.
+/// Nothing is sent; one log line under [logPrefix], and the user is told.
+void _gateChanged(
+    ConnectionController conn,
+    ScaffoldMessengerState messenger,
+    AppLocalizations l10n,
+    ModeWriteTarget target,
+    String action,
+    String logPrefix) {
+  conn.noteDetailEvent('$logPrefix: not sent reason=state-changed',
+      deviceId: target.deviceId);
+  messenger.showSnackBar(SnackBar(
+    duration: const Duration(milliseconds: 4200),
+    content: Text(l10n.modeGateChangedSnack(action)),
+  ));
 }
 
 // ---------------------------------------------------------------------------

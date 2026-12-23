@@ -573,6 +573,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String modeGateChangedSnack(String action) {
+    return '$action沒有送出：確認期間裝置的狀態變了。';
+  }
+
+  @override
   String modeUnchangedRetriedSnack(String action, int count, String status) {
     return '已送出$action共 $count 次，裝置仍回報：$status。有時需多試幾次或重新連線後才生效，請稍後再試。';
   }

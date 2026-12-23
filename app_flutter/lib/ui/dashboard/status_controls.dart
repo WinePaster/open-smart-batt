@@ -39,13 +39,15 @@ import 'device_live_scope.dart';
 
 /// Protection card body for a super-capacitor.
 ///
-/// Stateful for exactly one reason: 檢測電容 is an in-flight operation now
-/// (design 0082 Q5 — lock the controls while the check runs), and "is this
-/// unit's check ours and still running" is a property of this screen's press,
-/// not of the device. The device-side half of the same question — whether the
-/// unit is IN self-check — is read from `0x23` and not tracked here, so the
-/// badge stays right even for a check somebody else started.
-class CapacitorControls extends StatefulWidget {
+/// 檢測電容 is an in-flight operation (design 0082 Q5 — lock the controls while
+/// the check runs). ~~"Is this unit's check ours and still running" is a
+/// property of this screen's press~~ — so it lived in this widget's State, and
+/// a rotation or a re-entered page built a new State that had forgotten it
+/// (2026-12-24 review). It is now [ConnectionController.modeWriteInFlight],
+/// which outlives any control area. The device-side half of the same question
+/// — whether the unit is IN self-check — is read from `0x23`, so the badge
+/// stays right even for a check somebody else started.
+class CapacitorControls extends StatelessWidget {
   const CapacitorControls({super.key, this.deviceId});
 
   /// The unit whose page this body sits on, or null when the caller names none.
@@ -65,35 +67,6 @@ class CapacitorControls extends StatefulWidget {
   final String? deviceId;
 
   @override
-  State<CapacitorControls> createState() => _CapacitorControlsState();
-}
-
-class _CapacitorControlsState extends State<CapacitorControls> {
-  /// True from the moment 檢測電容 is pressed until `capacitorSelfCheck`
-  /// returns — the design 0082 Q5 lock.
-  bool _selfCheckBusy = false;
-
-  Future<void> _runRestore(TelemetryController tele) async {
-    setState(() => _selfCheckBusy = true);
-    try {
-      await capacitorRestoreOutput(context, tele);
-    } finally {
-      if (mounted) setState(() => _selfCheckBusy = false);
-    }
-  }
-
-  Future<void> _runSelfCheck(TelemetryController tele) async {
-    setState(() => _selfCheckBusy = true);
-    try {
-      await capacitorSelfCheck(context, tele);
-    } finally {
-      // `finally`, so a throw on the way out cannot strand the card disabled
-      // with nothing to press. `mounted` because the wait outlives a page pop.
-      if (mounted) setState(() => _selfCheckBusy = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     // design 0106 Phase 1: a unit live on a secondary link is judged from its
@@ -105,6 +78,8 @@ class _CapacitorControlsState extends State<CapacitorControls> {
     final online = src != null
         ? src.isOnline && !src.handingOff
         : context.select<ConnectionController, bool>((c) => c.isOnline);
+    // Our own check (or restore) still running for this unit — the Q5 lock.
+    final busy = watchModeWriteInFlight(context, src);
 
     // A capacitor has no cut-off and no anti-theft (see the device capability
     // matrix in [DeviceCapabilities]). The badge that used to sit
@@ -126,7 +101,7 @@ class _CapacitorControlsState extends State<CapacitorControls> {
     final thresholdBreach = !selfChecking &&
         health != CapacitorHealth.selfCheckFailed &&
         readingBreachesThreshold(
-            tele, watchAlertThresholds(context, widget.deviceId));
+            tele, watchAlertThresholds(context, deviceId));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,17 +146,18 @@ class _CapacitorControlsState extends State<CapacitorControls> {
           // would read as an instant verdict on the new check, and what `0x06`
           // does to a latched unit is not captured. Restore first.
           onPressed: online &&
-                  !_selfCheckBusy &&
+                  !busy &&
                   !selfChecking &&
                   health != CapacitorHealth.selfCheckFailed
-              ? () => _runSelfCheck(context.read<TelemetryController>())
+              ? () => capacitorSelfCheck(
+                  context, context.read<TelemetryController>())
               : null,
         ),
         // Owner ruling 2026-12-24 (review Q2): the last outcome this phone
         // recorded, kept across restarts. Keyed like the repeat-check guard —
         // the page's unit, else the unit on the link.
         if (context.select<ConnectionController, SelfCheckRecord?>((c) =>
-                c.selfCheckRecordFor(widget.deviceId ?? c.connectedDeviceId))
+                c.selfCheckRecordFor(deviceId ?? c.connectedDeviceId))
             case final last?) ...[
           const SizedBox(height: 7),
           _SelfCheckLastLine(record: last),
@@ -194,7 +170,9 @@ class _CapacitorControlsState extends State<CapacitorControls> {
             variant: ControlButtonVariant.ghost,
             icon: Icons.power_outlined,
             label: l10n.controlRestoreCapacitorOutput,
-            onPressed: online && !_selfCheckBusy ? () => _runRestore(context.read<TelemetryController>())
+            onPressed: online && !busy
+                ? () => capacitorRestoreOutput(
+                    context, context.read<TelemetryController>())
                 : null,
           ),
         ],
@@ -340,7 +318,11 @@ class BatteryControls extends StatelessWidget {
     // BATTERY rule (design 0104 Q1). A black box is not held to it.
     final cutOffGenOk = label == ProductClass.blackBox ||
         cutOffGenerationAllowed(tele.dealerCode);
-    final lockOk = online && cutOffModeOk && cutOffGenOk;
+    // 2026-12-24 review: while one of this unit's mode writes is in flight,
+    // none of them is offered — two interleaved plans on one unit end on
+    // whichever write lands last.
+    final busy = watchModeWriteInFlight(context, src);
+    final lockOk = online && !busy && cutOffModeOk && cutOffGenOk;
     // FB-30. This body was the ONLY one of the three that never consulted
     // `readingBreachesThreshold()` — a battery crossing the over/under-voltage or
     // over-temperature limits IT REPORTED (0x2B) said nothing at all, while a
@@ -415,7 +397,7 @@ class BatteryControls extends StatelessWidget {
                   variant: ControlButtonVariant.ghost,
                   icon: Icons.power_off,
                   label: l10n.commonCutOffAction,
-                  onPressed: online && cutOffModeOk && cutOffGenOk
+                  onPressed: online && !busy && cutOffModeOk && cutOffGenOk
                       ? () => cutOff(context, context.read<TelemetryController>())
                       : null,
                 ),
@@ -427,7 +409,7 @@ class BatteryControls extends StatelessWidget {
                 variant: ControlButtonVariant.warn,
                 icon: Icons.power_settings_new,
                 label: l10n.commonReleaseCutOff,
-                onPressed: online && canRelease
+                onPressed: online && !busy && canRelease
                     ? () => releaseCutOff(context, context.read<TelemetryController>())
                     : null,
               ),
@@ -552,6 +534,7 @@ class PackControls extends StatelessWidget {
     // command that can immobilise a vehicle has no justification. Release
     // stays — it is the escape hatch, and this body already offered it.
     final canRelease = releaseActionEnabled(tele.mode);
+    final busy = watchModeWriteInFlight(context, src); // as the battery body
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -595,7 +578,7 @@ class PackControls extends StatelessWidget {
                   variant: ControlButtonVariant.warn,
                   icon: Icons.power_settings_new,
                   label: l10n.commonReleaseCutOff,
-                  onPressed: online && canRelease
+                  onPressed: online && !busy && canRelease
                       ? () => releaseCutOff(context, context.read<TelemetryController>())
                       : null,
                 ),

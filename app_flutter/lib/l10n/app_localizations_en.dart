@@ -594,6 +594,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modeGateChangedSnack(String action) {
+    return '$action was not sent: the device\'s state changed while you were confirming.';
+  }
+
+  @override
   String modeUnchangedRetriedSnack(String action, int count, String status) {
     return '$action sent $count×, but the device still reports: $status. It can take a few tries or a reconnect — please try again shortly.';
   }

@@ -412,6 +412,14 @@
       }
     }
   },
+  "modeGateChangedSnack": "{action} was not sent: the device's state changed while you were confirming.",
+  "@modeGateChangedSnack": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "modeUnchangedRetriedSnack": "{action} sent {count}×, but the device still reports: {status}. It can take a few tries or a reconnect — please try again shortly.",
   "@modeUnchangedRetriedSnack": {
     "placeholders": {

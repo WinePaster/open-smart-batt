@@ -1016,6 +1016,12 @@ abstract class AppLocalizations {
   /// **'{action} stopped — the connection changed while it was running, so nothing more was sent. Check the device\'s status before trying again.'**
   String modeTargetChangedSnack(String action);
 
+  /// No description provided for @modeGateChangedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'{action} was not sent: the device\'s state changed while you were confirming.'**
+  String modeGateChangedSnack(String action);
+
   /// No description provided for @modeUnchangedRetriedSnack.
   ///
   /// In en, this message translates to:

@@ -2585,6 +2585,38 @@ class ConnectionController extends ChangeNotifier {
         _session.sessionIdFor(id) == target.sessionId;
   }
 
+  /// Units with a mode-write flow in flight (2026-12-24 review), keyed by
+  /// [ModeWriteTarget.deviceId] — a null key is the link that reports no id.
+  ///
+  /// Here and not in a widget's State: a flow outlives its control area (a
+  /// rotation moves the controls to another subtree, leaving the page and
+  /// coming back builds new ones, a capacitor's body changes when its class
+  /// resolves), and a lock that a rebuild forgets is how one unit got two
+  /// interleaved plans — 斷電 and 上鎖 both in flight, ending on whichever
+  /// write happened to land last.
+  final Set<String?> _modeWritesInFlight = <String?>{};
+
+  /// Whether a mode-write flow (復電／斷電／上鎖, the capacitor's self-check
+  /// or restore) is in flight for [deviceId]. Controls that send one of
+  /// those writes disable themselves while this is true.
+  bool modeWriteInFlight(String? deviceId) =>
+      _modeWritesInFlight.contains(deviceId);
+
+  /// Mark a flow for [deviceId] as started. Returns false, and changes
+  /// nothing, when one already is: the caller must then not send anything.
+  /// Every true is paired with [endModeWrite] in a `finally`.
+  bool beginModeWrite(String? deviceId) {
+    if (!_modeWritesInFlight.add(deviceId)) return false;
+    notifyListeners();
+    return true;
+  }
+
+  /// The flow for [deviceId] has ended, however it ended.
+  void endModeWrite(String? deviceId) {
+    // Cleared by [dispose], so a flow finishing after teardown notifies no one.
+    if (_modeWritesInFlight.remove(deviceId)) notifyListeners();
+  }
+
   /// Throws [WriteTargetChanged], after one diagnostic line, when [target] is
   /// given and no longer [isModeWriteTarget]; does nothing otherwise. [step]
   /// names what was refused (`auth`, `mode`, `watch` …) for that line.
@@ -4247,6 +4279,7 @@ class ConnectionController extends ChangeNotifier {
     _telemetrySub?.cancel();
     _monitorStopSub?.cancel();
     _monitor.dispose();
+    _modeWritesInFlight.clear();
     super.dispose();
   }
 }

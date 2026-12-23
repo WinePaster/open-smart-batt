@@ -153,6 +153,7 @@
   "modeUnchangedNoAuthSnack": "已送出{action}（實驗：未帶驗證），裝置狀態沒有變更（仍為：{status}）。",
   "modeLinkLostSnack": "{action}結果無法確認 —— 等待裝置回報時藍牙連線中斷了。請重新連線後查看裝置狀態。",
   "modeTargetChangedSnack": "{action}已停止 —— 進行中連線有變動，後面的指令都沒有送出。請先查看裝置狀態再重試。",
+  "modeGateChangedSnack": "{action}沒有送出：確認期間裝置的狀態變了。",
   "modeUnchangedRetriedSnack": "已送出{action}共 {count} 次，裝置仍回報：{status}。有時需多試幾次或重新連線後才生效，請稍後再試。",
   "cutOffDialogTitle": "送出斷電指令",
   "cutOffDialogBody": "斷電會切斷輸出，車輛將無法啟動，要按「復電」才會恢復。\n\n復電不保證每次成功；失敗時本 App 無法恢復供電，請先確認有其他復電手段（原廠工具／經銷商）。風險自負。\n\n送出前請熄火、關閉電源，並確認人員已離車。",
