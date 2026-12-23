@@ -1688,13 +1688,46 @@ class BleService {
     final link = _current;
     final device = link?.device;
     if (link == null || (device == null && link.peer == null)) return;
+    // 2026-12-24 review (BLE-02): a link that has not reached `ready` is
+    // cancelled, not queued. Read before the state below overwrites it.
+    final beforeReady = link.settingUp ||
+        _state == BleLinkState.connecting ||
+        _state == BleLinkState.connected;
     _setState(BleLinkState.disconnecting);
     try {
-      await device?.disconnect();
+      if (device != null) {
+        await _disconnectDevice(device, beforeReady: beforeReady);
+      }
     } catch (_) {
       // Ignore: teardown still proceeds via the connectionState callback.
     }
     await _teardown(link, emitDisconnected: true);
+  }
+
+  /// The platform call [disconnect] makes (2026-12-24 review, BLE-02).
+  ///
+  /// [beforeReady] — the link is still connecting, or connected and still
+  /// being set up. Then the request is a CANCEL, and it is made exactly the
+  /// way [dropLink] makes it, for the reason given there: flutter_blue_plus's
+  /// default `queue: true` takes the `"global"` mutex, which an in-flight
+  /// connect holds until it times out (up to 20 s on Android) and an abandoned
+  /// discovery holds for the plugin's 15 s. Queued behind them, a tap on
+  /// "disconnect" — or the disconnect at the top of [connect] when the user
+  /// switches units — sat in `disconnecting` for that long, and the stale
+  /// attempt kept the mutex ahead of the next unit's setup. `queue: false`
+  /// skips that mutex ("useful to cancel an in-progress connection attempt",
+  /// in the plugin's own words) and the bounded timeout replaces its 35 s.
+  ///
+  /// Once `ready`, nothing of ours should be holding the mutex for long and
+  /// a queued disconnect lets an in-flight write finish first, so that case is
+  /// left exactly as it was: the plugin's defaults.
+  Future<void> _disconnectDevice(BluetoothDevice device,
+      {required bool beforeReady}) {
+    if (!beforeReady) return device.disconnect();
+    return device.disconnect(
+      queue: false,
+      timeout: setupFailureDisconnectTimeout.inSeconds,
+    );
   }
 
   /// Fold one successful write's duration into [link]'s histogram, and emit the

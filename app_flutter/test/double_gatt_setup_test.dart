@@ -169,6 +169,30 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   /// The native code a failed attempt reports (Android's GATT_ERROR).
   static const int failedConnectCode = 133;
 
+  /// Units whose connect request the platform ACCEPTS and then never answers:
+  /// the plugin has handed back its `"disconnect"` mutex but keeps `"global"`
+  /// while it waits for the outcome — which is what an out-of-range unit looks
+  /// like on Android for up to 20 s. Unlike [connectHold], a `queue: false`
+  /// disconnect can get past this one, and that difference is what BLE-02 is
+  /// about (2026-12-24 review). A disconnect request for such a unit cancels
+  /// the attempt, as the native stack does.
+  final Set<String> connectPending = <String>{};
+
+  /// Withholds the ANSWER to a discovery request while open. The request
+  /// itself returns at once, as a real platform channel does, so the plugin
+  /// is left holding only `"global"` while it waits — unlike [discoverGate],
+  /// which holds the platform call itself and with it the plugin's
+  /// `"invokeMethod"` lock, which every other platform call (a disconnect
+  /// included) has to take.
+  Completer<void>? discoverReplyGate;
+
+  /// The same for characteristic writes: the request returns, the
+  /// "written" answer waits. Lets a test hold `"global"` on a `ready` link.
+  Completer<void>? writeReplyGate;
+
+  /// Writes whose answer [writeReplyGate] is withholding.
+  int gatedWrites = 0;
+
   void reset() {
     discoverGate = null;
     disconnectGate = null;
@@ -179,6 +203,10 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
     failConnect.clear();
     connectHold.clear();
     connectRequests.clear();
+    connectPending.clear();
+    discoverReplyGate = null;
+    writeReplyGate = null;
+    gatedWrites = 0;
   }
 
   // ---- events the app listens to ----
@@ -227,6 +255,7 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
     connectRequests.add(id);
     final hold = connectHold[id];
     if (hold != null) await hold.future;
+    if (connectPending.contains(id)) return true; // the outcome never comes
     if (!failConnect.contains(id)) return false;
     // `true` ("state changed") makes the plugin wait for the outcome, and the
     // outcome is already on its way: the plugin subscribed before calling us.
@@ -243,6 +272,15 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   Future<bool> disconnect(BmDisconnectRequest request) async {
     disconnectCalls++;
     await disconnectGate?.future;
+    if (connectPending.remove(request.remoteId.str)) {
+      // The cancelled attempt ends the way the plugin expects a cancel to.
+      _conn.add(BmConnectionStateResponse(
+        remoteId: request.remoteId,
+        connectionState: BmConnectionStateEnum.disconnected,
+        disconnectReasonCode: bmUserCanceledErrorCode,
+        disconnectReasonString: 'connection canceled',
+      ));
+    }
     return false;
   }
 
@@ -250,6 +288,12 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   Future<bool> discoverServices(BmDiscoverServicesRequest request) async {
     discoverCalls++;
     await discoverGate?.future;
+    final reply = discoverReplyGate;
+    if (reply != null) {
+      unawaited(
+          reply.future.then((_) => _disc.add(_gattTable(request.remoteId))));
+      return true;
+    }
     _disc.add(_gattTable(request.remoteId));
     return true;
   }
@@ -267,7 +311,7 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
   Future<bool> writeCharacteristic(
       BmWriteCharacteristicRequest request) async {
     writes.add(List<int>.unmodifiable(request.value));
-    _written.add(BmCharacteristicData(
+    final answer = BmCharacteristicData(
       remoteId: request.remoteId,
       primaryServiceUuid: request.primaryServiceUuid,
       serviceUuid: request.serviceUuid,
@@ -277,7 +321,14 @@ final class _FakeRadio extends FlutterBluePlusPlatform {
       success: true,
       errorCode: 0,
       errorString: '',
-    ));
+    );
+    final reply = writeReplyGate;
+    if (reply != null) {
+      gatedWrites++;
+      unawaited(reply.future.then((_) => _written.add(answer)));
+      return true;
+    }
+    _written.add(answer);
     return true;
   }
 
@@ -934,6 +985,124 @@ void main() {
       expect(rig.ble.connectedDeviceId, _Rig.deviceId);
       await statesSub.cancel();
       radio.reportDisconnected('unit-old');
+      await rig.shutdown();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // G4 — 2026-12-24 review (BLE-02). `disconnect()` on a link that is not yet
+  // `ready` cancels instead of queueing behind the plugin's `"global"` mutex.
+  //
+  // The platform's `disconnect` request carries only the remote id, so the
+  // `queue` argument is observed by what it DOES: each test holds `"global"`
+  // the way the field does (an attempt on the air, a discovery that has not
+  // answered, a write in flight) and asks whether the request reaches the
+  // platform while it is held.
+  // -------------------------------------------------------------------------
+  group('G4 — disconnect() before ready does not queue', () {
+    const otherUnit = 'unit-out-of-range';
+
+    test('a link still CONNECTING: the cancel reaches the platform at once, and '
+        'the attempt is withdrawn', () async {
+      final rig = _Rig(radio);
+      radio.connectPending.add(otherUnit);
+
+      final attempt = rig.ble.connect(otherUnit);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.connecting);
+      final before = radio.disconnectCalls;
+
+      final done = rig.ble.disconnect();
+      await rig.settle();
+      expect(radio.disconnectCalls, before + 1,
+          reason: 'queue: false — the cancel does not wait for the attempt '
+              'holding the plugin mutex to time out');
+      await done;
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      await expectLater(
+          attempt,
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', FbpErrorCode.connectionCanceled.index)),
+          reason: 'withdrawn by us, so the controller files no error');
+      expect(radio.connectRequests, [otherUnit],
+          reason: 'and the retry loop does not dial again');
+      await rig.shutdown();
+    });
+
+    test('switching units while one is still connecting cancels it the same '
+        'way', () async {
+      // The `await disconnect()` at the top of `connect()`.
+      final rig = _Rig(radio);
+      radio.connectPending.add(otherUnit);
+      final attempt = rig.ble.connect(otherUnit);
+      await rig.settle();
+      final before = radio.disconnectCalls;
+
+      final second = rig.ble.connect(_Rig.deviceId);
+      await rig.settle();
+      expect(radio.disconnectCalls, before + 1);
+      await second;
+      await expectLater(
+          attempt,
+          throwsA(isA<FlutterBluePlusException>().having(
+              (e) => e.code, 'code', FbpErrorCode.connectionCanceled.index)));
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.ready);
+      expect(rig.ble.connectedDeviceId, _Rig.deviceId);
+      await rig.shutdown();
+    });
+
+    test('CONNECTED but still setting up: the cancel skips the discovery that '
+        'holds the mutex', () async {
+      final rig = _Rig(radio);
+      radio.discoverReplyGate = Completer<void>();
+      await rig.ble.connect(_Rig.deviceId);
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(radio.discoverCalls, 1, reason: 'discovery is on the air');
+      expect(rig.ble.currentState, BleLinkState.connected);
+      final before = radio.disconnectCalls;
+
+      final done = rig.ble.disconnect();
+      await rig.settle();
+      expect(radio.disconnectCalls, before + 1,
+          reason: 'queue: false — not behind the unanswered discovery');
+      await done;
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+
+      radio.discoverReplyGate!.complete();
+      await rig.settle();
+      expect(rig.countNotes('GATT dump:'), 0,
+          reason: 'the abandoned setup stays abandoned');
+      await rig.shutdown();
+    });
+
+    test('control — READY: the disconnect still queues behind a write in '
+        'flight, as before', () async {
+      final rig = _Rig(radio);
+      await rig.ble.connect(_Rig.deviceId);
+      radio.reportConnected(_Rig.deviceId);
+      await rig.settle();
+      expect(rig.ble.currentState, BleLinkState.ready);
+
+      final gate = radio.writeReplyGate = Completer<void>();
+      // Wait for the next keep-alive to be on the air, holding `"global"`.
+      for (var i = 0; i < 40 && radio.gatedWrites == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(radio.gatedWrites, greaterThan(0), reason: 'a write is in flight');
+      final before = radio.disconnectCalls;
+
+      final done = rig.ble.disconnect();
+      await rig.settle();
+      expect(radio.disconnectCalls, before,
+          reason: 'queue: true — it waits for the write, exactly as before');
+      radio.writeReplyGate = null;
+      gate.complete();
+      await done;
+      expect(radio.disconnectCalls, before + 1);
+      expect(rig.ble.currentState, BleLinkState.disconnected);
       await rig.shutdown();
     });
   });
