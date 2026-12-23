@@ -201,6 +201,51 @@ void _golden(String name, String text) {
   fail('$name differs from its golden');
 }
 
+/// The [Database] the export sees, recording every read it issues so the test
+/// can ask SQLite how it would run each one. Only the two calls the export
+/// makes are implemented; anything else fails loudly.
+class _RecordingDb implements Database {
+  _RecordingDb(this._inner);
+  final Database _inner;
+  final log = <(String, List<Object?>)>[];
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(String sql,
+      [List<Object?>? arguments]) {
+    log.add((sql, arguments ?? const <Object?>[]));
+    return _inner.rawQuery(sql, arguments);
+  }
+
+  /// Spelled out as the SQL sqflite would build, so the recorded text is the
+  /// statement that actually runs.
+  @override
+  Future<List<Map<String, Object?>>> query(String table,
+      {bool? distinct,
+      List<String>? columns,
+      String? where,
+      List<Object?>? whereArgs,
+      String? groupBy,
+      String? having,
+      String? orderBy,
+      int? limit,
+      int? offset}) {
+    expect(distinct ?? false, isFalse);
+    expect(columns, isNull);
+    expect(groupBy, isNull);
+    expect(having, isNull);
+    final sql = StringBuffer('SELECT * FROM $table');
+    if (where != null) sql.write(' WHERE $where');
+    if (orderBy != null) sql.write(' ORDER BY $orderBy');
+    if (limit != null) sql.write(' LIMIT $limit');
+    if (offset != null) sql.write(' OFFSET $offset');
+    return rawQuery(sql.toString(), whereArgs);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -238,6 +283,54 @@ void main() {
       }
     });
   }
+
+  // What the cursor buys, shown against SQLite's own plan for every query the
+  // export issues (DATA-03). The bytes are pinned above; this pins the cost.
+  //
+  // Under LIMIT/OFFSET, page k made SQLite produce and discard k pages of rows
+  // first, and the plans below were worse still on most scopes: every page
+  // sorted (or grouped) the WHOLE scope in a temporary b-tree before skipping.
+  // With the cursor, every page — the first included — is a range seek on a
+  // timestamp index; a per-second page needs no sort at all, and a minute
+  // page groups only the minutes it writes.
+  group('every page starts at its cursor, not after skipping what was written',
+      () {
+    final rangeSeek = RegExp(
+        r'^SEARCH history USING (COVERING )?INDEX idx_history_\w+ '
+        r'\([^)]*timestamp[<>]\?');
+    for (final g in HistoryGranularity.values) {
+      for (final c in _cases) {
+        test('${g.name} ${c.name}', () async {
+          final rec = _RecordingDb(appDb.db);
+          await _export(_repo(rec, 7), c, g);
+          final pages = rec.log.where((q) => q.$1.contains('ORDER BY')).toList();
+          expect(pages.length, greaterThan(2), reason: 'the fixture must page');
+          for (final (sql, args) in pages) {
+            // No page skips rows it has already written. (The minute edge
+            // probe's OFFSET is the page size minus one, on every page.)
+            final off = RegExp(r'OFFSET (\d+)').firstMatch(sql);
+            if (off != null) {
+              expect(int.parse(off.group(1)!), lessThan(7), reason: sql);
+            }
+            final plan =
+                await appDb.db.rawQuery('EXPLAIN QUERY PLAN $sql', args);
+            final detail = plan.map((r) => r['detail'] as String).toList();
+            // ⚠️ The rebound unit's `device_id IN (…)` is the exception: two
+            // ids cannot come out of one index already in timestamp order, so
+            // SQLite sorts what is left below the cursor on every page. Rare
+            // (only a unit that changed id), and no worse than before.
+            if (c.name == 'rebound') continue;
+            expect(detail.first, matches(rangeSeek), reason: '$sql\n$detail');
+            final isGroupPage = sql.contains('GROUP BY');
+            if (!isGroupPage) {
+              expect(detail, isNot(contains('USE TEMP B-TREE FOR ORDER BY')),
+                  reason: '$sql\n$detail');
+            }
+          }
+        });
+      }
+    }
+  });
 
   test('the file path writes the BOM, then the same bytes; progress ends at '
       'the total', () async {

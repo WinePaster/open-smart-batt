@@ -1280,7 +1280,8 @@ class HistoryRepo {
   /// reintroduce one by passing a variable that happens to be in scope.
   ///
   /// 📄 **Paged and streamed** (design 0030 T4b). Rows are fetched
-  /// [_exportPageSize] at a time and appended to [file] as they are converted,
+  /// [_exportPageSize] at a time (per minute: the whole minutes holding that
+  /// many stored rows) and appended to [file] as they are converted,
   /// so the peak memory cost is one page — not the whole export, which used to
   /// exist THREE times over at once (`List<Map>` → `List<List>` → one `String`).
   /// The event loop is yielded between pages, so BLE notifications keep being
@@ -1393,9 +1394,11 @@ class HistoryRepo {
   ///
   /// 🔑 That summary is only trustworthy if the scope cannot move underneath
   /// the paging, and it can: this app writes a history row every minute while
-  /// the export runs. `LIMIT/OFFSET` over a newest-first order shifts by one
-  /// for every row inserted mid-export, which duplicates a row at each page
-  /// boundary, and a count taken up front would then disagree with what was
+  /// the export runs. `LIMIT/OFFSET` over a newest-first order shifted by one
+  /// for every row inserted mid-export, which duplicated a row at each page
+  /// boundary; the cursor paging that replaced it (DATA-03) cannot repeat a
+  /// row, but a row inserted below the cursor would still be written and a
+  /// count taken up front would then disagree with what was
   /// written. So the whole export is pinned to the rows that existed when it
   /// started, by id — every later row sorts above the pin and is simply not
   /// part of this file. `rows:` then equals the number of rows written, by
@@ -1403,9 +1406,9 @@ class HistoryRepo {
   ///
   /// 📐 **Two shapes of page** (design 0061 T4d). At
   /// [HistoryGranularity.second] a page is stored rows, exactly as before. At
-  /// [HistoryGranularity.minute] a page is `GROUP BY (device, minute)`, and the
-  /// paging, the pin and the count all apply to GROUPS — `rows:` still equals
-  /// the rows written, but they are windows now.
+  /// [HistoryGranularity.minute] a page is `GROUP BY (device, minute)` over a
+  /// run of whole minutes, and the count applies to GROUPS — `rows:` still
+  /// equals the rows written, but they are windows now.
   Future<int> _exportCsvStream({
     required Future<void> Function(String chunk) emit,
     DateTime? since,
@@ -1484,27 +1487,96 @@ class HistoryRepo {
     await emit([...preamble, ''].join('\n'));
     await emit(_csv.convert(<List<Object?>>[csvColumns]));
 
+    // 🔑 Keyset paging (2026-12-24 review, DATA-03). Each page starts where
+    // the previous one ended instead of at `OFFSET written`: SQLite produced
+    // and discarded every row before an OFFSET, so page k cost k pages and a
+    // whole export was quadratic — and a per-minute page re-grouped the whole
+    // scope just to throw most of it away. The bytes written are unchanged
+    // (`export_paging_equivalence_test.dart`); only where each page starts is.
+    final pageSize = exportPageSize;
     var written = 0;
-    while (written < total) {
-      final page = byMinute
-          ? await _db.rawQuery(
-              'SELECT $bucket AS timestamp, device_id AS device_id, '
-              '${_minuteExportColumns()} '
-              'FROM ${Db.tableHistory} WHERE $where '
-              'GROUP BY $groupBy '
-              'ORDER BY timestamp DESC, device_id DESC '
-              'LIMIT $exportPageSize OFFSET $written',
-              args,
-            )
-          : await _db.query(
-              Db.tableHistory,
-              where: where,
-              whereArgs: args,
-              orderBy: 'timestamp DESC, id DESC',
-              limit: exportPageSize,
-              offset: written,
-            );
-      if (page.isEmpty) break; // rows deleted under us; stop rather than spin
+    // The first page's cursor: above every row. Bounding the first page like
+    // all the others keeps SQLite on the same index walk, instead of sorting
+    // the whole scope once to find its newest page.
+    const open = 0x7FFFFFFFFFFFFFFF;
+    // Per second: the last row written, `(timestamp, id)` — the full sort
+    // key, so ties on `timestamp` cannot be skipped or repeated.
+    var afterTs = open;
+    var afterId = open;
+    // Per minute: pages are runs of WHOLE minutes, and this is the (exclusive)
+    // minute the next run ends at; null before the first.
+    int? beforeBucket;
+    var exhausted = false;
+    while (written < total && !exhausted) {
+      final List<Map<String, Object?>> page;
+      if (byMinute) {
+        // A minute cannot be split across pages — its row is an aggregate of
+        // all of it — so a page is not "the next N groups" but "the minutes
+        // holding the next N stored rows". The edge is the minute of the
+        // N-th newest row still to go; the page is every minute from there
+        // up to the previous edge.
+        //
+        // The `timestamp` bounds are implied by the `$bucket` ones (a bucket
+        // starts less than one minute from every row in it) and exist only so
+        // SQLite can range-scan an index rather than group the whole scope;
+        // the `$bucket` bounds decide.
+        const minuteMs = 60000;
+        final upper = beforeBucket == null
+            ? ' AND timestamp < ?'
+            : ' AND timestamp < ? AND $bucket < ?';
+        final upperArgs = <Object?>[
+          if (beforeBucket == null) open,
+          if (beforeBucket != null) ...[beforeBucket + minuteMs, beforeBucket],
+        ];
+        final edge = await _db.rawQuery(
+          'SELECT $bucket AS b FROM ${Db.tableHistory} '
+          'WHERE $where$upper '
+          'ORDER BY timestamp DESC LIMIT 1 OFFSET ${pageSize - 1}',
+          [...args, ...upperArgs],
+        );
+        final low = edge.isEmpty ? null : (edge.first['b'] as num).toInt();
+        // The last run (no edge) still gets a lower bound, below every row,
+        // for the same reason as [open]: with a range at only one end SQLite
+        // may walk the table by id instead.
+        final lower = low == null
+            ? ' AND timestamp > ?'
+            : ' AND timestamp > ? AND $bucket >= ?';
+        final lowerArgs = <Object?>[
+          if (low == null) -open,
+          if (low != null) ...[low - minuteMs, low],
+        ];
+        page = await _db.rawQuery(
+          'SELECT $bucket AS timestamp, device_id AS device_id, '
+          '${_minuteExportColumns()} '
+          'FROM ${Db.tableHistory} WHERE $where$upper$lower '
+          'GROUP BY $groupBy '
+          'ORDER BY timestamp DESC, device_id DESC',
+          [...args, ...upperArgs, ...lowerArgs],
+        );
+        // Fewer than N rows were left, so this page took all of them.
+        if (low == null) exhausted = true;
+        beforeBucket = low;
+      } else {
+        // `timestamp <= ?` repeats half of the OR so the index can seek to
+        // the cursor; the OR alone would make SQLite walk every row already
+        // written to find it — the cost this replaces.
+        page = await _db.query(
+          Db.tableHistory,
+          where: '$where AND timestamp <= ? AND (timestamp < ? OR id < ?)',
+          whereArgs: <Object?>[...args, afterTs, afterTs, afterId],
+          orderBy: 'timestamp DESC, id DESC',
+          limit: pageSize,
+        );
+        if (page.length < pageSize) exhausted = true;
+        if (page.isNotEmpty) {
+          afterTs = (page.last['timestamp'] as num).toInt();
+          afterId = (page.last['id'] as num).toInt();
+        }
+      }
+      // Rows deleted under us: a per-second page that comes back empty has
+      // nothing after it, and an empty run of minutes is skipped — the edge
+      // still moved, so this cannot spin.
+      if (page.isEmpty) continue;
       final rows = <List<Object?>>[];
       for (final m in page) {
         final id = m['device_id'] as String?;
