@@ -550,7 +550,10 @@ class _RootShellState extends State<RootShell> {
   // [_visibleTabs], so `indexOf` returns -1 and [NavigationBar]'s constructor
   // assert fires. See [_visibleTabs].
   _Tab _tab = _Tab.home;
-  int _historyEpoch = 0; // bumped on each switch to 歷史 to force a reload
+  // Bumped on each switch to 歷史 to force a reload. Since the 2026-12-24
+  // review the screen is not mounted at all on other tabs, so this is what
+  // still remounts it when 歷史 is tapped while already showing.
+  int _historyEpoch = 0;
 
   /// The settings, captured in [initState] so [dispose] can detach the listener
   /// without touching a possibly-deactivated element tree — the same shape
@@ -1187,8 +1190,21 @@ class _RootShellState extends State<RootShell> {
               ),
               // Re-keyed on each switch to 歷史 so it reloads the latest
               // records.
+              //
+              // 🔴 And MOUNTED only while 歷史 is the selected tab (2026-12-24
+              // review) — the home slot's trade above, made for every visit
+              // rather than for a mode change. Offstage it kept building and
+              // laying out its list of up to [kHistoryRowCap] rows whenever a
+              // controller it depends on notified, and `TelemetryController`
+              // notifies on every frame. Staying mounted bought nothing: the
+              // re-key throws the state away on the way back in anyway, and
+              // none of it (range, picked unit, scroll offset) is persisted.
+              // An export already under way does not need the screen either —
+              // `exportHistoryCsv` captures everything before its first await.
               LandscapeMaxWidth(
-                child: HistoryScreen(key: ValueKey(_historyEpoch)),
+                child: _tab == _Tab.history
+                    ? HistoryScreen(key: ValueKey(_historyEpoch))
+                    : const SizedBox.shrink(),
               ),
               LandscapeMaxWidth(
                 child: SettingsScreen(

@@ -363,11 +363,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tempUnit = context.watch<SettingsController>().tempUnit;
-    final tele = context.watch<TelemetryController>();
+    // 🔴 `select`, not `watch` (2026-12-24 review). `TelemetryController`
+    // notifies on EVERY frame, and the session's unit is all this screen takes
+    // from it — a value that changes on connect and disconnect. A `watch` here
+    // rebuilt the chart and the whole list (up to [kHistoryRowCap] rows, built
+    // eagerly) several times a second for a number that had not moved.
+    final recordingId = context.select<TelemetryController, String?>(
+        (t) => t.recordingDeviceId);
     final devices = context.watch<DeviceController>();
     // For the class of the unit currently on the link — a never-named unit has
-    // no stored class, and the current column is class-gated.
-    final conn = context.watch<ConnectionController>();
+    // no stored class, and the current column is class-gated. Selected for the
+    // same reason as the session id above: it is the only field read.
+    final liveClass = context.select<ConnectionController, ProductClass>(
+        (c) => c.resolvedClass);
     // Watched, not read: a fact learned mid-connection (the `0x10` byte for a
     // unit nobody named) has to reach the rows already on screen — that is the
     // whole of design 0057 G2 for the live case.
@@ -394,8 +402,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final chartClass = _chartDeviceClass(
       devices,
       facts: facts,
-      liveDeviceId: tele.recordingDeviceId,
-      liveClass: conn.resolvedClass,
+      liveDeviceId: recordingId,
+      liveClass: liveClass,
     );
     final framing = historyChartFraming(l10n, _sel,
         deviceClass: chartClass, series: _series);
@@ -508,8 +516,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 deviceClass: _chartDeviceClass(
                                   devices,
                                   facts: facts,
-                                  liveDeviceId: tele.recordingDeviceId,
-                                  liveClass: conn.resolvedClass,
+                                  liveDeviceId: recordingId,
+                                  liveClass: liveClass,
                                 ),
                                 title: deviceLabelFor(
                                   devices,
@@ -568,8 +576,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     devices,
                                     r.deviceId,
                                     facts: facts,
-                                    liveDeviceId: tele.recordingDeviceId,
-                                    liveClass: conn.resolvedClass,
+                                    liveDeviceId: recordingId,
+                                    liveClass: liveClass,
                                   ),
                                   ov: ov,
                                   uv: uv,
@@ -583,8 +591,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                   devices,
                                   r.deviceId,
                                   facts: facts,
-                                  liveDeviceId: tele.recordingDeviceId,
-                                  liveClass: conn.resolvedClass,
+                                  liveDeviceId: recordingId,
+                                  liveClass: liveClass,
                                 ),
                               ),
                           ],

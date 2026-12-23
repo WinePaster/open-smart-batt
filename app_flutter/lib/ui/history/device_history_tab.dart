@@ -33,6 +33,10 @@
 /// 2. 🔴 **It never `watch`es [TelemetryController].** Everything it needs from
 ///    there is a one-shot call; watching would subscribe it to a notify that
 ///    fires on every telemetry sample — ~4.7 Hz on a live link.
+///    🔴 2026-12-24 review: this line was false from design 0080 P2 until
+///    then — `watchAlertThresholds` below `watch`ed the controller on this
+///    widget's behalf. It now `select`s only the session's unit and the
+///    sample's device-type byte, so the line holds again; keep it that way.
 ///
 /// ## What it still does NOT take from the History tab (§3.2.3)
 ///

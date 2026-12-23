@@ -168,15 +168,14 @@ ProductClass alertWireClassFor(
 /// [watchAlertThresholds] — a screen calls both and gets one consistent answer
 /// because both read the same frame's values.
 ProductClass watchAlertWireClass(BuildContext context, String? deviceId) {
-  final tele = context.watch<TelemetryController>();
-  final conn = context.watch<ConnectionController>();
+  final live = _selectLiveInputs(context);
   return alertWireClassFor(
     context.watch<DeviceController>(),
     deviceId,
     facts: context.watch<DeviceFactsController?>(),
-    liveSample: tele.sample,
-    liveDeviceId: tele.recordingDeviceId,
-    liveClass: conn.resolvedClass,
+    liveSample: live.sample,
+    liveDeviceId: live.deviceId,
+    liveClass: live.liveClass,
   );
 }
 
@@ -206,15 +205,48 @@ bool alertVoltageWatched(ProductClass wireClass) =>
 /// ⚠️ Callers already inside a `watch<TelemetryController>()` — the three
 /// protection bodies — pay nothing extra for this; provider deduplicates the
 /// dependency.
+///
+/// 🔵 **2026-12-24 review: "watches" now means `select`s the three inputs the
+/// resolution actually reads** — see [_selectLiveInputs]. It used to `watch`
+/// the whole [TelemetryController], which notifies on every frame, so every
+/// caller that had no telemetry dependency of its own (the History tab's list,
+/// the device page's history tab, the alert-settings entry row) rebuilt at
+/// telemetry rate for an answer that changes on connect, disconnect and the
+/// first device-type byte.
 AlertThresholds watchAlertThresholds(BuildContext context, String? deviceId) {
-  final tele = context.watch<TelemetryController>();
-  final conn = context.watch<ConnectionController>();
+  final live = _selectLiveInputs(context);
   return alertThresholdsFor(
     context.watch<DeviceController>(),
     deviceId,
     facts: context.watch<DeviceFactsController?>(),
-    liveSample: tele.sample,
-    liveDeviceId: tele.recordingDeviceId,
-    liveClass: conn.resolvedClass,
+    liveSample: live.sample,
+    liveDeviceId: live.deviceId,
+    liveClass: live.liveClass,
+  );
+}
+
+/// The live inputs of [watchAlertThresholds] / [watchAlertWireClass], with a
+/// dependency on exactly the fields the resolution reads (2026-12-24 review).
+///
+/// From the sample only [TelemetrySample.deviceType] is consulted (design
+/// 0098 — see [alertThresholdsFor] and [alertWireClassFor]), so the
+/// subscription is on that byte plus the session's unit, and the sample handed
+/// on is read without listening. Both come from the same controller at the
+/// same moment, so the sample passed is the one whose byte was selected.
+///
+/// ⚠️ If the resolution ever starts reading another field of the sample, that
+/// field has to join the selected record, or the screen will draw a stale
+/// answer until something else happens to rebuild it.
+({TelemetrySample sample, String? deviceId, ProductClass liveClass})
+    _selectLiveInputs(BuildContext context) {
+  context.select<TelemetryController, (int?, String?)>(
+      (t) => (t.sample.deviceType, t.recordingDeviceId));
+  final liveClass = context.select<ConnectionController, ProductClass>(
+      (c) => c.resolvedClass);
+  final tele = context.read<TelemetryController>();
+  return (
+    sample: tele.sample,
+    deviceId: tele.recordingDeviceId,
+    liveClass: liveClass,
   );
 }

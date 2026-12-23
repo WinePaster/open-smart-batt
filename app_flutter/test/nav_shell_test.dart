@@ -140,14 +140,20 @@ void main() {
       reason: 'the label order IS the IndexedStack order (design 0046 §3.1)',
     );
 
-    // …and the four bodies exist, so the order above is not describing an
-    // empty stack. `skipOffstage: false` because an IndexedStack keeps the
+    // …and the bodies exist, so the order above is not describing an empty
+    // stack. `skipOffstage: false` because an IndexedStack keeps the
     // unselected pages MOUNTED but offstage — which is the very reason gate
     // condition 3 has to be told which tab is showing.
     expect(find.byType(HomePage, skipOffstage: false), findsOneWidget);
     expect(find.byType(DevicesPage, skipOffstage: false), findsOneWidget);
-    expect(find.byType(HistoryScreen, skipOffstage: false), findsOneWidget);
     expect(find.byType(SettingsScreen, skipOffstage: false), findsOneWidget);
+    // 🔴 Except History (2026-12-24 review): its SLOT is in the stack, its
+    // screen only while it is the selected tab — see N3 and
+    // `history_rebuild_test.dart`.
+    expect(find.byType(HistoryScreen, skipOffstage: false), findsNothing);
+    final stack = tester.widget<IndexedStack>(find.byType(IndexedStack));
+    expect(stack.children, hasLength(4),
+        reason: 'the slot stays even while its content is not mounted');
 
     expect(tester.takeException(), isNull);
   });
@@ -173,7 +179,9 @@ void main() {
           find.byType(HistoryScreen, skipOffstage: false),
         ).key;
 
-    final first = historyKey();
+    // 🔵 2026-12-24 review: not mounted until the tab is chosen, so the first
+    // visit is a mount rather than a re-key.
+    expect(find.byType(HistoryScreen, skipOffstage: false), findsNothing);
 
     await tester.tap(find.byIcon(Icons.history_outlined));
     await tester.pump();
@@ -183,17 +191,27 @@ void main() {
     // pending at teardown.
     await drain(tester);
     final second = historyKey();
-    expect(second, isNot(first),
-        reason: 'the epoch key is what forces the reload; it was compared '
+    expect(find.byType(HistoryScreen), findsOneWidget,
+        reason: 'the History tab shows the History screen; it was compared '
             'against the enum VALUE, not an index, and the enum just grew');
 
-    // Leaving and coming back bumps it again — the reload is per visit.
+    // Leaving unmounts it; coming back mounts a fresh one under a new key —
+    // the reload is per visit.
     await tester.tap(find.byIcon(Icons.dashboard_outlined));
     await tester.pump();
+    expect(find.byType(HistoryScreen, skipOffstage: false), findsNothing);
     await tester.tap(find.byIcon(Icons.history_outlined));
     await tester.pump();
     await drain(tester);
-    expect(historyKey(), isNot(second));
+    final third = historyKey();
+    expect(third, isNot(second));
+
+    // Tapping 歷史 while it is already showing still reloads it: the epoch key
+    // is the only thing that can remount a screen that never left the tree.
+    await tester.tap(find.byIcon(Icons.history));
+    await tester.pump();
+    await drain(tester);
+    expect(historyKey(), isNot(third));
   });
 
   // ==========================================================================
