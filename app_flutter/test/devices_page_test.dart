@@ -1,6 +1,6 @@
 // The devices tab (design 0046 §4.1 N4–N6, §4.2 T-new-6).
 //
-// 🔑 N4 IS THE CLOSING ARGUMENT FOR FB `2026.08.02/004`. The reporter (林陳裕)
+// 🔑 N4 IS THE CLOSING ARGUMENT FOR FB `2026.08.02/004`. The reporter
 // said switching devices "跳回主頁面 3～4 秒，以為藍牙斷線". Nothing was wrong
 // with the link: the device-list SHEET popped itself the instant a connect
 // returned, which put the dashboard's empty state on screen for the several
@@ -14,7 +14,7 @@
 // adding a `Navigator.pop()` back for a reason that looks good locally.
 //
 // 🔴 OVERTURNED IN PART, 2026-08-21 — FB-92 / pro design 0075, owner's ruling
-// (§8 Q1–Q5). Everything above is kept word for word: the harm 林陳裕 reported
+// (§8 Q1–Q5). Everything above is kept word for word: the harm the reporter described
 // is real, the measurement is real, and R22 still governs `_disconnect`. What
 // the owner ruled (Q1) is that R22's sentence 「UI 留在裝置頁」 carries two
 // readings it never separated, and the NARROW one is the rule — do not drop the
@@ -419,7 +419,7 @@ void main() {
   //     expect(find.text('Connected'), findsOneWidget);
   //   });
   //
-  // 🔑 WHY THE ABSENCE STOPPED BEING THE RIGHT CRITERION. 林陳裕's report was
+  // 🔑 WHY THE ABSENCE STOPPED BEING THE RIGHT CRITERION. The report was
   // 「切換裝置會先跳回主頁面 3～4 秒，以為藍牙斷線」 — and every word of the
   // damage is in the SECOND half. The sheet did not merely move him; it moved
   // him to the dashboard's empty state and left him there for the 3.1–5.3 s

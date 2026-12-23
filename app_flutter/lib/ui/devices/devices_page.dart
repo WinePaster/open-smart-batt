@@ -35,7 +35,7 @@
 ///
 /// ## Why this is a TAB and no longer a bottom sheet
 ///
-/// FB `2026.08.02/004` (林陳裕): "切換裝置會先跳回主頁面 3～4 秒，以為藍牙斷線".
+/// FB `2026.08.02/004`: "切換裝置會先跳回主頁面 3～4 秒，以為藍牙斷線".
 /// The sheet popped itself the moment a connect returned, which dropped the user
 /// onto the dashboard's empty state for the 3.1–5.3 s (independently measured
 /// median 4.97 s) a device switch takes. Nothing was wrong with the link; the UI
@@ -354,7 +354,7 @@ class _DevicesPageState extends State<DevicesPage>
   // on this page", and 0075 §2 found that sentence carries two readings that
   // the original ruling never separated. The owner picked the NARROW one: what
   // R22 forbids is dropping the user onto a screen that cannot show them the
-  // connect is still happening. FB `2026.08.02/004` (林陳裕) is that screen —
+  // connect is still happening. FB `2026.08.02/004` is that screen —
   // the sheet popped on the `await` and left the dashboard's EMPTY STATE up for
   // the 3.1–5.3 s a switch takes, which is indistinguishable from a dead link.
   //
