@@ -150,6 +150,8 @@ void main() {
         (l10n.settingsAllowLandscapeLabel, l10n.settingsAllowLandscapeInfo),
         (l10n.settingsRetentionLabel, l10n.settingsRetentionInfo),
         (l10n.settingsRawPacketLogLabel, l10n.settingsRawPacketLogInfo),
+        // review Q11: the row under the raw-log row has one too.
+        (l10n.settingsShowMarkBarLabel, l10n.settingsShowMarkBarInfo),
       ]) {
         final row = find.ancestor(
             of: find.textContaining(label, findRichText: true),

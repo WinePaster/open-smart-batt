@@ -1808,6 +1808,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRawPacketLogSub => '記錄原始封包供回報問題；含裝置藍牙位址。';
 
   @override
+  String get settingsShowMarkBarLabel => '顯示標記列';
+
+  @override
+  String get settingsShowMarkBarSub => '在裝置頁底部顯示「標記你正在做的事」';
+
+  @override
+  String get settingsShowMarkBarInfo =>
+      '協助解讀裝置時用：在裝置頁點一下標記，告訴 App 你這時在做什麼（例如開始充電、接上負載），標記會和原始封包一起存進診斷日誌。一般使用不需要開。只在「記錄原始藍牙封包」開著時能用。';
+
+  @override
+  String get settingsShowMarkBarNeedsRawLog => '要先開啟「記錄原始藍牙封包」才能用。';
+
+  @override
   String get settingsLogMaxSizeLabel => '日誌容量上限';
 
   @override

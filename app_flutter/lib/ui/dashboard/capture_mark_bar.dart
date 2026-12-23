@@ -14,6 +14,19 @@
 /// with nothing, and a user who taps a button believing their ground truth was
 /// captured — when it was not — produces mislabelled data, which is worse than
 /// no data.
+///
+/// 🔵 AND only while 「顯示標記列」 is on (Owner ruling 2026-12-24, review
+/// Q11). The raw-log gate used to double as "this person is helping with the
+/// research"; schema v32 turned the raw log on for everyone, so it no longer
+/// says that, and every owner had this bar pinned under the last card. The new
+/// switch (Settings → 診斷／開發者, default off) is the "helping" half; the
+/// raw-log half above is unchanged and is NOT overridden by it.
+///
+/// ⚠️ There is deliberately no "guided capture in progress" exception. The
+/// guided run (`ui/diagnostics/capture_wizard.dart`) is a non-dismissible
+/// dialog opened from Settings that writes its own marks (`mark:` /
+/// `mark_end:` per step); the dashboard is not on screen while it runs, so a
+/// bar shown "during the wizard" would be shown to nobody.
 library;
 
 import 'package:flutter/material.dart';
@@ -87,6 +100,10 @@ class _CaptureMarkBarState extends State<CaptureMarkBar> {
     final logging =
         context.select<SettingsController, bool>((s) => s.rawPacketLog);
     if (!logging) return const SizedBox.shrink();
+    // review Q11: asked for, not implied by the raw log (see the file header).
+    final wanted =
+        context.select<SettingsController, bool>((s) => s.showMarkBar);
+    if (!wanted) return const SizedBox.shrink();
     final online = context.select<ConnectionController, bool>((c) => c.isOnline);
     if (!online) return const SizedBox.shrink();
 

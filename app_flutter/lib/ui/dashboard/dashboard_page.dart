@@ -97,7 +97,8 @@ class DashboardPage extends StatelessWidget {
         Expanded(child: DashboardRouter(deviceId: deviceId)),
         // Renders only while raw packet logging is on: it stamps user-supplied
         // ground truth into the capture, and a mark with no packets beside it
-        // correlates with nothing. Rationale for the gate is in the widget.
+        // correlates with nothing. And only while 「顯示標記列」 is on (review
+        // Q11, default off). Rationale for both gates is in the widget.
         if (src == null) const CaptureMarkBar(),
       ],
     );

@@ -99,6 +99,10 @@ class SettingsController extends ChangeNotifier {
   String? get homeLayout => _settings.homeLayout;
   RetentionPolicy get retention => _settings.retention;
   bool get rawPacketLog => _settings.rawPacketLog;
+
+  /// The STORED 「顯示標記列」 switch (review Q11). Whether the bar actually
+  /// shows also needs [rawPacketLog] — see [AppSettings.showMarkBar].
+  bool get showMarkBar => _settings.showMarkBar;
   int get logMaxBytes => _settings.logMaxBytes;
   int? get logTrimBudget => _settings.logTrimBudget;
 
@@ -314,6 +318,8 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setRawPacketLog(bool v) =>
       update(_settings.copyWith(rawPacketLog: v));
+  Future<void> setShowMarkBar(bool v) =>
+      update(_settings.copyWith(showMarkBar: v));
   Future<void> setLogMaxBytes(int v) =>
       update(_settings.copyWith(logMaxBytes: v));
 

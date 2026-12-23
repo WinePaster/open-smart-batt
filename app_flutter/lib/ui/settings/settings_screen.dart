@@ -1585,6 +1585,25 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
               onChanged: s.setRawPacketLog,
             ),
           ),
+          // Owner ruling 2026-12-24 (review Q11): the device page's mark bar
+          // is opt-in, default off. Directly under the raw-log row because it
+          // depends on it — a mark with no packets beside it correlates with
+          // nothing (`capture_mark_bar.dart`). With the raw log off the row
+          // keeps showing the STORED switch, cannot be flipped, and its sub
+          // line says why — the multi-link row's shape: a greyed switch under
+          // its usual caption reads as broken.
+          SettingsRow(
+            label: l10n.settingsShowMarkBarLabel,
+            sub: s.rawPacketLog
+                ? l10n.settingsShowMarkBarSub
+                : l10n.settingsShowMarkBarNeedsRawLog,
+            info: l10n.settingsShowMarkBarInfo,
+            subHighlight: !s.rawPacketLog,
+            trailing: _Toggle(
+              value: s.showMarkBar,
+              onChanged: s.rawPacketLog ? s.setShowMarkBar : null,
+            ),
+          ),
           SettingsRow(
             label: l10n.settingsLogMaxSizeLabel,
             sub: l10n.settingsLogMaxSizeSub,

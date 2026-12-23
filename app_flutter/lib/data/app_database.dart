@@ -606,7 +606,22 @@ class Db {
   ///
   /// CLAIMING A NUMBER: 33 follows 32 in the same session (2026-11-25); no ref
   /// of either repo held a number above 32.
-  static const int schemaVersion = 33;
+  ///
+  /// v34 — two owner rulings of 2026-12-24 (review Q11 and Q2), one bump.
+  ///
+  ///   settings.show_mark_bar  INTEGER NOT NULL DEFAULT 0 — 「顯示標記列」
+  ///     (review Q11). The device page's mark bar used to follow the raw
+  ///     packet log alone, and v32 turned that log on for everyone — so every
+  ///     owner got a research tool pinned under their readings. It now needs
+  ///     this switch as well. DEFAULT 0 for upgrades AND new installs: the
+  ///     ruling is "off for everyone", and unlike v28 there is no earlier
+  ///     choice to preserve — nobody was ever offered this switch.
+  ///
+  /// CLAIMING A NUMBER: 34 was taken after reading `schemaVersion` out of
+  /// every local and remote ref of the public (247 refs) and pro (40 refs)
+  /// repos on 2026-12-24 — the highest anywhere was 33 (and the two sibling
+  /// review worktrees' working trees were also at 33).
+  static const int schemaVersion = 34;
 
   /// On-disk database file name (lives under the platform databases dir).
   static const String fileName = 'open_smart_batt.db';
@@ -1315,6 +1330,18 @@ class AppDatabase {
         );
       }
     }
+    if (from < 34) {
+      // 顯示標記列 — see [Db.schemaVersion] v34. DEFAULT 0: off for every
+      // existing row, which is the ruling. Guarded for the same
+      // rolled-back-fixture reason as v30.
+      final cols = await db.rawQuery('PRAGMA table_info(${Db.tableSettings})');
+      if (!cols.any((r) => r['name'] == 'show_mark_bar')) {
+        await db.execute(
+          'ALTER TABLE ${Db.tableSettings} ADD COLUMN '
+          'show_mark_bar INTEGER NOT NULL DEFAULT 0',
+        );
+      }
+    }
   }
 
   /// design 0106's tables, written ONCE and used by both [_createStatements]
@@ -1484,6 +1511,7 @@ class AppDatabase {
       temp_unit TEXT NOT NULL DEFAULT 'celsius',
       auto_log INTEGER NOT NULL DEFAULT 1,
       raw_packet_log INTEGER NOT NULL DEFAULT 0,
+      show_mark_bar INTEGER NOT NULL DEFAULT 0,
       retention TEXT NOT NULL DEFAULT 'forever',
       log_max_bytes INTEGER NOT NULL DEFAULT ${20 * 1024 * 1024},
       speed_detection INTEGER NOT NULL DEFAULT 0,

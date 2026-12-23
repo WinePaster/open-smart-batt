@@ -3110,6 +3110,30 @@ abstract class AppLocalizations {
   /// **'Logs raw packets for bug reports; includes the device\'s Bluetooth address.'**
   String get settingsRawPacketLogSub;
 
+  /// Review Q11 (owner ruling 2026-12-24). Settings → Diagnostics switch, default off. The device page's “Mark what you are doing” bar (captureMarkHeading) shows only while this AND raw packet logging are on.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the marking bar'**
+  String get settingsShowMarkBarLabel;
+
+  /// No description provided for @settingsShowMarkBarSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows “Mark what you are doing” at the bottom of the device page'**
+  String get settingsShowMarkBarSub;
+
+  /// No description provided for @settingsShowMarkBarInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'For helping to decode a device: tap a mark on the device page to tell the app what you are doing right then (say, starting to charge or connecting a load), and it is saved in the diagnostic log next to the raw packets. Not needed for everyday use. Works only while “Log raw Bluetooth packets” is on.'**
+  String get settingsShowMarkBarInfo;
+
+  /// Replaces settingsShowMarkBarSub while raw packet logging is off; the switch is then disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on “Log raw Bluetooth packets” first to use this.'**
+  String get settingsShowMarkBarNeedsRawLog;
+
   /// No description provided for @settingsLogMaxSizeLabel.
   ///
   /// In en, this message translates to:

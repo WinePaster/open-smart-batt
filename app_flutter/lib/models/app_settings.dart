@@ -437,6 +437,18 @@ class AppSettings {
   /// ruling 2026-11-25) — see `Db.schemaVersion` v32 in `app_database.dart`.
   final bool rawPacketLog;
 
+  /// 「顯示標記列」 — the device page's 「標記你正在做的事」 bar (schema v34).
+  /// DEFAULT false, for new installs and upgrades alike.
+  ///
+  /// Owner ruling 2026-12-24 (review Q11). The bar was gated on [rawPacketLog]
+  /// alone, on the premise that a phone logging raw packets belongs to someone
+  /// helping with the research. v32 made that log ON for everyone, so the
+  /// premise went and every owner got the bar. It now needs BOTH: this switch,
+  /// and [rawPacketLog] — the second half is the bar's own invariant (a mark
+  /// with no packets beside it correlates with nothing; see
+  /// `capture_mark_bar.dart`) and is not relaxed by turning this on.
+  final bool showMarkBar;
+
   /// Diagnostic log size cap (bytes) before rotation, or
   /// [unlimitedLogBytes] for no rotation at all.
   final int logMaxBytes;
@@ -517,6 +529,7 @@ class AppSettings {
     // upgrade from re-deciding for somebody.
     this.retention = RetentionPolicy.days90,
     this.rawPacketLog = true,
+    this.showMarkBar = false,
     this.logMaxBytes = defaultLogMaxBytes,
     // 🔴 design 0080 Q4. See [alertsEnabled] — and note that `fromMap` reads a
     // pre-v22 row as OFF too, so a new install and an upgraded one agree.
@@ -567,6 +580,7 @@ class AppSettings {
     bool clearHomeLayout = false,
     RetentionPolicy? retention,
     bool? rawPacketLog,
+    bool? showMarkBar,
     int? logMaxBytes,
     // design 0080 §3.6. No `clearX` flags: all four are non-nullable, so there
     // is no "never answered" state to express — see [alertsEnabled] for why the
@@ -603,6 +617,7 @@ class AppSettings {
         homeLayout: clearHomeLayout ? null : (homeLayout ?? this.homeLayout),
         retention: retention ?? this.retention,
         rawPacketLog: rawPacketLog ?? this.rawPacketLog,
+        showMarkBar: showMarkBar ?? this.showMarkBar,
         logMaxBytes: logMaxBytes ?? this.logMaxBytes,
         alertsEnabled: alertsEnabled ?? this.alertsEnabled,
         alertSustainSec: alertSustainSec ?? this.alertSustainSec,
@@ -669,6 +684,7 @@ class AppSettings {
         'home_layout': homeLayout,
         'retention': retention.name,
         'raw_packet_log': rawPacketLog ? 1 : 0,
+        'show_mark_bar': showMarkBar ? 1 : 0,
         'log_max_bytes': logMaxBytes,
         // schema v22 (design 0080). All four written on every save — the
         // INSERT OR REPLACE warning at the head of this map applies to them like
@@ -759,6 +775,12 @@ class AppSettings {
           orElse: () => RetentionPolicy.forever,
         ),
         rawPacketLog: (m['raw_packet_log'] as num?)?.toInt() == 1,
+        // A pre-v34 row has no column: off, which is the ruling. Type-checked
+        // rather than cast, `allowLandscape`'s rule.
+        showMarkBar: switch (m['show_mark_bar']) {
+          final num v => v.toInt() == 1,
+          _ => false,
+        },
         logMaxBytes: _normaliseLogMaxBytes((m['log_max_bytes'] as num?)?.toInt()),
         // 🔴 `== 1`, NOT `!= 0`, and it is the same distinction v13 and
         // `speed_detection` turn on: a pre-v22 row has no such column (NULL) and

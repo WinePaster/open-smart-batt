@@ -1933,6 +1933,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Logs raw packets for bug reports; includes the device\'s Bluetooth address.';
 
   @override
+  String get settingsShowMarkBarLabel => 'Show the marking bar';
+
+  @override
+  String get settingsShowMarkBarSub =>
+      'Shows “Mark what you are doing” at the bottom of the device page';
+
+  @override
+  String get settingsShowMarkBarInfo =>
+      'For helping to decode a device: tap a mark on the device page to tell the app what you are doing right then (say, starting to charge or connecting a load), and it is saved in the diagnostic log next to the raw packets. Not needed for everyday use. Works only while “Log raw Bluetooth packets” is on.';
+
+  @override
+  String get settingsShowMarkBarNeedsRawLog =>
+      'Turn on “Log raw Bluetooth packets” first to use this.';
+
+  @override
   String get settingsLogMaxSizeLabel => 'Log size limit';
 
   @override

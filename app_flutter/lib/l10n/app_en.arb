@@ -1455,6 +1455,16 @@
     "description": "design 0114. Opened from the ⓘ on the settingsRawPacketLogSub settings row; the row keeps the one-line settingsRawPacketLogSub."
   },
   "settingsRawPacketLogSub": "Logs raw packets for bug reports; includes the device's Bluetooth address.",
+  "settingsShowMarkBarLabel": "Show the marking bar",
+  "@settingsShowMarkBarLabel": {
+    "description": "Review Q11 (owner ruling 2026-12-24). Settings → Diagnostics switch, default off. The device page's “Mark what you are doing” bar (captureMarkHeading) shows only while this AND raw packet logging are on."
+  },
+  "settingsShowMarkBarSub": "Shows “Mark what you are doing” at the bottom of the device page",
+  "settingsShowMarkBarInfo": "For helping to decode a device: tap a mark on the device page to tell the app what you are doing right then (say, starting to charge or connecting a load), and it is saved in the diagnostic log next to the raw packets. Not needed for everyday use. Works only while “Log raw Bluetooth packets” is on.",
+  "settingsShowMarkBarNeedsRawLog": "Turn on “Log raw Bluetooth packets” first to use this.",
+  "@settingsShowMarkBarNeedsRawLog": {
+    "description": "Replaces settingsShowMarkBarSub while raw packet logging is off; the switch is then disabled."
+  },
   "settingsLogMaxSizeLabel": "Log size limit",
   "settingsLogMaxSizeSub": "Automatically rotates and overwrites when exceeded",
   "settingsLogMaxUnlimited": "Unlimited",
