@@ -69,6 +69,27 @@ class _FakeBle extends BleService {
   }
 }
 
+/// A controller whose per-second read always fails, standing in for a
+/// database error under the sheet.
+class _FailingSecondsController extends TelemetryController {
+  _FailingSecondsController(
+    super.ble, {
+    required super.settings,
+    required super.history,
+    required super.logs,
+    super.session,
+    super.appBuild,
+  });
+
+  @override
+  Future<List<HistoryListRow>> historySecondsInWindow({
+    required DateTime from,
+    int windowMs = 60000,
+    String? deviceId,
+  }) =>
+      Future<List<HistoryListRow>>.error(StateError('database is closed'));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(sqfliteFfiInit);
@@ -298,6 +319,41 @@ void main() {
           reason: 'no second stamps: there are no seconds to stamp');
       // Not blank — R3. The explanation is the content.
       expect(find.byType(HistoryRow), findsNothing);
+    });
+  });
+
+  group('the sheet when the per-second read fails', () {
+    // 2026-12-24 review (DEVHIST-13): a failed query used to fall through to
+    // the empty branch and say "no readings stored for this minute".
+    testWidgets('says the read failed, not that the minute is empty',
+        (tester) async {
+      final tele = _FailingSecondsController(
+        _FakeBle(),
+        settings: SettingsController(SettingsRepo(db.db)),
+        history: history,
+        logs: LogRepo(db.db),
+        session: SessionContext(),
+        appBuild: '0.7.27+26081987',
+      );
+      addTearDown(tele.dispose);
+      final row = (await tester.runAsync(() async {
+        await put(at: minute, bucketS: 1, pvlt: 13.0);
+        return theMinute();
+      }))!;
+      await _pumpSheet(tester, tele, row);
+      await tester.pump();
+
+      final texts = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? '')
+          .join('\n');
+      expect(texts, contains('讀取歷史失敗：'));
+      expect(texts, contains('database is closed'));
+      expect(texts, isNot(contains('這一分鐘沒有任何紀錄')),
+          reason: 'an error is not an empty minute');
+      expect(texts, isNot(contains('記錄到 0 秒')),
+          reason: 'no count can be claimed for a read that failed');
+      expect(find.byType(CircularProgressIndicator), findsNothing);
     });
   });
 

@@ -136,6 +136,12 @@ class _MinuteSecondsSheetState extends State<MinuteSecondsSheet> {
               const SizedBox(height: 6),
               if (snap.connectionState == ConnectionState.waiting)
                 _pending()
+              else if (snap.hasError)
+                // A failed read is not an empty minute. Without this branch
+                // the error fell through to `seconds.isEmpty` and the sheet
+                // said "no readings stored" — unknown shown as zero. Same
+                // message the two History surfaces use for the same failure.
+                _note(l10n.historyLoadFailed('${snap.error}'))
               else ...[
                 // 🔴 The count is the NUMERATOR only — never "40/60". Nothing
                 // in the data says how many seconds this minute SHOULD hold:
