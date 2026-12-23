@@ -421,9 +421,30 @@ class TrendTrackPainter extends CustomPainter {
     tp.paint(canvas, Offset(right - tp.width, centerY - tp.height / 2));
   }
 
+  /// 🔵 2026-12-24 review (DASH-05). This compared `old.track != track`, and
+  /// [TrendTrack] has no value equality while [chartTracksFor] builds new
+  /// tracks on every build — so it was true on every parent rebuild, and every
+  /// plot repainted whether or not anything had changed. It now compares the
+  /// track's fields [paint] reads, the source itself (a frozen snapshot copies
+  /// its source's revision, and a new link's buffer counts from zero), and
+  /// [axisColor], which it never compared.
+  ///
+  /// ⚠️ A field [paint] starts reading has to join [_samePlot].
   @override
   bool shouldRepaint(TrendTrackPainter old) =>
       old.revision != revision ||
-      old.track != track ||
-      old.gridColor != gridColor;
+      !identical(old.buffer, buffer) ||
+      !_samePlot(old.track, track) ||
+      old.gridColor != gridColor ||
+      old.axisColor != axisColor;
+
+  /// The [TrendTrack] fields [paint] reads. Label, unit and direction key are
+  /// drawn by the widgets around the plot; height reaches it as its size.
+  static bool _samePlot(TrendTrack a, TrendTrack b) =>
+      identical(a, b) ||
+      (a.field == b.field &&
+          a.color == b.color &&
+          a.decimals == b.decimals &&
+          a.spanZero == b.spanZero &&
+          a.minSpan == b.minSpan);
 }

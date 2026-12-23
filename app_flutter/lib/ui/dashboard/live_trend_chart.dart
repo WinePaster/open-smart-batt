@@ -8,6 +8,12 @@
 /// repaint that already happens; here the chart listens to the buffer directly
 /// and repaints at its own capped rate.
 ///
+/// 🔴 2026-12-24 review (DASH-05): only half true. The card is built by the
+/// dashboard shell, which rebuilds on every `TelemetryController` notification,
+/// so the chart is rebuilt at that rate too. What keeps that cheap is
+/// [TrendTrackPainter.shouldRepaint]: a rebuild repaints a plot only when its
+/// source, revision, track or colours changed.
+///
 /// 📦 The PICTURE itself now lives in `live_trend_chart_core.dart` (design 0093
 /// §3.1) and is re-exported here, so every existing import of [TrendTrack] keeps
 /// working. This file is one of the core's two shells; the other is
