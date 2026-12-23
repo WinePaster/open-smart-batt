@@ -35,6 +35,8 @@ import 'package:open_smart_batt/data/data.dart';
 import 'package:open_smart_batt/models/models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/recording_db.dart';
+
 const _dir = 'test/goldens/export_paging';
 final bool _update = Platform.environment['EXPORT_PAGING_GOLDEN_UPDATE'] == '1';
 
@@ -201,51 +203,6 @@ void _golden(String name, String text) {
   fail('$name differs from its golden');
 }
 
-/// The [Database] the export sees, recording every read it issues so the test
-/// can ask SQLite how it would run each one. Only the two calls the export
-/// makes are implemented; anything else fails loudly.
-class _RecordingDb implements Database {
-  _RecordingDb(this._inner);
-  final Database _inner;
-  final log = <(String, List<Object?>)>[];
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(String sql,
-      [List<Object?>? arguments]) {
-    log.add((sql, arguments ?? const <Object?>[]));
-    return _inner.rawQuery(sql, arguments);
-  }
-
-  /// Spelled out as the SQL sqflite would build, so the recorded text is the
-  /// statement that actually runs.
-  @override
-  Future<List<Map<String, Object?>>> query(String table,
-      {bool? distinct,
-      List<String>? columns,
-      String? where,
-      List<Object?>? whereArgs,
-      String? groupBy,
-      String? having,
-      String? orderBy,
-      int? limit,
-      int? offset}) {
-    expect(distinct ?? false, isFalse);
-    expect(columns, isNull);
-    expect(groupBy, isNull);
-    expect(having, isNull);
-    final sql = StringBuffer('SELECT * FROM $table');
-    if (where != null) sql.write(' WHERE $where');
-    if (orderBy != null) sql.write(' ORDER BY $orderBy');
-    if (limit != null) sql.write(' LIMIT $limit');
-    if (offset != null) sql.write(' OFFSET $offset');
-    return rawQuery(sql.toString(), whereArgs);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('${invocation.memberName}');
-}
-
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -301,7 +258,7 @@ void main() {
     for (final g in HistoryGranularity.values) {
       for (final c in _cases) {
         test('${g.name} ${c.name}', () async {
-          final rec = _RecordingDb(appDb.db);
+          final rec = RecordingDb(appDb.db);
           await _export(_repo(rec, 7), c, g);
           final pages = rec.log.where((q) => q.$1.contains('ORDER BY')).toList();
           expect(pages.length, greaterThan(2), reason: 'the fixture must page');
@@ -315,14 +272,15 @@ void main() {
             final plan =
                 await appDb.db.rawQuery('EXPLAIN QUERY PLAN $sql', args);
             final detail = plan.map((r) => r['detail'] as String).toList();
-            // ⚠️ The rebound unit's `device_id IN (…)` is the exception: two
-            // ids cannot come out of one index already in timestamp order, so
-            // SQLite sorts what is left below the cursor on every page. Rare
-            // (only a unit that changed id), and no worse than before.
-            if (c.name == 'rebound') continue;
             expect(detail.first, matches(rangeSeek), reason: '$sql\n$detail');
+            // ⚠️ The rebound unit's `device_id IN (…)` is the exception to
+            // "no sort": two ids cannot come out of one index already in
+            // timestamp order, so SQLite sorts what is left below the cursor
+            // on every page. Rare (only a unit that changed id). Until v35
+            // dropped `idx_history_device` it was worse: SQLite seeked that
+            // index by rowid and sorted ALL of the unit's rows on every page.
             final isGroupPage = sql.contains('GROUP BY');
-            if (!isGroupPage) {
+            if (!isGroupPage && c.name != 'rebound') {
               expect(detail, isNot(contains('USE TEMP B-TREE FOR ORDER BY')),
                   reason: '$sql\n$detail');
             }

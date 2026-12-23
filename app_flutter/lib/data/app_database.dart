@@ -631,7 +631,22 @@ class Db {
   /// every local and remote ref of the public (247 refs) and pro (40 refs)
   /// repos on 2026-12-24 — the highest anywhere was 33 (and the two sibling
   /// review worktrees' working trees were also at 33).
-  static const int schemaVersion = 34;
+  ///
+  /// v35 — `idx_history_device` dropped (2026-12-24 review, DATA-08). It
+  /// indexed `history (device_id)`, which is the left prefix of v17's
+  /// `idx_history_device_ts (device_id, timestamp)`: every lookup it served,
+  /// the composite serves, so it only cost a third index b-tree on every row
+  /// written (about 40–50 B a row with iOS's 36-character ids). Before the
+  /// drop, `schema_v35_test` compared SQLite's plan for every history query
+  /// that filters on `device_id`, with and without it; each one that used it
+  /// moved to the composite, none gained a full scan or a temporary b-tree.
+  /// No column change. A build at v34 or older refuses to open a v35 file
+  /// ([DatabaseDowngradeException]), as for every bump.
+  ///
+  /// CLAIMING A NUMBER: 35 was taken after reading `schemaVersion` out of
+  /// every ref of this repository and of its downstream edition on
+  /// 2026-12-24 — the highest anywhere was 34.
+  static const int schemaVersion = 35;
 
   /// On-disk database file name (lives under the platform databases dir).
   static const String fileName = 'open_smart_batt.db';
@@ -889,6 +904,7 @@ class AppDatabase {
       await db.execute(
         'ALTER TABLE ${Db.tableDiagLog} ADD COLUMN session_id INTEGER',
       );
+      // Dropped again by v35: `idx_history_device_ts` (v17) covers it.
       await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_history_device ON ${Db.tableHistory} (device_id)',
       );
@@ -1359,6 +1375,11 @@ class AppDatabase {
         await db.execute(stmt);
       }
     }
+    if (from < 35) {
+      // See [Db.schemaVersion] v35. `IF EXISTS`: a file that never had it (or
+      // a fixture rebuilt from a current database) upgrades the same way.
+      await db.execute('DROP INDEX IF EXISTS idx_history_device');
+    }
   }
 
   /// review Q2's table (v34), written ONCE and used by both
@@ -1485,12 +1506,12 @@ class AppDatabase {
     )
     ''',
     'CREATE INDEX idx_history_ts ON ${Db.tableHistory} (timestamp)',
-    'CREATE INDEX idx_history_device ON ${Db.tableHistory} (device_id)',
     // design 0061 T5 / design 0030 K2. Every read this feature adds is scoped
     // to one device and then to a time range — `WHERE device_id = ? AND
-    // timestamp >= ?` — and neither single-column index above can serve both
-    // halves. It has been a "should" since design 0030; at 60x the row count it
-    // stops being one.
+    // timestamp >= ?` — and neither single-column index (the one above, and
+    // `idx_history_device` until v35 dropped it) can serve both halves. It
+    // has been a "should" since design 0030; at 60x the row count it stops
+    // being one. Since v35 it is also THE `device_id` index.
     //
     // ⚠️ It does NOT rescue the bucketing itself: `GROUP BY timestamp / ?` is an
     // expression, and no index on `timestamp` can be used for it. This index

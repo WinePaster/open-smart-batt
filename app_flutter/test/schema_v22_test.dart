@@ -474,13 +474,14 @@ void main() {
         // 搜尋訊號門檻). Moved to 31 on 2026-11-17 (settings.conn_priority,
         // 連線節奏 remembered). Moved to 34 on 2026-12-24 (review Q11 —
         // `settings.show_mark_bar` — and, in the same bump, review Q2's
-        // `capacitor_self_check` table).
+        // `capacitor_self_check` table). Moved to 35 on 2026-12-24 (review
+        // DATA-08 — `idx_history_device` dropped).
         //
         // ⚠️ v24 adds no column, so the parity cases above it stay green
         // whatever it does — this pin and `schema_v24_test.dart` are the only
         // two places that would notice it going missing. v25 DOES add a table,
         // so the parity cases cover it.
-        expect(Db.schemaVersion, 34);
+        expect(Db.schemaVersion, 35);
       }
     });
   });

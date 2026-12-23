@@ -101,6 +101,84 @@ Future<Set<String>> _columnSpecsOf(Database db, String table) async {
   };
 }
 
+/// The v1 schema — the first release's `_createStatements`, written out BY HAND
+/// from commit `3c1d72e` (schema version 1), indexes included. The oldest file
+/// [AppDatabase.open] still has to upgrade.
+const List<String> _v1Schema = <String>[
+  '''
+  CREATE TABLE history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp INTEGER NOT NULL,
+    pvlt REAL, svlt REAL, ampere REAL, temperature INTEGER,
+    dvol1 REAL, dvol2 REAL, dvol3 REAL, dvol4 REAL,
+    soh INTEGER, mode INTEGER, twf INTEGER, serial TEXT
+  )''',
+  'CREATE INDEX idx_history_ts ON history (timestamp)',
+  '''
+  CREATE TABLE saved_devices (
+    id TEXT PRIMARY KEY,
+    alias TEXT NOT NULL DEFAULT '',
+    last_seen INTEGER,
+    last_value REAL
+  )''',
+  '''
+  CREATE TABLE settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    auto_reconnect INTEGER NOT NULL DEFAULT 1,
+    poll_interval_ms INTEGER NOT NULL DEFAULT 1000,
+    background_keep_alive INTEGER NOT NULL DEFAULT 0,
+    dark_theme INTEGER NOT NULL DEFAULT 1,
+    lang TEXT NOT NULL DEFAULT 'zhHant',
+    temp_unit TEXT NOT NULL DEFAULT 'celsius',
+    auto_log INTEGER NOT NULL DEFAULT 1,
+    raw_packet_log INTEGER NOT NULL DEFAULT 0,
+    log_max_bytes INTEGER NOT NULL DEFAULT 5242880
+  )''',
+  '''
+  CREATE TABLE diag_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp INTEGER NOT NULL,
+    direction TEXT NOT NULL,
+    hex TEXT NOT NULL,
+    note TEXT
+  )''',
+  'CREATE INDEX idx_diag_log_ts ON diag_log (timestamp)',
+];
+
+/// Every index of every table: name, owning table, uniqueness, origin,
+/// partial-ness, its key columns in order (with sort order and collation), and
+/// its `CREATE` text with whitespace collapsed. The text is kept because it is
+/// the definition; the whitespace is collapsed because SQLite stores what was
+/// typed, and two spellings of one index are the same index. Automatic indexes
+/// (`sqlite_autoindex_*`, from PRIMARY KEY / UNIQUE) have no text and are
+/// compared by the rest.
+Future<Set<String>> _indexSpecsOf(dynamic db) async {
+  final tables = await db.rawQuery("SELECT name FROM sqlite_master "
+      "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+  final out = <String>{};
+  for (final t in tables) {
+    final table = t['name'] as String;
+    final list = await db.rawQuery('PRAGMA index_list($table)');
+    for (final ix in list) {
+      final name = ix['name'] as String;
+      final cols = await db.rawQuery('PRAGMA index_xinfo($name)');
+      final key = [
+        for (final c in cols)
+          if (c['key'] == 1) '${c['name']} desc=${c['desc']} ${c['coll']}'
+      ];
+      final sql = await db.rawQuery(
+          'SELECT sql FROM sqlite_master WHERE type = ? AND name = ?',
+          ['index', name]);
+      final text = (sql.single['sql'] as String?)
+          ?.replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      out.add('$table/$name unique=${ix['unique']} origin=${ix['origin']} '
+          'partial=${ix['partial']} key=$key sql=$text');
+    }
+  }
+  return out;
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -269,6 +347,43 @@ void main() {
     test('history', () => expectSameColumns('history'));
     test('saved_devices', () => expectSameColumns('saved_devices'));
     test('diag_log', () => expectSameColumns('diag_log'));
+
+    // 2026-12-24 review (DATA-14, the part DATA-08 needs). The cases above
+    // compare COLUMNS of four tables; an index added to — or dropped from —
+    // only one of the two paths went unnoticed everywhere except
+    // `schema_v17_test`, which compares the NAMES of `history`'s indexes from
+    // v11. This compares every index of every table, by name AND definition,
+    // from the oldest schema a user can still be on: v1.
+    test('indexes: a v1 file upgraded to today has exactly a fresh install\'s',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('osb_v1_indexes');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = p.join(dir.path, 'v1.db');
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            for (final stmt in _v1Schema) {
+              await db.execute(stmt);
+            }
+          },
+        ),
+      );
+      await legacy.close();
+      final upgraded =
+          await AppDatabase.open(path: path, factory: databaseFactoryFfi);
+      addTearDown(upgraded.close);
+      final fresh = await AppDatabase.open(
+          path: p.join(dir.path, 'fresh.db'), factory: databaseFactoryFfi);
+      addTearDown(fresh.close);
+      final want = await _indexSpecsOf(fresh.db);
+      expect(want, isNotEmpty);
+      expect(await _indexSpecsOf(upgraded.db), want,
+          reason: 'an index exists on one path only, or is defined '
+              'differently — one of _createStatements / _onUpgrade was '
+              'edited without the other');
+    });
   });
 
   group('v14 log-budget force-migration', () {
