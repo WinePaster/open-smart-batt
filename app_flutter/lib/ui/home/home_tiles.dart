@@ -498,7 +498,15 @@ class _DeviceTile extends StatelessWidget {
       // (`isOnline && connectedDeviceId == deviceId`).
       // Nullable lookup: subscribe when the shell provides it, never throw
       // when a surface is mounted without it.
-      if (conn.multiLink != null) context.watch<MultiLinkController?>();
+      //
+      // 🔴 `select`, not `watch` (2026-12-24 review, HOME-04). The controller
+      // notifies on every sample of every secondary link, and this card takes
+      // one bit from it: whether ITS unit is live. The reading below follows
+      // the unit's samples for itself.
+      if (conn.multiLink != null) {
+        context.select<MultiLinkController?, bool>(
+            (m) => m?.isOnlineFor(deviceId) ?? false);
+      }
       live = conn.isOnlineFor(deviceId);
     }
     final alias = (saved?.alias.isNotEmpty ?? false)
@@ -612,7 +620,7 @@ class _LiveReading extends StatelessWidget {
       final ml = conn.multiLink;
       final secondary = ml != null &&
           !(conn.isOnline && conn.connectedDeviceId == deviceId)
-          ? (context.watch<MultiLinkController?>() ?? ml).telemetryFor(deviceId)
+          ? _watchSecondaryTelemetry(context, ml, deviceId)
           : null;
       if (secondary != null) {
         tele = secondary;
@@ -641,6 +649,43 @@ class _LiveReading extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A dependency on what the home grid draws of [deviceId]'s SECONDARY link,
+/// and nothing else of [MultiLinkController] (2026-12-24 review, HOME-04).
+///
+/// The controller notifies on every sample of every secondary link, so a
+/// `watch` rebuilt each card — the other units', the offline ones, the phone
+/// modules — once per sample per link. From the controller a tile reads
+/// [MultiLinkController.isOnlineFor] (live or waiting, and through
+/// [ConnectionController.isOnlineFor]) and [MultiLinkController.telemetryFor],
+/// whose only per-sample input is the link's last sample (its trend buffer is
+/// added to at the same moment) — so those two are selected. The sample is
+/// compared by identity: a new object per sample.
+///
+/// Not selected because the tile already depends on them elsewhere: the class
+/// ([MultiLinkController.classFor] reads [DeviceController], which the tile or
+/// its parent watches) and the connection itself ([ConnectionController]).
+///
+/// ⚠️ If a tile starts drawing another per-link fact (paused, stalled, …),
+/// that fact has to join this record, or the tile will draw it stale.
+void _selectUnitLink(BuildContext context, String deviceId) {
+  context.select<MultiLinkController?, (bool, TelemetrySample?)>(
+      (m) => (m?.isOnlineFor(deviceId) ?? false, m?.lastSampleFor(deviceId)));
+}
+
+/// [MultiLinkController.telemetryFor] for [deviceId], with the dependency of
+/// [_selectUnitLink] plus the temperature unit the returned data is converted
+/// with (read from settings at call time).
+CardTelemetry? _watchSecondaryTelemetry(
+  BuildContext context,
+  MultiLinkController ml,
+  String deviceId,
+) {
+  _selectUnitLink(context, deviceId);
+  context.select<SettingsController?, TempUnit?>(
+      (s) => s?.settings.tempUnit);
+  return ml.telemetryFor(deviceId);
 }
 
 /// The last reading, and HOW OLD IT IS — never one without the other.
@@ -824,7 +869,9 @@ class _ModuleTile extends StatelessWidget {
     // design 0103: `isOnlineFor` is the old `isOnline && connectedDeviceId ==
     // id` when no multi-link experiment is bound.
     final ml = conn.multiLink;
-    if (ml != null) context.watch<MultiLinkController?>();
+    // 🔴 Only this tile's own unit (2026-12-24 review, HOME-04) — see
+    // [_selectUnitLink]. A phone module (no unit) takes nothing from it.
+    if (ml != null && id != null) _selectUnitLink(context, id);
     final live = id == null || conn.isOnlineFor(id);
     final onPrimary =
         id == null || (conn.isOnline && conn.connectedDeviceId == id);
@@ -833,7 +880,7 @@ class _ModuleTile extends StatelessWidget {
       card = HomeWaitingTile(module: module);
     } else if (!onPrimary && ml != null) {
       // Live on a SECONDARY link: that link's data, that unit's saved class.
-      final tele = ml.telemetryFor(id);
+      final tele = _watchSecondaryTelemetry(context, ml, id);
       card = (tele == null
               ? null
               : dashboardCardFor(

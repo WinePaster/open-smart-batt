@@ -421,6 +421,15 @@ class MultiLinkController extends ChangeNotifier {
   /// Whether [deviceId]'s secondary link is paused (power bank or demotion).
   bool isPausedFor(String deviceId) => _links[deviceId]?.paused ?? false;
 
+  /// The last sample [deviceId]'s secondary link delivered, or null (no such
+  /// link, or nothing received on it yet).
+  ///
+  /// A new object on every sample, and the only per-sample input of
+  /// [telemetryFor] (its trend buffer is added to at the same moment), so a
+  /// widget can `select` it with [isOnlineFor] to follow exactly one unit's
+  /// link instead of every link's (2026-12-24 review, HOME-04).
+  TelemetrySample? lastSampleFor(String deviceId) => _links[deviceId]?.last;
+
   /// The card data for a live secondary link, or null.
   CardTelemetry? telemetryFor(String deviceId) {
     final l = _links[deviceId];

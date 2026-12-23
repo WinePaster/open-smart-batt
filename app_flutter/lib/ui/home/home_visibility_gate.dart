@@ -3,8 +3,9 @@
 ///
 /// The home page lives in the shell's `IndexedStack`, which BUILDS and LAYS OUT
 /// its hidden children, and a route pushed over the shell keeps the shell's
-/// state. Its tiles `watch` [TelemetryController] (and, in a multi-link build,
-/// [MultiLinkController]), which notify on every sample — so the grid was
+/// state. Its tiles depend on [TelemetryController] (and, in a multi-link
+/// build, on their own unit's part of [MultiLinkController] — HOME-04), which
+/// notify on every sample — so the grid was
 /// rebuilt at telemetry rate behind 裝置 / 歷史 / 設定 and behind the device
 /// page, which draws the same data itself.
 ///
