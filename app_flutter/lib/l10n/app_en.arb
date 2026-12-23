@@ -87,8 +87,9 @@
       }
     }
   },
-  "updateAvailableBody": "Current version v{version}. Go to GitHub to download the latest APK; uninstall the old version first before installing (a different signature prevents overwriting).",
+  "updateAvailableBody": "Current version v{version}. Download the latest APK from GitHub and install it over this one; your history and settings are kept.",
   "@updateAvailableBody": {
+    "description": "Owner ruling 2026-12-24 (review Q4, SET-01). It used to say to uninstall the old version first because of a different signature. False since v0.6.10 (every build is signed with the same release key), and following it wiped history, saved devices and settings. Must not tell anyone to uninstall; test/update_notice_test.dart checks.",
     "placeholders": {
       "version": {
         "type": "String"
@@ -105,6 +106,12 @@
   },
   "updateLaterButton": "Later",
   "updateDownloadButton": "Download",
+  "storeMovedTitle": "New versions now come from Google Play",
+  "storeMovedBody": "This copy was installed from GitHub and will not receive any more updates. Please install new versions from Google Play instead: both are signed with the same key, so installing from Google Play updates this app in place. There is no need to remove it first, and your history and settings are kept.",
+  "@storeMovedBody": {
+    "description": "Owner ruling 2026-12-24 (review Q4, SET-09). Shown on launch, Android side-loaded (GitHub APK) builds only, once per installed version, instead of the GitHub update check — GitHub Releases stopped at v0.7.50. 'Same key' is release.yml's Play AAB step: the Play build and the GitHub APK can update over each other."
+  },
+  "storeMovedOpenButton": "Open Google Play",
   "dashboardDeviceTypeDetected": "Detected: {type}",
   "@dashboardDeviceTypeDetected": {
     "placeholders": {
@@ -1578,6 +1585,11 @@
   "editionCommunity": "Community Edition",
   "editionPro": "Pro",
   "settingsCheckUpdateLabel": "Check for updates",
+  "settingsStoreUpdateLabel": "Update on Google Play",
+  "@settingsStoreUpdateLabel": {
+    "description": "Owner ruling 2026-12-24 (review Q4). Replaces settingsCheckUpdateLabel on side-loaded Android builds: the GitHub check would answer 'up to date' for ever, since GitHub Releases stopped at v0.7.50."
+  },
+  "settingsStoreUpdateSub": "New versions are released only on Google Play",
   "settingsGithubLabel": "GitHub project page",
   "settingsProtocolDocLabel": "Protocol document PROTOCOL.md",
   "settingsCopyrightLabel": "Copyright & disclaimer",

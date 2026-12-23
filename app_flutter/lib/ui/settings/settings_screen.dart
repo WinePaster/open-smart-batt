@@ -10,11 +10,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../alerts/alert_consent_dialog.dart';
@@ -1643,22 +1641,10 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
 class _AboutCard extends StatelessWidget {
   const _AboutCard();
 
-  Future<void> _copy(BuildContext context, String url) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    var opened = false;
-    try {
-      opened = await launchUrl(Uri.parse(url),
-          mode: LaunchMode.externalApplication);
-    } catch (_) {
-      opened = false;
-    }
-    if (!opened) {
-      await Clipboard.setData(ClipboardData(text: url));
-      messenger.showSnackBar(
-          SnackBar(duration: const Duration(milliseconds: 1600), content: Text(l10n.commonOpenBrowserFailed(url))));
-    }
-  }
+  // Shared with the Play listing row and the launch notice (review Q4), so
+  // all three open a URL — and fall back to copying it — the same way.
+  Future<void> _copy(BuildContext context, String url) =>
+      openExternalUrlOrCopy(context, url);
 
   @override
   Widget build(BuildContext context) {
@@ -1695,8 +1681,22 @@ class _AboutCard extends StatelessWidget {
           // design 0092 §8.1: also hidden when the edition has no release
           // channel of its own. The row would otherwise offer a DIFFERENT app
           // as this one's update.
-          if (!Platform.isIOS && config.updateRepo != null)
+          //
+          // Owner ruling 2026-12-24 (review Q4): a build whose channel moved to
+          // Google Play gets a row that opens the listing INSTEAD. The GitHub
+          // check behind 「檢查更新」 would answer "up to date" for ever, since
+          // GitHub Releases stopped at v0.7.50.
+          if (!Platform.isIOS && config.movedToPlayStoreUrl != null)
             SettingsLinkRow(
+              key: const ValueKey('settings-play-update'),
+              icon: Icons.system_update_alt,
+              label: l10n.settingsStoreUpdateLabel,
+              sub: l10n.settingsStoreUpdateSub,
+              onTap: () => _copy(context, config.movedToPlayStoreUrl!),
+            )
+          else if (!Platform.isIOS && config.updateRepo != null)
+            SettingsLinkRow(
+              key: const ValueKey('settings-check-update'),
               icon: Icons.system_update_alt,
               label: l10n.settingsCheckUpdateLabel,
               onTap: () => runUpdateCheck(context, manual: true),

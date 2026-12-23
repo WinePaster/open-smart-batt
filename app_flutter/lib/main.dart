@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -723,12 +722,11 @@ class _RootShellState extends State<RootShell> {
     final launched = await _alerts.takeLaunchPayload();
     if (launched != null && mounted) _openAlertSettings(launched);
     if (!mounted) return;
-    // On-launch update check: Android only. iOS updates arrive via TestFlight /
-    // the App Store; GitHub releases carry only the Android APK, so an in-app
-    // GitHub update prompt on iOS would point at an APK the user cannot install.
-    if (Platform.isAndroid) {
-      await runUpdateCheck(context, manual: false);
-    }
+    // On-launch update step: Android only (iOS updates arrive via TestFlight /
+    // the App Store). Owner ruling 2026-12-24 (review Q4): a side-loaded build
+    // whose config names a Play listing is told to update from Play and never
+    // asks GitHub — `runLaunchUpdateCheck` carries both branches.
+    await runLaunchUpdateCheck(context);
   }
 
   @override

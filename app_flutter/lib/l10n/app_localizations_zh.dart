@@ -142,7 +142,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String updateAvailableBody(String version) {
-    return '目前版本 v$version。前往 GitHub 下載最新版 APK，安裝前請先解除安裝舊版（簽章不同無法直接覆蓋）。';
+    return '目前版本 v$version。前往 GitHub 下載最新版 APK，直接安裝就會覆蓋舊版，歷史紀錄與設定都會保留。';
   }
 
   @override
@@ -155,6 +155,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get updateDownloadButton => '前往下載';
+
+  @override
+  String get storeMovedTitle => '新版改在 Google Play 發布';
+
+  @override
+  String get storeMovedBody =>
+      '這個版本是從 GitHub 安裝的，之後不會再收到更新。請改用 Google Play 安裝新版：兩邊用同一把簽章金鑰，直接安裝就會覆蓋更新，不需要先解除安裝，歷史紀錄與設定都會保留。';
+
+  @override
+  String get storeMovedOpenButton => '前往 Google Play';
 
   @override
   String dashboardDeviceTypeDetected(String type) {
@@ -1966,6 +1976,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCheckUpdateLabel => '檢查更新';
+
+  @override
+  String get settingsStoreUpdateLabel => '前往 Google Play 更新';
+
+  @override
+  String get settingsStoreUpdateSub => '新版只在 Google Play 發布';
 
   @override
   String get settingsGithubLabel => 'GitHub 專案頁面';

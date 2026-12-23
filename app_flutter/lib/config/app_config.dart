@@ -30,6 +30,10 @@ import 'package:open_smart_batt/l10n/app_localizations.dart';
 /// nothing else.
 enum AppEdition { community, pro }
 
+/// The open build's Google Play listing (package `com.winepaster.openSmartBatt`).
+const String kPlayStoreListingUrl =
+    'https://play.google.com/store/apps/details?id=com.winepaster.openSmartBatt';
+
 /// Branding for one edition. Build-time constant — never mutated at runtime.
 @immutable
 class AppConfig {
@@ -39,6 +43,7 @@ class AppConfig {
     required this.projectUrl,
     required this.updateRepo,
     this.wordmark = 'OPENSMARTBATT',
+    this.movedToPlayStoreUrl,
   });
 
   /// What the app calls itself: title bar, export subjects, notification
@@ -76,6 +81,26 @@ class AppConfig {
   /// app over the top of this one (design 0092 §8.1).
   final String? updateRepo;
 
+  /// The Google Play listing this side-load channel's users should update from
+  /// instead — Owner ruling 2026-12-24 (review Q4).
+  ///
+  /// 🔴 Non-null means the GitHub check is NEVER made, on launch or from
+  /// Settings, whatever [updateRepo] says. GitHub Releases stopped at v0.7.50
+  /// (owner rulings 2026-11-11 and 2026-12-01: Android ships through Google
+  /// Play only), so `releases/latest` will answer v0.7.50 for ever and the
+  /// check would tell every side-loaded user they are up to date. Instead the
+  /// launch shows a one-time "new versions are on Google Play" notice and the
+  /// Settings row opens this listing.
+  ///
+  /// Installing from Play over a GitHub APK keeps the data: both are signed
+  /// with the same key since v0.6.10 (`.github/workflows/release.yml`, above
+  /// the Play AAB step). The copy that points here says so, which is only true
+  /// while that stays the case.
+  ///
+  /// Null — the default, so every other edition's `AppConfig(...)` compiles
+  /// unchanged — leaves [updateRepo] in charge exactly as before.
+  final String? movedToPlayStoreUrl;
+
   /// The open build's branding. `bootstrap()`'s default, and the value
   /// [AppConfigScope.of] falls back to when no scope is in the tree — so every
   /// widget test that pumps a screen on its own keeps the open strings.
@@ -84,12 +109,17 @@ class AppConfig {
     edition: AppEdition.community,
     projectUrl: 'https://github.com/WinePaster/open-smart-batt',
     updateRepo: 'WinePaster/open-smart-batt',
+    // Owner ruling 2026-12-24 (review Q4): the side-load channel points at
+    // Play. [updateRepo] stays so the GitHub path keeps its one real config
+    // shape, but this field takes precedence over it.
+    movedToPlayStoreUrl: kPlayStoreListingUrl,
   );
 
   /// The open build as shipped through Google Play: [open] with NO update
   /// check. Play policy forbids an app from updating itself outside Play, and
   /// the GitHub check offers exactly that (download the APK). Store installs
-  /// are updated by the store.
+  /// are updated by the store — which is also why [movedToPlayStoreUrl] is
+  /// null here: telling a Play install to go to Play is noise.
   ///
   /// iOS needs no such variant: the on-launch check and the Settings row are
   /// both already Android-only (`main.dart`, `settings_screen.dart`).

@@ -290,10 +290,10 @@ abstract class AppLocalizations {
   /// **'New version available {tag}'**
   String updateAvailableTitle(String tag);
 
-  /// No description provided for @updateAvailableBody.
+  /// Owner ruling 2026-12-24 (review Q4, SET-01). It used to say to uninstall the old version first because of a different signature. False since v0.6.10 (every build is signed with the same release key), and following it wiped history, saved devices and settings. Must not tell anyone to uninstall; test/update_notice_test.dart checks.
   ///
   /// In en, this message translates to:
-  /// **'Current version v{version}. Go to GitHub to download the latest APK; uninstall the old version first before installing (a different signature prevents overwriting).'**
+  /// **'Current version v{version}. Download the latest APK from GitHub and install it over this one; your history and settings are kept.'**
   String updateAvailableBody(String version);
 
   /// No description provided for @updateAvailableBodyIos.
@@ -313,6 +313,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Download'**
   String get updateDownloadButton;
+
+  /// No description provided for @storeMovedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New versions now come from Google Play'**
+  String get storeMovedTitle;
+
+  /// Owner ruling 2026-12-24 (review Q4, SET-09). Shown on launch, Android side-loaded (GitHub APK) builds only, once per installed version, instead of the GitHub update check — GitHub Releases stopped at v0.7.50. 'Same key' is release.yml's Play AAB step: the Play build and the GitHub APK can update over each other.
+  ///
+  /// In en, this message translates to:
+  /// **'This copy was installed from GitHub and will not receive any more updates. Please install new versions from Google Play instead: both are signed with the same key, so installing from Google Play updates this app in place. There is no need to remove it first, and your history and settings are kept.'**
+  String get storeMovedBody;
+
+  /// No description provided for @storeMovedOpenButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Google Play'**
+  String get storeMovedOpenButton;
 
   /// No description provided for @dashboardDeviceTypeDetected.
   ///
@@ -3397,6 +3415,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check for updates'**
   String get settingsCheckUpdateLabel;
+
+  /// Owner ruling 2026-12-24 (review Q4). Replaces settingsCheckUpdateLabel on side-loaded Android builds: the GitHub check would answer 'up to date' for ever, since GitHub Releases stopped at v0.7.50.
+  ///
+  /// In en, this message translates to:
+  /// **'Update on Google Play'**
+  String get settingsStoreUpdateLabel;
+
+  /// No description provided for @settingsStoreUpdateSub.
+  ///
+  /// In en, this message translates to:
+  /// **'New versions are released only on Google Play'**
+  String get settingsStoreUpdateSub;
 
   /// No description provided for @settingsGithubLabel.
   ///

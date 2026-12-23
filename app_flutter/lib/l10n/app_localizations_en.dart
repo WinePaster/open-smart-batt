@@ -149,7 +149,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String updateAvailableBody(String version) {
-    return 'Current version v$version. Go to GitHub to download the latest APK; uninstall the old version first before installing (a different signature prevents overwriting).';
+    return 'Current version v$version. Download the latest APK from GitHub and install it over this one; your history and settings are kept.';
   }
 
   @override
@@ -162,6 +162,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateDownloadButton => 'Download';
+
+  @override
+  String get storeMovedTitle => 'New versions now come from Google Play';
+
+  @override
+  String get storeMovedBody =>
+      'This copy was installed from GitHub and will not receive any more updates. Please install new versions from Google Play instead: both are signed with the same key, so installing from Google Play updates this app in place. There is no need to remove it first, and your history and settings are kept.';
+
+  @override
+  String get storeMovedOpenButton => 'Open Google Play';
 
   @override
   String dashboardDeviceTypeDetected(String type) {
@@ -2100,6 +2110,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCheckUpdateLabel => 'Check for updates';
+
+  @override
+  String get settingsStoreUpdateLabel => 'Update on Google Play';
+
+  @override
+  String get settingsStoreUpdateSub =>
+      'New versions are released only on Google Play';
 
   @override
   String get settingsGithubLabel => 'GitHub project page';
