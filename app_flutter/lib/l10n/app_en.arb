@@ -404,6 +404,14 @@
       }
     }
   },
+  "modeTargetChangedSnack": "{action} stopped — the connection changed while it was running, so nothing more was sent. Check the device's status before trying again.",
+  "@modeTargetChangedSnack": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "modeUnchangedRetriedSnack": "{action} sent {count}×, but the device still reports: {status}. It can take a few tries or a reconnect — please try again shortly.",
   "@modeUnchangedRetriedSnack": {
     "placeholders": {

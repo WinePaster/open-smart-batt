@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
+import '../../ble/ble_models.dart' show WriteTargetChanged;
 import '../../models/models.dart';
 import '../../protocol/protocol.dart';
 import '../../state/state.dart';
@@ -258,6 +259,12 @@ enum CapacitorSelfCheckOutcome {
   /// [CapacitorFunctionFlags], whose polarity is not established by our own
   /// captures.
   flagNotBack,
+
+  /// 2026-12-24 review: the primary link stopped being the unit this check was
+  /// for (another unit promoted, or a reconnect) part-way through. Nothing
+  /// more was written or watched, and nothing is recorded about the unit —
+  /// what it did with the writes that had gone out is not known.
+  targetChanged,
 }
 
 /// 檢測電容 — start a real self-check on a super-capacitor (design 0082 Q1).
@@ -345,6 +352,9 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
   if (!await ensurePrimaryFor(context, action: 'capacitor-self-check')) return CapacitorSelfCheckOutcome.notSent;
   if (!context.mounted) return CapacitorSelfCheckOutcome.notSent;
   final conn = context.read<ConnectionController>();
+  // 2026-12-24 review: every write and watch below is bound to this unit —
+  // see [sendModeWithAuthPlan]'s `target`.
+  final target = conn.captureModeWriteTarget();
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   // 🔑 Read BEFORE the dialog, not after it. This is the reference the unlock
@@ -444,6 +454,34 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
     return CapacitorSelfCheckOutcome.notSent;
   }
 
+  try {
+    return await _selfCheckBoundTo(
+        conn, tele, messenger, l10n, plan, target, unit, backToBaseline);
+  } on WriteTargetChanged {
+    conn.noteDetailEvent('self-check: stopped reason=target-changed',
+        deviceId: target.deviceId);
+    messenger.showSnackBar(SnackBar(
+      duration: const Duration(milliseconds: 5200),
+      content:
+          Text(l10n.modeTargetChangedSnack(l10n.controlDetectCapacitor)),
+    ));
+    return CapacitorSelfCheckOutcome.targetChanged;
+  }
+}
+
+/// [capacitorSelfCheck] from its first write on, every step bound to
+/// [target]: throws [WriteTargetChanged] the moment the link is another unit.
+Future<CapacitorSelfCheckOutcome> _selfCheckBoundTo(
+  ConnectionController conn,
+  TelemetryController tele,
+  ScaffoldMessengerState messenger,
+  AppLocalizations l10n,
+  List<AuthCredentials> plan,
+  ModeWriteTarget target,
+  String? unit,
+  bool Function() backToBaseline,
+) async {
+  void check() => conn.checkModeWriteTarget(target, step: 'watch');
   var entered = false;
   AuthCredentials? enteredWith;
   for (final creds in plan) {
@@ -454,14 +492,17 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
       // and only then send the mode write.
       // A standalone auth is a credential check, not a state change — the same
       // frame the engineering app sends before every mode write.
-      await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum);
-      await conn.pollAuth();
+      await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum, target: target);
+      await conn.pollAuth(target: target);
       await Future<void>.delayed(_selfCheckAuthLead);
-      await conn.capacitorSelfCheck(cb: creds.cb, pwSum: creds.pwSum);
+      await conn.capacitorSelfCheck(
+          cb: creds.cb, pwSum: creds.pwSum, target: target);
       // The same write ++ read-back pairing the release uses. A lone mode
       // write was measured to be intermittent, and this is a read, so it
       // cannot take the device anywhere.
-      await conn.pollMode();
+      await conn.pollMode(target: target);
+    } on WriteTargetChanged {
+      rethrow;
     } catch (e) {
       messenger.showSnackBar(SnackBar(
         duration: const Duration(milliseconds: 3600),
@@ -476,7 +517,8 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
         (m) =>
             CapacitorStatus.isSelfCheck(m) ||
             CapacitorStatus.isSelfCheckFailed(m),
-        _selfCheckAckWindow);
+        _selfCheckAckWindow,
+        check: check);
     // No reading at all means the link went away: the next credential would
     // only be a write into a dead link. Same stop as [runReleasePlan] on
     // [ModeWatch.linkLost].
@@ -501,7 +543,8 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
       (m) =>
           (m == CapacitorStatus.healthy && backToBaseline()) ||
           CapacitorStatus.isSelfCheckFailed(m),
-      _selfCheckWatchLimit);
+      _selfCheckWatchLimit,
+      check: check);
   // Which of the two halves is still outstanding decides what we say. Read
   // AFTER the wait, so it describes the state we actually gave up in.
   final modeBack = tele.mode == CapacitorStatus.healthy;
@@ -519,7 +562,7 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
   // button, never this path.
   if (outcome == CapacitorSelfCheckOutcome.failed &&
       enteredWith != null &&
-      await _restoreOnce(conn, tele, enteredWith)) {
+      await _restoreOnce(conn, tele, enteredWith, target)) {
     outcome = CapacitorSelfCheckOutcome.failedRestored;
   }
   final failed = outcome == CapacitorSelfCheckOutcome.failed ||
@@ -556,23 +599,32 @@ Future<CapacitorSelfCheckOutcome> capacitorSelfCheck(
 /// ⛔ Callers gate on [CapacitorStatus.isSelfCheckFailed] — never on a unit
 /// in self-check (`0x06`): the 2026-08-28 reason (we do not know what `0x05`
 /// does to a check in progress) still holds there.
-Future<bool> _restoreOnce(
-    ConnectionController conn, TelemetryController tele, AuthCredentials creds) async {
+///
+/// Bound to [target] like every mode write: [WriteTargetChanged] is passed
+/// up, never folded into "false" (that would say the unit did not respond).
+Future<bool> _restoreOnce(ConnectionController conn, TelemetryController tele,
+    AuthCredentials creds, ModeWriteTarget target) async {
   if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) return false;
+  void check() => conn.checkModeWriteTarget(target, step: 'watch');
   try {
-    await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum);
-    await conn.pollAuth();
+    await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum, target: target);
+    await conn.pollAuth(target: target);
     await Future<void>.delayed(_selfCheckAuthLead);
+    check(); // the reading below must still be this unit's
     if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) {
       return tele.mode == CapacitorStatus.healthy;
     }
-    await conn.capacitorRestoreOutput(cb: creds.cb, pwSum: creds.pwSum);
-    await conn.pollMode();
+    await conn.capacitorRestoreOutput(
+        cb: creds.cb, pwSum: creds.pwSum, target: target);
+    await conn.pollMode(target: target);
+  } on WriteTargetChanged {
+    rethrow;
   } catch (_) {
     return false;
   }
   return _waitFor(
-      tele, (m) => m == CapacitorStatus.healthy, _selfCheckAckWindow);
+      tele, (m) => m == CapacitorStatus.healthy, _selfCheckAckWindow,
+      check: check);
 }
 
 /// 恢復電容輸出 — case B of the owner's 2026-11-10 ruling: a unit found
@@ -586,6 +638,7 @@ Future<bool> capacitorRestoreOutput(
   if (!await ensurePrimaryFor(context, action: 'capacitor-restore-output')) return false;
   if (!context.mounted) return false;
   final conn = context.read<ConnectionController>();
+  final target = conn.captureModeWriteTarget(); // 2026-12-24 review
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   if (!CapacitorStatus.isSelfCheckFailed(tele.mode)) return false;
@@ -626,9 +679,20 @@ Future<bool> capacitorRestoreOutput(
     return false;
   }
   var ok = false;
-  for (final creds in plan) {
-    ok = await _restoreOnce(conn, tele, creds);
-    if (ok || tele.mode == null) break;
+  try {
+    for (final creds in plan) {
+      ok = await _restoreOnce(conn, tele, creds, target);
+      if (ok || tele.mode == null) break;
+    }
+  } on WriteTargetChanged {
+    conn.noteDetailEvent('capacitor-restore: stopped reason=target-changed',
+        deviceId: target.deviceId);
+    messenger.showSnackBar(SnackBar(
+      duration: const Duration(milliseconds: 5200),
+      content: Text(
+          l10n.modeTargetChangedSnack(l10n.controlRestoreCapacitorOutput)),
+    ));
+    return false;
   }
   messenger.showSnackBar(SnackBar(
     duration: const Duration(milliseconds: 4200),
@@ -652,14 +716,20 @@ Future<bool> capacitorRestoreOutput(
 /// wrote nothing" is checkable without spending the give-up window in real
 /// seconds. Same reason `AlertEvaluator` and `connection_controller`'s
 /// autoConnect deadline read it.
+///
+/// [check] runs before every reading and may throw — the flows pass their
+/// [ModeWriteTarget] check, since `tele` follows whatever the primary is.
 Future<bool> _waitFor(
-    TelemetryController tele, bool Function(int?) test, Duration window) async {
+    TelemetryController tele, bool Function(int?) test, Duration window,
+    {void Function()? check}) async {
   const step = Duration(milliseconds: 500);
   final deadline = clock.now().add(window);
   while (clock.now().isBefore(deadline)) {
+    check?.call();
     if (test(tele.mode)) return true;
     await Future<void>.delayed(step);
   }
+  check?.call();
   return test(tele.mode);
 }
 
@@ -877,6 +947,10 @@ Future<void> releaseCutOff(
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'release-cut-off')) return;
   if (!context.mounted) return;
+  // 2026-12-24 review: the unit this press is for, taken after the hand-over
+  // and before the confirmation, so the confirmation is bound to it too.
+  final target =
+      context.read<ConnectionController>().captureModeWriteTarget();
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonReleaseCutOff;
   final before = tele.mode;
@@ -918,6 +992,7 @@ Future<void> releaseCutOff(
     action: action,
     before: before,
     failedSnack: l10n.releaseFailedSnack,
+    target: target,
     reason: protectionCut ? 'uv-output-cut' : null,
     watch: protectionCut
         ? () => watchOutputRestored(() => tele.svlt, _releaseWindow)
@@ -951,6 +1026,13 @@ Future<void> releaseCutOff(
 /// [linkLostSnack] overrides the generic "couldn't confirm" text: after a
 /// cut-off the honest next step is different (the pack may already be cut off
 /// and stays so across a disconnect — reconnect and release).
+///
+/// [target] (2026-12-24 review): the unit the user pressed for, taken by the
+/// caller before its confirmation ([ConnectionController
+/// .captureModeWriteTarget]); omitted, it is taken here. Every write and every
+/// watch reading of the plan is bound to it: if the primary link stops being
+/// that unit (another unit promoted, a reconnect), nothing more is sent, the
+/// plan stops, and the user is told so — never "done" about the wrong unit.
 Future<void> sendModeWithAuthPlan(
   BuildContext context,
   TelemetryController tele, {
@@ -961,10 +1043,12 @@ Future<void> sendModeWithAuthPlan(
   String? linkLostSnack,
   String? reason,
   Future<ModeWatch> Function()? watch,
+  ModeWriteTarget? target,
 }) async {
   final conn = context.read<ConnectionController>();
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final bound = target ?? conn.captureModeWriteTarget();
   var plan = releaseAuthPlan(tele.dealerCode);
   var source = 'auto';
   if (plan == null) {
@@ -1007,17 +1091,29 @@ Future<void> sendModeWithAuthPlan(
         conn.noteDetailEvent('mode-write: send mode=$modeHex '
             'cred=${plan!.indexOf(creds) + 1}/${plan.length} try=$tries');
         if (!identical(authed, creds)) {
-          await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum);
-          await conn.pollAuth();
+          await conn.sendAuth(cb: creds.cb, pwSum: creds.pwSum, target: bound);
+          await conn.pollAuth(target: bound);
           await Future<void>.delayed(_selfCheckAuthLead);
           authed = creds;
         }
-        await conn.switchMode(mode, cb: creds.cb, pwSum: creds.pwSum);
-        await conn.pollMode(); // 0x23 read-back — match the eng-app pairing
+        await conn.switchMode(mode,
+            cb: creds.cb, pwSum: creds.pwSum, target: bound);
+        // 0x23 read-back — match the eng-app pairing
+        await conn.pollMode(target: bound);
       },
-      watch: watch ??
-          () => watchModeAfterWrite(() => tele.mode, before, _releaseWindow,
-              target: modeWriteTargetReading(mode)),
+      // `tele` follows the primary link, so a reading taken after it changed
+      // would be another unit's: each poll checks first, and any watch's
+      // verdict is checked again before it is believed.
+      watch: () async {
+        final result = watch != null
+            ? await watch()
+            : await watchModeAfterWrite(() {
+                conn.checkModeWriteTarget(bound, step: 'watch');
+                return tele.mode;
+              }, before, _releaseWindow, target: modeWriteTargetReading(mode));
+        conn.checkModeWriteTarget(bound, step: 'watch');
+        return result;
+      },
     );
     conn.noteDetailEvent('mode-write: result=${run.result.name} '
         'mode=$modeHex writes=${run.writes} now=${_modeHex(tele.mode)}');
@@ -1030,6 +1126,17 @@ Future<void> sendModeWithAuthPlan(
         ModeWatch.unchanged =>
           l10n.modeUnchangedRetriedSnack(action, run.writes, status),
       }),
+    ));
+  } on WriteTargetChanged {
+    // Not a failure to send: a refusal to send to another unit. Writes before
+    // the change may have landed, so the copy says to look, not "nothing
+    // happened".
+    conn.noteDetailEvent(
+        'mode-write: stopped mode=$modeHex after=$tries reason=target-changed',
+        deviceId: bound.deviceId);
+    messenger.showSnackBar(SnackBar(
+      duration: const Duration(milliseconds: 5200),
+      content: Text(l10n.modeTargetChangedSnack(action)),
     ));
   } catch (e) {
     conn.noteDetailEvent('mode-write: failed mode=$modeHex after=$tries '
@@ -1091,6 +1198,10 @@ Future<void> cutOff(BuildContext context, TelemetryController tele) async {
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'cut-off')) return;
   if (!context.mounted) return;
+  // 2026-12-24 review: the unit this press is for, taken after the hand-over
+  // and before the confirmation, so the confirmation is bound to it too.
+  final target =
+      context.read<ConnectionController>().captureModeWriteTarget();
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonCutOffAction;
   final before = tele.mode;
@@ -1130,6 +1241,7 @@ Future<void> cutOff(BuildContext context, TelemetryController tele) async {
     action: action,
     before: before,
     failedSnack: l10n.cutOffFailedSnack,
+    target: target,
     linkLostSnack: l10n.cutOffLinkLostSnack,
   );
 }
@@ -1156,6 +1268,10 @@ Future<void> antiTheft(BuildContext context, TelemetryController tele) async {
   // handed over to the primary first — writes go through the primary only.
   if (!await ensurePrimaryFor(context, action: 'anti-theft')) return;
   if (!context.mounted) return;
+  // 2026-12-24 review: the unit this press is for, taken after the hand-over
+  // and before the confirmation, so the confirmation is bound to it too.
+  final target =
+      context.read<ConnectionController>().captureModeWriteTarget();
   final l10n = AppLocalizations.of(context);
   final action = l10n.commonLockAction;
   final before = tele.mode;
@@ -1194,6 +1310,7 @@ Future<void> antiTheft(BuildContext context, TelemetryController tele) async {
     action: action,
     before: before,
     failedSnack: l10n.lockFailedSnack,
+    target: target,
     linkLostSnack: l10n.lockLinkLostSnack,
   );
 }

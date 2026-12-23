@@ -568,6 +568,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String modeTargetChangedSnack(String action) {
+    return '$action已停止 —— 進行中連線有變動，後面的指令都沒有送出。請先查看裝置狀態再重試。';
+  }
+
+  @override
   String modeUnchangedRetriedSnack(String action, int count, String status) {
     return '已送出$action共 $count 次，裝置仍回報：$status。有時需多試幾次或重新連線後才生效，請稍後再試。';
   }

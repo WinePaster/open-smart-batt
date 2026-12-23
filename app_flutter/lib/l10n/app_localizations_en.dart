@@ -589,6 +589,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modeTargetChangedSnack(String action) {
+    return '$action stopped — the connection changed while it was running, so nothing more was sent. Check the device\'s status before trying again.';
+  }
+
+  @override
   String modeUnchangedRetriedSnack(String action, int count, String status) {
     return '$action sent $count×, but the device still reports: $status. It can take a few tries or a reconnect — please try again shortly.';
   }

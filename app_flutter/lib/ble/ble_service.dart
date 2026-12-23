@@ -2102,10 +2102,30 @@ class BleService {
   /// auth) is proven safe", which was wrong twice over: the release writes
   /// `0x00`, and `0x06` is a super-capacitor's self-check. Corrected
   /// 2026-08-28 with the rest of that misread (see [ModeArg.capacitorSelfCheck]).
+  ///
+  /// [expectDeviceId]: see [_refuseUnlessLinkedTo]. Omitted, nothing changes.
   Future<void> switchMode(int mode,
-      {required int cb, required int pwSum}) async {
+      {required int cb, required int pwSum, String? expectDeviceId}) async {
     final creds = AuthCredentials(cb: cb, pwSum: pwSum);
+    _refuseUnlessLinkedTo(expectDeviceId);
     await writeCommand(_commands.switchMode(mode, creds));
+  }
+
+  /// 2026-12-24 review: when [expectDeviceId] is given and the current link is
+  /// not that unit, log one line and throw [WriteTargetChanged] — nothing is
+  /// written.
+  ///
+  /// The command methods take no link: they write to [_current] as it is at
+  /// the moment of the call, so a flow that spans seconds (auth, a 2 s lead,
+  /// the mode write, its read-back) would follow a change of primary link
+  /// onto another unit. This is the check at the lowest layer that knows the
+  /// link. It runs in the same synchronous step as [writeCommand]'s choice of
+  /// link — nothing awaits in between — so the unit checked is the unit
+  /// written to.
+  void _refuseUnlessLinkedTo(String? expectDeviceId) {
+    if (expectDeviceId == null || connectedDeviceId == expectDeviceId) return;
+    _emitEvent('write refused: target changed', link: _current);
+    throw const WriteTargetChanged();
   }
 
   /// Write the mode sub-frame alone, without auth (design 0099 P3: moved from
@@ -2114,16 +2134,26 @@ class BleService {
   Future<void> modeSet(int mode) => writeCommand(_commands.modeSet(mode));
 
   /// Write the `0x23` read-back poll (design 0099 P3: moved from
-  /// `ConnectionController.pollMode`).
-  Future<void> modeReadBack() => writeCommand(_commands.modeReadBack());
+  /// `ConnectionController.pollMode`). [expectDeviceId]: see [switchMode].
+  Future<void> modeReadBack({String? expectDeviceId}) async {
+    _refuseUnlessLinkedTo(expectDeviceId);
+    await writeCommand(_commands.modeReadBack());
+  }
 
   /// Write the `0x2A` read-back poll (see `ConnectionController.pollAuth`).
-  Future<void> authReadBack() => writeCommand(_commands.readBack(Commands.auth));
+  /// [expectDeviceId]: see [switchMode].
+  Future<void> authReadBack({String? expectDeviceId}) async {
+    _refuseUnlessLinkedTo(expectDeviceId);
+    await writeCommand(_commands.readBack(Commands.auth));
+  }
 
   /// Verify-auth standalone (live HCI capture): the 9-byte auth frame
   /// the reference app sends ~2 s before a bundled mode+auth.
-  Future<void> sendAuth({required int cb, required int pwSum}) async {
+  /// [expectDeviceId]: see [switchMode].
+  Future<void> sendAuth(
+      {required int cb, required int pwSum, String? expectDeviceId}) async {
     final creds = AuthCredentials(cb: cb, pwSum: pwSum);
+    _refuseUnlessLinkedTo(expectDeviceId);
     await writeCommand(_commands.auth(creds));
   }
 

@@ -166,6 +166,38 @@ class ConnectionError {
   }
 }
 
+/// The unit a mode-write flow is for: the primary link's device id and its
+/// session (one connection) when the flow took it — see
+/// [ConnectionController.captureModeWriteTarget].
+///
+/// 2026-12-24 review: a flow (auth, its read-back, a 2 s lead, the mode write,
+/// its read-back, a 3 s watch, retries) runs for up to ~20 s and every write
+/// used to go to whatever the primary link was at that moment. Passing this as
+/// `target` makes each step refuse instead. The session is part of it so that
+/// a reconnect to the SAME unit mid-flow also stops the flow: the standalone
+/// auth the flow sent belonged to the connection that dropped.
+@immutable
+class ModeWriteTarget {
+  const ModeWriteTarget._(this.deviceId, this.sessionId);
+
+  /// The primary link's device id when the target was taken. Null only when
+  /// no link reports one (test transports); the check then requires that
+  /// still to be so.
+  final String? deviceId;
+
+  /// [SessionContext.sessionIdFor] [deviceId] when the target was taken.
+  final int? sessionId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ModeWriteTarget &&
+      other.deviceId == deviceId &&
+      other.sessionId == sessionId;
+
+  @override
+  int get hashCode => Object.hash(deviceId, sessionId);
+}
+
 /// Live BLE connection + scan state for the UI.
 class ConnectionController extends ChangeNotifier {
   ConnectionController(
@@ -2535,6 +2567,38 @@ class ConnectionController extends ChangeNotifier {
   /// Raw write (Write-Without-Response).
   Future<void> writeCommand(List<int> bytes) => _ble.writeCommand(bytes);
 
+  /// The unit on the primary link now, as a [ModeWriteTarget] for the command
+  /// methods below. A flow takes it once — after any hand-over to the primary,
+  /// before its confirmation — and passes it to every write and watch step.
+  ModeWriteTarget captureModeWriteTarget() {
+    final id = _ble.connectedDeviceId;
+    return ModeWriteTarget._(id, _session.sessionIdFor(id));
+  }
+
+  /// Whether the primary link is still [target]'s unit, on the same
+  /// connection. `_ble.connectedDeviceId`, not [connectedDeviceId]: the
+  /// latter falls back to the id last ASKED for, and a write goes to the link
+  /// actually held.
+  bool isModeWriteTarget(ModeWriteTarget target) {
+    final id = _ble.connectedDeviceId;
+    return id == target.deviceId &&
+        _session.sessionIdFor(id) == target.sessionId;
+  }
+
+  /// Throws [WriteTargetChanged], after one diagnostic line, when [target] is
+  /// given and no longer [isModeWriteTarget]; does nothing otherwise. [step]
+  /// names what was refused (`auth`, `mode`, `watch` …) for that line.
+  ///
+  /// Public so a flow can check between its own steps (the watch reads
+  /// telemetry, not the link); the command methods call it themselves.
+  void checkModeWriteTarget(ModeWriteTarget? target, {required String step}) {
+    if (target == null || isModeWriteTarget(target)) return;
+    // Filed under the unit the flow was FOR: that is whose story this is.
+    _event('write refused: target changed step=$step',
+        deviceId: target.deviceId);
+    throw const WriteTargetChanged();
+  }
+
   /// Release: mode 0x00 (normal) + auth in one 15-byte write.
   ///
   /// 🔴 **Was 0x06 until 2026-07-30.** Labelled captures of two
@@ -2566,13 +2630,24 @@ class ConnectionController extends ChangeNotifier {
   /// state the device now claims; unchanged → say the command went out and the
   /// device did not move. That turns every attempt into evidence, which is the
   /// only way this value gets confirmed at all.
-  Future<void> releaseCutOff({required int cb, required int pwSum}) =>
-      _ble.switchMode(ModeArg.unlock, cb: cb, pwSum: pwSum);
+  ///
+  /// [target] (2026-12-24 review): refuse rather than write to another unit —
+  /// see [checkModeWriteTarget]. Omitted, nothing changes. The same holds for
+  /// every command method below that takes one.
+  Future<void> releaseCutOff(
+      {required int cb, required int pwSum, ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'mode');
+    await _ble.switchMode(ModeArg.unlock,
+        cb: cb, pwSum: pwSum, expectDeviceId: target?.deviceId);
+  }
 
   /// Generic mode switch — caller MUST gate which [mode] codes it sends.
   Future<void> switchMode(int mode,
-          {required int cb, required int pwSum}) =>
-      _ble.switchMode(mode, cb: cb, pwSum: pwSum);
+      {required int cb, required int pwSum, ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'mode');
+    await _ble.switchMode(mode,
+        cb: cb, pwSum: pwSum, expectDeviceId: target?.deviceId);
+  }
 
   /// Start a super-capacitor's self-check: `0x23` <- `0x06` bundled with auth,
   /// in one 15-byte write (design 0082 Q1 / Q4).
@@ -2597,15 +2672,23 @@ class ConnectionController extends ChangeNotifier {
   /// first (analysis 2026.11.10-002 §8). The bundled auth keeps direction byte
   /// `0x01` — that is what the engineering app put on the wire in every
   /// accepted self-check; the `0x00` variant came from the consumer app only.
-  Future<void> capacitorSelfCheck({required int cb, required int pwSum}) =>
-      _ble.switchMode(ModeArg.capacitorSelfCheck, cb: cb, pwSum: pwSum);
+  Future<void> capacitorSelfCheck(
+      {required int cb, required int pwSum, ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'mode');
+    await _ble.switchMode(ModeArg.capacitorSelfCheck,
+        cb: cb, pwSum: pwSum, expectDeviceId: target?.deviceId);
+  }
 
   /// Write a super-capacitor back to normal (`0x23` <- `0x05` bundled with
   /// auth). ONLY for a unit reporting a failed self-check — see
   /// [ModeArg.capacitorNormal] for the rule and `capacitorRestoreOutput` in
   /// `ui/dashboard/status_controls_shared.dart` for the gate.
-  Future<void> capacitorRestoreOutput({required int cb, required int pwSum}) =>
-      _ble.switchMode(ModeArg.capacitorNormal, cb: cb, pwSum: pwSum);
+  Future<void> capacitorRestoreOutput(
+      {required int cb, required int pwSum, ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'mode');
+    await _ble.switchMode(ModeArg.capacitorNormal,
+        cb: cb, pwSum: pwSum, expectDeviceId: target?.deviceId);
+  }
 
   /// The last self-check outcome this phone saw, per unit — what the app
   /// remembers about a unit's checks.
@@ -2723,17 +2806,27 @@ class ConnectionController extends ChangeNotifier {
   /// capture); a lone mode+auth write was observed to be intermittent
   /// (FB 2026.08.04/003), so [releaseCutOff] now pairs each write with this poll
   /// to match the known-good sequence (design 0036 §10).
-  Future<void> pollMode() => _ble.modeReadBack();
+  Future<void> pollMode({ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'mode-read');
+    await _ble.modeReadBack(expectDeviceId: target?.deviceId);
+  }
 
   /// Standalone verify-auth (9-byte auth frame).
-  Future<void> sendAuth({required int cb, required int pwSum}) =>
-      _ble.sendAuth(cb: cb, pwSum: pwSum);
+  Future<void> sendAuth(
+      {required int cb, required int pwSum, ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'auth');
+    await _ble.sendAuth(
+        cb: cb, pwSum: pwSum, expectDeviceId: target?.deviceId);
+  }
 
   /// Read back `0x2A` (`b82a01009326`) — the engineering app sends this right
   /// after its standalone auth; the unit answers `b82a01010092` (first payload
   /// byte `00`) on every connection in the HCI captures (2026.11.10-002 §8).
   /// A read: it cannot take the device anywhere.
-  Future<void> pollAuth() => _ble.authReadBack();
+  Future<void> pollAuth({ModeWriteTarget? target}) async {
+    checkModeWriteTarget(target, step: 'auth-read');
+    await _ble.authReadBack(expectDeviceId: target?.deviceId);
+  }
 
   // ⛔ `setThresholds` / `setThresholdsRaw` deleted 2026-11-09 (design 0098
   // Q2) — this app never writes `0x2B`. See `BleService`.

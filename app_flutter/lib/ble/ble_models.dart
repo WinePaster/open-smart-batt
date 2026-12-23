@@ -124,6 +124,20 @@ class ProfileWriteRefused implements Exception {
   String toString() => 'ProfileWriteRefused';
 }
 
+/// A write refused because the link it would go to is no longer the unit its
+/// caller bound it to (2026-12-24 review).
+///
+/// A mode-write flow is several writes over many seconds, and each one goes to
+/// whatever the primary link is at that moment. A caller that names its unit
+/// (`expectDeviceId` on the [BleService] command methods, `target` on the
+/// `ConnectionController` ones) gets this instead of a write to another unit.
+/// Nothing was sent by the call that threw.
+class WriteTargetChanged implements Exception {
+  const WriteTargetChanged();
+  @override
+  String toString() => 'WriteTargetChanged';
+}
+
 /// Guards work that spans an `await` against a newer connect superseding it.
 ///
 /// FB-39. `_setupConnection()` reads `_device` once and then

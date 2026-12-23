@@ -1010,6 +1010,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t confirm {action} — the Bluetooth link dropped while waiting for the device to report. Reconnect and check the device status.'**
   String modeLinkLostSnack(String action);
 
+  /// No description provided for @modeTargetChangedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'{action} stopped — the connection changed while it was running, so nothing more was sent. Check the device\'s status before trying again.'**
+  String modeTargetChangedSnack(String action);
+
   /// No description provided for @modeUnchangedRetriedSnack.
   ///
   /// In en, this message translates to:
