@@ -69,6 +69,10 @@
   "navHistory": "History",
   "navSettings": "Settings",
   "disclaimerCommunityEdition": "Community Self-Help Edition · COMMUNITY EDITION",
+  "disclaimerProEdition": "PRO EDITION",
+  "@disclaimerProEdition": {
+    "description": "The edition line under the first-run disclaimer's mark on a pro build (owner ruling 2026-12-24, review Q7). The community build keeps disclaimerCommunityEdition."
+  },
   "disclaimerBodyPara1": "This app is an open-source tool independently developed by the community, based on public reverse-engineering research, communicating over Bluetooth with the RCE smart capacitor/battery you already own.",
   "disclaimerBodyPara2": "This project is NOT an official RCE product and has no affiliation with the manufacturer; it is intended solely for personal, non-commercial use by owners who have purchased the hardware.",
   "disclaimerDoNotRelock": "After clearing the power cut-off, do not re-lock; the device's own over-voltage / under-voltage / over-temperature protections remain active.",

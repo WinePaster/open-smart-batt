@@ -113,6 +113,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get disclaimerCommunityEdition => '社群自救版 · COMMUNITY EDITION';
 
   @override
+  String get disclaimerProEdition => '專業版 · PRO EDITION';
+
+  @override
   String get disclaimerBodyPara1 =>
       '本 App 為社群獨立開發的開源工具，基於公開逆向研究，透過藍牙與您已購買的 RCE 智慧電容／電池通訊。';
 

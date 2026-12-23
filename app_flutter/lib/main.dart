@@ -1438,7 +1438,8 @@ class _BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
           // information the user needs.
           Flexible(
             child: Text(
-              'OPENSMARTBATT',
+              // Owner ruling 2026-12-24 (review Q7): the edition's own mark.
+              AppConfigScope.of(context).wordmark,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1768,6 +1769,10 @@ class _DisclaimerDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Owner ruling 2026-12-24 (review Q7): the mark and the edition line are
+    // the build's own. Both were literals, so a pro build introduced itself
+    // as the community edition on its very first screen.
+    final config = AppConfigScope.of(context);
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
@@ -1789,7 +1794,7 @@ class _DisclaimerDialog extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'OPENSMARTBATT',
+                config.wordmark,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 19,
@@ -1800,7 +1805,10 @@ class _DisclaimerDialog extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                l10n.disclaimerCommunityEdition,
+                switch (config.edition) {
+                  AppEdition.community => l10n.disclaimerCommunityEdition,
+                  AppEdition.pro => l10n.disclaimerProEdition,
+                },
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 10,

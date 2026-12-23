@@ -25,7 +25,9 @@ import 'package:flutter/widgets.dart';
 import 'package:open_smart_batt/l10n/app_localizations.dart';
 
 /// Which edition this build is. Selects the word after the app name in
-/// Settings → 版本 ("社群版" vs "專業版"), and nothing else.
+/// Settings → 版本 ("社群版" vs "專業版") and the edition line under the
+/// first-run disclaimer's mark (owner ruling 2026-12-24, review Q7), and
+/// nothing else.
 enum AppEdition { community, pro }
 
 /// Branding for one edition. Build-time constant — never mutated at runtime.
@@ -36,12 +38,29 @@ class AppConfig {
     required this.edition,
     required this.projectUrl,
     required this.updateRepo,
+    this.wordmark = 'OPENSMARTBATT',
   });
 
   /// What the app calls itself: title bar, export subjects, notification
   /// titles. Keep it SHORT — it is also the home-screen label's sibling, and
   /// iOS truncates around 12 characters.
   final String appName;
+
+  /// The upper-case brand drawn as a mark: the app-bar brand row and the
+  /// first-run disclaimer's heading. Owner ruling 2026-12-24 (review Q7).
+  ///
+  /// 🔴 Its own field, not `appName.toUpperCase()`. The two were literals in
+  /// `main.dart` until then, so the pro build opened on a disclaimer that
+  /// said OPENSMARTBATT over 社群自救版 while its own Settings said 專業版 —
+  /// and the mark is typography, not a name: `OpenSmartBatt` upper-cased is
+  /// the right word only by coincidence, and nothing says another edition's
+  /// mark is its name in capitals.
+  ///
+  /// Optional, defaulting to the open build's mark, so every existing
+  /// `AppConfig(...)` keeps compiling and the open build draws exactly what it
+  /// drew before. Like [appName], keep it short: the app bar ellipsises it
+  /// (FB-108) rather than wrapping.
+  final String wordmark;
 
   /// Community vs pro. See [AppEdition].
   final AppEdition edition;

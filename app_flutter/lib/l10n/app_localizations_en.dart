@@ -118,6 +118,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Community Self-Help Edition · COMMUNITY EDITION';
 
   @override
+  String get disclaimerProEdition => 'PRO EDITION';
+
+  @override
   String get disclaimerBodyPara1 =>
       'This app is an open-source tool independently developed by the community, based on public reverse-engineering research, communicating over Bluetooth with the RCE smart capacitor/battery you already own.';
 

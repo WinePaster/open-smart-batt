@@ -242,6 +242,12 @@ abstract class AppLocalizations {
   /// **'Community Self-Help Edition · COMMUNITY EDITION'**
   String get disclaimerCommunityEdition;
 
+  /// The edition line under the first-run disclaimer's mark on a pro build (owner ruling 2026-12-24, review Q7). The community build keeps disclaimerCommunityEdition.
+  ///
+  /// In en, this message translates to:
+  /// **'PRO EDITION'**
+  String get disclaimerProEdition;
+
   /// No description provided for @disclaimerBodyPara1.
   ///
   /// In en, this message translates to:
