@@ -169,10 +169,11 @@ ProductClass alertWireClassFor(
 /// because both read the same frame's values.
 ProductClass watchAlertWireClass(BuildContext context, String? deviceId) {
   final live = _selectLiveInputs(context);
+  final record = _selectRecordInputs(context, deviceId);
   return alertWireClassFor(
-    context.watch<DeviceController>(),
+    record.devices,
     deviceId,
-    facts: context.watch<DeviceFactsController?>(),
+    facts: record.facts,
     liveSample: live.sample,
     liveDeviceId: live.deviceId,
     liveClass: live.liveClass,
@@ -213,12 +214,18 @@ bool alertVoltageWatched(ProductClass wireClass) =>
 /// the device page's history tab, the alert-settings entry row) rebuilt at
 /// telemetry rate for an answer that changes on connect, disconnect and the
 /// first device-type byte.
+///
+/// 🔵 **Same review, DASH-05: the saved record and the facts cache are
+/// `select`ed too** — see [_selectRecordInputs]. Both controllers notify on
+/// every last-seen refresh, a rename and any other unit's change, and the
+/// protection bodies had no other dependency on either.
 AlertThresholds watchAlertThresholds(BuildContext context, String? deviceId) {
   final live = _selectLiveInputs(context);
+  final record = _selectRecordInputs(context, deviceId);
   return alertThresholdsFor(
-    context.watch<DeviceController>(),
+    record.devices,
     deviceId,
-    facts: context.watch<DeviceFactsController?>(),
+    facts: record.facts,
     liveSample: live.sample,
     liveDeviceId: live.deviceId,
     liveClass: live.liveClass,
@@ -248,5 +255,30 @@ AlertThresholds watchAlertThresholds(BuildContext context, String? deviceId) {
     sample: tele.sample,
     deviceId: tele.recordingDeviceId,
     liveClass: liveClass,
+  );
+}
+
+/// The saved-record inputs of [watchAlertThresholds] / [watchAlertWireClass],
+/// with a dependency on exactly what the resolution reads (2026-12-24 review,
+/// DASH-05).
+///
+/// Of [DeviceController] and [DeviceFactsController] the resolution reads one
+/// thing each, through [deviceClassFor]: [deviceId]'s persisted class
+/// (`deviceFor(id)?.productClass`, `factFor(id)?.productClass`). So that pair
+/// is what is selected, and the controllers handed on are read without
+/// listening.
+///
+/// ⚠️ The same warning as [_selectLiveInputs]: if [deviceClassFor] or the
+/// resolver ever reads another field of either record, it has to join this
+/// pair.
+({DeviceController devices, DeviceFactsController? facts})
+    _selectRecordInputs(BuildContext context, String? deviceId) {
+  context.select<DeviceController, ProductClass?>((d) =>
+      deviceId == null ? null : d.deviceFor(deviceId)?.productClass);
+  context.select<DeviceFactsController?, ProductClass?>(
+      (f) => f?.factFor(deviceId)?.productClass);
+  return (
+    devices: context.read<DeviceController>(),
+    facts: context.read<DeviceFactsController?>(),
   );
 }

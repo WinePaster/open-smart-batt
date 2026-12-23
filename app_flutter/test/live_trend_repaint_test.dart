@@ -17,6 +17,10 @@
 //        disposed).
 //   P4 — reusing them changes no pixel, and every one the chart laid out is
 //        disposed by the time it is gone.
+//   P5 — under a disabled TickerMode (the device page's live tab while its
+//        History tab is shown) the chart's clock stops: no rebuild however
+//        many samples land. Shown again, it draws the newest data at once and
+//        its clock runs again.
 //
 // Paints are counted through the source: [TrendTrackPainter.paint] asks the
 // buffer for its range once per paint and nothing else in the chart does.
@@ -340,5 +344,62 @@ void main() {
       await t.pumpWidget(const SizedBox());
       expect(created.where((tp) => !tp.debugDisposed), isEmpty);
     });
+  });
+
+  testWidgets('P5 — a hidden tab stops the clock; showing it catches up',
+      (t) async {
+    final buffer = seeded();
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    // ONE chart instance, built once: a parent rebuild does not rebuild it, so
+    // whatever it draws after the tab comes back is its own doing.
+    final chart = LiveTrendChart(buffer: buffer, tracks: _freshTracks());
+    var chartBuilds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (identical(element.widget, chart)) chartBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    // The device page's live tab: `Offstage` + `TickerMode`, same route.
+    await t.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: AppTheme.dark(),
+      home: Scaffold(
+        body: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, child) => Offstage(
+            offstage: !on,
+            child: TickerMode(enabled: on, child: child!),
+          ),
+          child: SingleChildScrollView(child: chart),
+        ),
+      ),
+    ));
+    await t.pump(const Duration(milliseconds: 120));
+    Finder latest(String v) => find.text(v, skipOffstage: false);
+    expect(latest('13.39 V'), findsOneWidget);
+
+    shown.value = false;
+    await t.pump();
+    chartBuilds = 0;
+    for (var i = 0; i < 5; i++) {
+      buffer.add(_s(t0.add(Duration(seconds: 40 + i)),
+          pvlt: 14.0 + i / 100, current: -5));
+      await t.pump(const Duration(milliseconds: 120));
+    }
+    expect(chartBuilds, 0,
+        reason: 'five samples behind a hidden tab, and nobody is looking');
+
+    shown.value = true;
+    await t.pump();
+    expect(latest('14.04 V'), findsOneWidget,
+        reason: 'the newest sample, on the first frame back');
+
+    buffer.add(_s(t0.add(const Duration(seconds: 50)), pvlt: 14.2, current: -5));
+    await t.pump(const Duration(milliseconds: 120));
+    expect(latest('14.20 V'), findsOneWidget, reason: 'and the clock runs');
+    await t.pumpWidget(const SizedBox());
   });
 }

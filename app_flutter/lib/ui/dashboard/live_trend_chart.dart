@@ -84,7 +84,7 @@ class LiveTrendChart extends StatefulWidget {
 class _LiveTrendChartState extends State<LiveTrendChart> {
   Timer? _ticker;
   int _paintedRevision = -1;
-  bool _routeIsCurrent = true;
+  bool _active = true;
 
   /// Each plot's laid-out axis numbers, kept across this chart's painters and
   /// disposed with it (2026-12-24 review, DASH-05).
@@ -105,16 +105,24 @@ class _LiveTrendChartState extends State<LiveTrendChart> {
     // `ModalRoute.of` depends on `_ModalScopeStatus`, so this method runs again
     // when the route stops being the current one. Outside any route (widget
     // tests that pump a bare card) there is nothing covering us, so: active.
-    final current = ModalRoute.of(context)?.isCurrent ?? true;
-    if (current == _routeIsCurrent && _ticker != null) return;
-    _routeIsCurrent = current;
+    //
+    // 🔵 2026-12-24 review (DASH-05): and the ticker mode is READ, for the
+    // device page's live tab while its History tab is shown. That tab is an
+    // `Offstage` under `TickerMode(enabled: false)` on a route that is still
+    // current, so the route alone kept this clock running behind it.
+    // `valuesOf` depends on the `TickerMode`, so this runs again when the tab
+    // comes back, and the build that follows draws the buffer as it is then.
+    final active = (ModalRoute.of(context)?.isCurrent ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    if (active == _active && _ticker != null) return;
+    _active = active;
     _syncTicker();
   }
 
   void _syncTicker() {
     _ticker?.cancel();
     _ticker = null;
-    if (!_routeIsCurrent) return;
+    if (!_active) return;
     _ticker = Timer.periodic(LiveTrendChart.frameInterval, (_) {
       // Only rebuild when something actually landed. A parked link would
       // otherwise rebuild ten times a second forever.

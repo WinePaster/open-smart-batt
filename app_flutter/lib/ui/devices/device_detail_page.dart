@@ -878,7 +878,8 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       //
       // `TickerMode` because `Offstage` alone does not stop animations: the
       // offline body's `ConnectionPulseIcon` would keep ticking behind a tab
-      // nobody is looking at.
+      // nobody is looking at. The live chart's repaint clock (a `Timer`, not a
+      // ticker) reads it as well since 2026-12-24 (review DASH-05).
       body: Stack(
         fit: StackFit.expand,
         children: [
