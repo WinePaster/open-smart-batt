@@ -1438,6 +1438,10 @@
   "rawLogContentsDialogTitle": "This log contains your device's Bluetooth address",
   "rawLogContentsDialogBody": "Raw packet logging is on, so this file includes the frames the device sent — and one of them is the device reporting its own Bluetooth hardware address.\n\nThis is your own hardware, not personal data, and the device already broadcasts it to anything in range. It is kept in the file on purpose: removing it would break the frame checksums that make a capture usable as evidence.\n\nJust be aware of it before posting the file somewhere public.",
   "rawLogContentsContinue": "Got it, export",
+  "exportIdentifiersNote": "The export also contains: the names and notes you gave your devices, product serial numbers, and the names of nearby Bluetooth devices seen while scanning (including other people's).",
+  "@exportIdentifiersNote": {
+    "description": "Owner ruling 2026-12-24 (review Q8): shown once in each dialog a sender sees before a diagnostic log leaves the phone — the raw-log-on and raw-log-off export dialogs and the problem report. One key, not appended to their three bodies, because the report dialog shows reportDialogBody AND one of the two raw-log bodies, so the sentence would appear twice. True of every one of them: the log preamble carries label=/serial= and declared note=, and the scan roster (names in the clear) is logged whether or not raw packet logging is on. Nothing is masked (rulings 2026-07-30 / 2026-08-17)."
+  },
   "settingsRawPacketLogLabel": "Log raw Bluetooth packets",
   "settingsRawPacketLogInfo": "Raw sent and received data, for bug reports or decoding unknown commands. On by default.",
   "@settingsRawPacketLogInfo": {

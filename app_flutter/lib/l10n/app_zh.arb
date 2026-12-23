@@ -495,6 +495,7 @@
   "rawLogContentsDialogTitle": "這份日誌含有裝置的藍牙位址",
   "rawLogContentsDialogBody": "原始封包記錄是開啟的，所以這份檔案包含裝置送出的封包內容 —— 其中一筆是裝置回報自己的藍牙硬體位址。\n\n那是你自己的硬體，不是個人資料，而且裝置本來就持續對周圍廣播它。檔案裡保留它是刻意的：移除會破壞幀的校驗碼，那份擷取就失去作為證據的價值。\n\n公開張貼這個檔案前，請留意這一點。",
   "rawLogContentsContinue": "我知道了，匯出",
+  "exportIdentifiersNote": "檔案也包含：你取的裝置名稱與備註、產品序號，以及掃描時附近藍牙裝置（包含別人的）的名稱。",
   "settingsRawPacketLogLabel": "記錄原始藍牙封包",
   "settingsRawPacketLogInfo": "記錄收發的原始資料，用來回報問題或解讀未知指令。預設開啟。",
   "settingsRawPacketLogSub": "記錄原始封包供回報問題；含裝置藍牙位址。",

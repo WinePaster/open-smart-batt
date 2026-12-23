@@ -1785,6 +1785,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rawLogContentsContinue => '我知道了，匯出';
 
   @override
+  String get exportIdentifiersNote =>
+      '檔案也包含：你取的裝置名稱與備註、產品序號，以及掃描時附近藍牙裝置（包含別人的）的名稱。';
+
+  @override
   String get settingsRawPacketLogLabel => '記錄原始藍牙封包';
 
   @override

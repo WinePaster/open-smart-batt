@@ -3068,6 +3068,12 @@ abstract class AppLocalizations {
   /// **'Got it, export'**
   String get rawLogContentsContinue;
 
+  /// Owner ruling 2026-12-24 (review Q8): shown once in each dialog a sender sees before a diagnostic log leaves the phone — the raw-log-on and raw-log-off export dialogs and the problem report. One key, not appended to their three bodies, because the report dialog shows reportDialogBody AND one of the two raw-log bodies, so the sentence would appear twice. True of every one of them: the log preamble carries label=/serial= and declared note=, and the scan roster (names in the clear) is logged whether or not raw packet logging is on. Nothing is masked (rulings 2026-07-30 / 2026-08-17).
+  ///
+  /// In en, this message translates to:
+  /// **'The export also contains: the names and notes you gave your devices, product serial numbers, and the names of nearby Bluetooth devices seen while scanning (including other people\'s).'**
+  String get exportIdentifiersNote;
+
   /// No description provided for @settingsRawPacketLogLabel.
   ///
   /// In en, this message translates to:

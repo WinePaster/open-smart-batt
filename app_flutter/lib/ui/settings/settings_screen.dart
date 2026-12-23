@@ -1485,8 +1485,10 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
       builder: (ctx) => AlertDialog(
         title: Text(l10n.rawLogContentsDialogTitle),
         content: SingleChildScrollView(
+          // Owner ruling 2026-12-24 (review Q8): what else in the file
+          // identifies someone, told to the sender before it leaves.
           child: Text(
-            l10n.rawLogContentsDialogBody,
+            '${l10n.rawLogContentsDialogBody}\n\n${l10n.exportIdentifiersNote}',
             style: TextStyle(color: ctx.colors.muted, height: 1.5),
           ),
         ),
@@ -1520,8 +1522,10 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
       builder: (ctx) => AlertDialog(
         title: Text(l10n.rawLogOffDialogTitle),
         content: SingleChildScrollView(
+          // Owner ruling 2026-12-24 (review Q8): what else in the file
+          // identifies someone, told to the sender before it leaves.
           child: Text(
-            l10n.rawLogOffDialogBody,
+            '${l10n.rawLogOffDialogBody}\n\n${l10n.exportIdentifiersNote}',
             style: TextStyle(color: ctx.colors.muted, height: 1.5),
           ),
         ),

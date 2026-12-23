@@ -1908,6 +1908,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rawLogContentsContinue => 'Got it, export';
 
   @override
+  String get exportIdentifiersNote =>
+      'The export also contains: the names and notes you gave your devices, product serial numbers, and the names of nearby Bluetooth devices seen while scanning (including other people\'s).';
+
+  @override
   String get settingsRawPacketLogLabel => 'Log raw Bluetooth packets';
 
   @override

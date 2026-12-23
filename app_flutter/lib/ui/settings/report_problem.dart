@@ -180,6 +180,13 @@ class _ReportDialogState extends State<_ReportDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(l10n.reportDialogBody, style: muted),
+            // Owner ruling 2026-12-24 (review Q8). Once, here, for the whole
+            // zip — the raw-log text below would otherwise be the only
+            // disclosure, and it used to name nothing but the Bluetooth
+            // address. Nothing is masked; the sender is told.
+            const SizedBox(height: 8),
+            Text(l10n.exportIdentifiersNote,
+                key: const ValueKey('report-identifiers'), style: muted),
             const SizedBox(height: 12),
             Text(
               widget.rawFrames

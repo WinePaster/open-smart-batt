@@ -334,6 +334,63 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
+  // Owner ruling 2026-12-24 (review Q8): every dialog a sender sees before a
+  // diagnostic log leaves the phone names the other identifying contents —
+  // nicknames and notes, serials, and bystanders' advertised names from the
+  // scan roster — exactly once. Nothing is masked; the sender is told.
+  for (final rawLog in [false, true]) {
+    testWidgets('Q8 — the report dialog names what identifies, once '
+        '(raw log ${rawLog ? 'on' : 'off'})', (tester) async {
+      await boot(tester, rawLog: rawLog);
+      await openReportDialog(tester);
+      expect(find.byKey(const ValueKey('report-identifiers')), findsOneWidget);
+      expect(find.textContaining(l10n.exportIdentifiersNote), findsOneWidget,
+          reason: 'once per dialog, not again inside the raw-log text');
+    });
+
+    testWidgets('Q8 — the stand-alone log export names it too '
+        '(raw log ${rawLog ? 'on' : 'off'})', (tester) async {
+      await boot(tester, rawLog: rawLog);
+      tester.view.physicalSize = const Size(900, 6000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(host(const Scaffold(body: SettingsScreen())));
+      await settle(tester, rounds: 10);
+      final row = find.text(l10n.settingsExportLogLabel);
+      await tester.scrollUntilVisible(row, 200);
+      await tester.tap(row);
+      await settle(tester, rounds: 10);
+      expect(
+          find.text(rawLog
+              ? l10n.rawLogContentsDialogTitle
+              : l10n.rawLogOffDialogTitle),
+          findsOneWidget);
+      expect(find.textContaining(l10n.exportIdentifiersNote), findsOneWidget);
+      // Leave without exporting: cancel / tap outside.
+      if (rawLog) {
+        await tester.tap(find.text(l10n.commonCancel));
+      } else {
+        await tester.tapAt(const Offset(4, 4));
+      }
+      await settle(tester, rounds: 10);
+      expect(shared, isEmpty);
+    });
+  }
+
+  testWidgets('Q8 — the copy says what the file holds, in both languages',
+      (tester) async {
+    await boot(tester); // the shared tearDown disposes services
+    late AppLocalizations zh;
+    await tester.runAsync(() async =>
+        zh = await AppLocalizations.delegate.load(const Locale('zh')));
+    expect(zh.exportIdentifiersNote,
+        '檔案也包含：你取的裝置名稱與備註、產品序號，以及掃描時附近藍牙裝置（包含別人的）的名稱。');
+    for (final word in ['names and notes', 'serial', 'nearby Bluetooth',
+        "other people's"]) {
+      expect(l10n.exportIdentifiersNote, contains(word));
+    }
+  });
+
   testWidgets('R6 — a demo unit is refused (design 0097)', (tester) async {
     await boot(tester);
     late BuildContext ctx;
