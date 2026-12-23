@@ -618,6 +618,124 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
+  // design 0077 — the saved record is re-keyed to the id that answered, once
+  // the wire address has matched (`_maybeRebindSavedRecord`). 2026-12-24
+  // review (CONN-09): this path re-keys the user's record and had no test.
+  //
+  // The connect is a rebind connect: dialled under a new iOS id, on behalf of
+  // the record saved under the old one. The re-key is fire-and-forget from the
+  // telemetry path, so each test waits on the database barrier.
+  // ---------------------------------------------------------------------------
+  group('design 0077: the rebind once the address has matched', () {
+    const dialled = 'UUID-DIALLED';
+
+    Future<List<LogEntry>> rebindLines() async {
+      await settle();
+      final rows = await services.logRepo.queryLog();
+      return [
+        for (final e in rows.reversed)
+          if ((e.note ?? '').startsWith('rebind')) e,
+      ];
+    }
+
+    Future<ConnectionController> rebindConnect() async {
+      await learnMac(_savedMac);
+      final conn = services.connection;
+      await conn.connect(dialled, requestedId: _savedId);
+      return conn;
+    }
+
+    test('R-ok: the record moves to the dialled id, the audit line is filed '
+        'under the saved id, and it happens once per connection', () async {
+      final conn = await rebindConnect();
+      // The self-check memory follows the record (`_rebindSelfCheck`).
+      conn.noteSelfCheckResult(_savedId, failed: true);
+
+      ble.emitTelemetry(_sample(mac: _savedMac));
+      ble.emitTelemetry(_sample(mac: _savedMac)); // R6: not a second attempt
+      await settle();
+      ble.emitTelemetry(_sample(mac: _savedMac));
+      final lines = await rebindLines();
+
+      expect(conn.identityVerdict, IdentityVerdict.verified);
+      expect(services.devices.deviceFor(_savedId), isNull);
+      final moved = services.devices.deviceFor(dialled);
+      expect(moved, isNotNull, reason: 'the user\'s record, under its new id');
+      expect(moved!.alias, '浪久電容');
+      expect(moved.formerIds, [_savedId]);
+      expect(lines.map((e) => e.note), [
+        'rebind: re-keying saved record ${shortDeviceHash(_savedId)} '
+            '-> ${shortDeviceHash(dialled)} (wire mac '
+            '${shortDeviceHash(_savedMac)} matched the stored one)',
+      ], reason: 'one audit line before the write, and no failure line');
+      expect(lines.single.deviceId, _savedId,
+          reason: 'filed under the record the user asked for');
+      expect(conn.selfCheckFailedBefore(dialled), isTrue,
+          reason: 'the repeat-check guard moves with the record');
+      expect(ble.disconnectCalls, 0);
+    });
+
+    test('R-refused: the dialled id is already saved ⇒ nothing moves, and the '
+        'log says the rebind was not applied', () async {
+      await services.devices.saveNew(dialled, 'another record');
+      final conn = await rebindConnect();
+
+      ble.emitTelemetry(_sample(mac: _savedMac));
+      final lines = await rebindLines();
+
+      expect(conn.identityVerdict, IdentityVerdict.verified);
+      expect(services.devices.deviceFor(_savedId)?.alias, '浪久電容',
+          reason: 'R5: the existing record under the target id wins');
+      expect(services.devices.deviceFor(dialled)?.alias, 'another record');
+      expect(lines.map((e) => e.note), [
+        startsWith('rebind: re-keying saved record '),
+        'rebind: not applied (target id already saved, or record gone)',
+      ], reason: 'without the second line the log would claim a rebind '
+          'that never happened');
+      expect(lines.last.deviceId, _savedId);
+    });
+
+    test('R-throws: a failed transaction leaves the record where it was, and '
+        'the error is logged, not thrown', () async {
+      // The re-key is one UPDATE of `id` on the saved record; make exactly
+      // that statement fail inside the transaction.
+      await db.db.execute('CREATE TRIGGER refuse_rekey BEFORE UPDATE OF id '
+          "ON ${Db.tableSavedDevices} BEGIN SELECT RAISE(ABORT, 'disk full'); "
+          'END');
+      final conn = await rebindConnect();
+
+      ble.emitTelemetry(_sample(mac: _savedMac));
+      final lines = await rebindLines();
+
+      expect(conn.identityVerdict, IdentityVerdict.verified);
+      expect(services.devices.deviceFor(_savedId)?.alias, '浪久電容',
+          reason: 'the transaction rolled back: today\'s behaviour, the '
+              'symptom and not a new failure');
+      expect(services.devices.deviceFor(dialled), isNull);
+      expect(lines, hasLength(2));
+      expect(lines.last.note, startsWith('rebind failed: '));
+      expect(lines.last.note, contains('disk full'));
+      expect(lines.last.deviceId, _savedId);
+      expect(ble.disconnectCalls, 0,
+          reason: 'a record that could not be re-keyed is no reason to drop '
+              'a verified link');
+    });
+
+    test('R-none: a connect that is not a rebind never re-keys anything',
+        () async {
+      await learnMac(_savedMac);
+      final conn = services.connection;
+      await conn.connect(_savedId, requestedId: _savedId);
+      ble.emitTelemetry(_sample(mac: _savedMac));
+      final lines = await rebindLines();
+
+      expect(conn.identityVerdict, IdentityVerdict.verified);
+      expect(lines, isEmpty, reason: 'R1: asked == dialled');
+      expect(services.devices.deviceFor(_savedId), isNotNull);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // FB-88 / design 0078 — a frame now says WHICH LINK it came off, and a
   // consumer refuses one that is not its own.
   //
