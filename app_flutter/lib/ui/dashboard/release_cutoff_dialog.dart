@@ -32,24 +32,24 @@ import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/app_theme.dart';
 
-/// Result of the release dialog.
+/// Result of the release dialog: the auth credentials to send with the mode
+/// write (from the cut-off password, or entered directly as "use my code").
 ///
-/// Exactly one path is requested:
-///   * [creds] != null  → send mode + auth (normal / "use my code").
-///   * [skipAuth] true   → EXPERIMENTAL: send the mode sub-frame ONLY.
+/// 🔴 2026-12-24 review: this also carried a `skipAuth` flag, set by an
+/// "experimental: send mode only" switch in the dialog. Every caller refused
+/// it (a mode write always carries auth, ruling Q3), so turning the switch on
+/// made Confirm close the dialog and send nothing, silently. Switch and flag
+/// are both gone.
 class ReleaseRequest {
-  const ReleaseRequest({this.creds, this.skipAuth = false});
+  const ReleaseRequest({required this.creds});
 
-  /// Derived auth credentials, or null when [skipAuth].
-  final AuthCredentials? creds;
-
-  /// Send the mode-only frame, skipping auth entirely (unproven fallback).
-  final bool skipAuth;
+  /// Derived auth credentials.
+  final AuthCredentials creds;
 }
 
-/// Collects how to release: a cut-off password, directly-entered cb/pwSum
-/// ("use my code"), or an experimental skip-auth. Returns a [ReleaseRequest]
-/// on confirm, or null on cancel/dismiss.
+/// Collects how to authenticate: a cut-off password, or directly-entered
+/// cb/pwSum ("use my code"). Returns a [ReleaseRequest] on confirm, or null on
+/// cancel/dismiss.
 ///
 /// [initialDealerCode] pre-fills from live telemetry (selector 0x27).
 Future<ReleaseRequest?> showReleaseCutOffDialog(
@@ -84,7 +84,6 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
   final TextEditingController _pwsum = TextEditingController();
 
   _AuthMode _mode = _AuthMode.password;
-  bool _skipAuth = false;
   String? _error;
 
   /// Best-effort cb hint from the dealer code's leading 4 digits
@@ -106,7 +105,6 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
   }
 
   bool get _canSubmit {
-    if (_skipAuth) return true;
     if (_mode == _AuthMode.password) {
       return _dealer.text.trim().length >= 8 && _password.text.isNotEmpty;
     }
@@ -115,10 +113,6 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
 
   void _submit() {
     if (!_canSubmit) return;
-    if (_skipAuth) {
-      Navigator.of(context).pop(const ReleaseRequest(skipAuth: true));
-      return;
-    }
     try {
       final AuthCredentials creds;
       if (_mode == _AuthMode.password) {
@@ -177,29 +171,24 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
                 ),
               ),
               const SizedBox(height: 14),
-              // mode segmented control (disabled when skipping auth)
-              Opacity(
-                opacity: _skipAuth ? 0.4 : 1,
-                child: SegmentedButton<_AuthMode>(
-                  segments: [
-                    ButtonSegment(
-                        value: _AuthMode.password,
-                        label: Text(l10n.releaseDialogAuthModePassword)),
-                    ButtonSegment(
-                        value: _AuthMode.code,
-                        label: Text(l10n.releaseDialogAuthModeCode)),
-                  ],
-                  selected: {_mode},
-                  onSelectionChanged: _skipAuth
-                      ? null
-                      : (s) => setState(() {
-                            _mode = s.first;
-                            _error = null;
-                          }),
-                ),
+              // mode segmented control
+              SegmentedButton<_AuthMode>(
+                segments: [
+                  ButtonSegment(
+                      value: _AuthMode.password,
+                      label: Text(l10n.releaseDialogAuthModePassword)),
+                  ButtonSegment(
+                      value: _AuthMode.code,
+                      label: Text(l10n.releaseDialogAuthModeCode)),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (s) => setState(() {
+                  _mode = s.first;
+                  _error = null;
+                }),
               ),
               const SizedBox(height: 12),
-              if (!_skipAuth && _mode == _AuthMode.password) ...[
+              if (_mode == _AuthMode.password) ...[
                 TextField(
                   controller: _dealer,
                   style: TextStyle(fontSize: 14, color: context.colors.text),
@@ -227,7 +216,7 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
                   ),
                 ),
               ],
-              if (!_skipAuth && _mode == _AuthMode.code) ...[
+              if (_mode == _AuthMode.code) ...[
                 TextField(
                   controller: _cb,
                   style: TextStyle(fontSize: 14, color: context.colors.text),
@@ -253,33 +242,6 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              // experimental skip-auth toggle
-              InkWell(
-                onTap: () => setState(() {
-                  _skipAuth = !_skipAuth;
-                  _error = null;
-                }),
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                child: Row(
-                  children: [
-                    Switch(
-                      value: _skipAuth,
-                      onChanged: (v) => setState(() {
-                        _skipAuth = v;
-                        _error = null;
-                      }),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.releaseDialogSkipAuthToggle,
-                        style: TextStyle(
-                            fontSize: 11.5, color: context.colors.muted),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               if (_error != null) ...[
                 const SizedBox(height: 6),
                 Text(_error!,

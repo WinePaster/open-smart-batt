@@ -510,7 +510,6 @@
   "releaseDialogPasswordHint": "Cut-off password",
   "releaseDialogCbHint": "cb (dealer code value, e.g. 168 or 0xA8)",
   "releaseDialogPwSumHint": "pwSum (password checksum, e.g. 204 or 0xCC)",
-  "releaseDialogSkipAuthToggle": "Experimental: send mode only, skip auth (unproven, fallback)",
   "releaseDialogWarnBox": "After releasing, do not re-lock; the device's own over-voltage / under-voltage / over-temperature protection stays active.",
   "releaseDialogConfirm": "Confirm Release",
   "devicesConnectFailed": "Connection failed, please try again",

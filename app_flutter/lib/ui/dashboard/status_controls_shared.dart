@@ -905,7 +905,8 @@ Future<void> releaseCutOff(
 ///
 /// 1. credentials from [releaseAuthPlan] (`0x00A8` first, the dealer-code
 ///    value only if different); dealer code not on the wire yet ⇒ the manual
-///    auth dialog, which must yield credentials (never mode-only);
+///    auth dialog, which yields credentials or nothing (it has no mode-only
+///    choice since the 2026-12-24 review);
 /// 2. per credential, once: standalone auth ++ `0x2A` read-back, then
 ///    [_selfCheckAuthLead];
 /// 3. the 15-byte mode+auth write, then the `0x23` read-back;
@@ -944,8 +945,13 @@ Future<void> sendModeWithAuthPlan(
       context,
       initialDealerCode: tele.dealerCode,
     );
-    if (req == null || req.creds == null) return; // auth is required (Q3)
-    plan = [req.creds!];
+    if (req == null) {
+      // 2026-12-24 review: backing out here used to leave no trace at all.
+      conn.noteDetailEvent(
+          'mode-write: cancelled source=manual mode=${_modeHex(mode)}');
+      return;
+    }
+    plan = [req.creds];
     source = 'manual';
   }
   // 2026.11.23/003: with the raw packet log off, a mode write left no trace at
@@ -1040,7 +1046,8 @@ bool cutOffGenerationAllowed(String? dealerCode) {
 ///
 /// 🔴 Until 2026-11-12 this function wrote ONE mode+auth frame with no
 /// standalone auth, no `0x23` read-back and no retry, and its auth dialog
-/// offered a mode-only "skip auth" send. All of that is gone: a cut-off that
+/// offered a mode-only "skip auth" send. All of that is gone (the dialog's
+/// switch itself lingered, inert, until the 2026-12-24 review): a cut-off that
 /// does not authenticate the way the release does would be a lock whose key is
 /// cut differently from the lock.
 ///

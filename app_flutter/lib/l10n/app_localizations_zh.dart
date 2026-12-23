@@ -689,9 +689,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseDialogPwSumHint => 'pwSum (密碼校驗值, 例 204 或 0xCC)';
 
   @override
-  String get releaseDialogSkipAuthToggle => '實驗：只送 mode、跳過驗證（未證實，備案）';
-
-  @override
   String get releaseDialogWarnBox => '解除後請勿重新上鎖；裝置本身的過壓／低壓／過溫保護仍持續有效。';
 
   @override

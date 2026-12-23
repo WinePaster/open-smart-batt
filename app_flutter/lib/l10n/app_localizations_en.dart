@@ -723,10 +723,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'pwSum (password checksum, e.g. 204 or 0xCC)';
 
   @override
-  String get releaseDialogSkipAuthToggle =>
-      'Experimental: send mode only, skip auth (unproven, fallback)';
-
-  @override
   String get releaseDialogWarnBox =>
       'After releasing, do not re-lock; the device\'s own over-voltage / under-voltage / over-temperature protection stays active.';
 

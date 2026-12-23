@@ -1226,12 +1226,6 @@ abstract class AppLocalizations {
   /// **'pwSum (password checksum, e.g. 204 or 0xCC)'**
   String get releaseDialogPwSumHint;
 
-  /// No description provided for @releaseDialogSkipAuthToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experimental: send mode only, skip auth (unproven, fallback)'**
-  String get releaseDialogSkipAuthToggle;
-
   /// No description provided for @releaseDialogWarnBox.
   ///
   /// In en, this message translates to:
