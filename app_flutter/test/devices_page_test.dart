@@ -1743,6 +1743,56 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
+  // 2026-12-24 review (DEVHIST-14): the remove confirmation named an unnamed
+  // unit by its raw id — a MAC address on Android — while the row it was
+  // opened from said "Unnamed device".
+  // ---------------------------------------------------------------------------
+  group('the remove dialog names the unit the way its row does', () {
+    String dialogText(WidgetTester tester) => tester
+        .widgetList<Text>(find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(Text)))
+        .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+        .join('\n');
+
+    testWidgets('an unnamed unit: the row label, never the raw id',
+        (tester) async {
+      const mac = 'AA:BB:CC:DD:EE:FF';
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await tester.runAsync(() async {
+        await s.devices.remove('DEV-A');
+        await s.devices.saveNew(mac, '', name: 'RCE-SCAP_II');
+      });
+      await pumpPage(tester, s);
+      await settle(tester);
+      expect(find.text('Unnamed device'), findsOneWidget,
+          reason: 'the precondition: the row shows the unnamed label');
+
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await settle(tester);
+
+      final body = dialogText(tester);
+      expect(body, contains('"Unnamed device"'));
+      expect(body, isNot(contains(mac)),
+          reason: 'the raw id is a MAC address on Android');
+    });
+
+    testWidgets('a named unit: still its alias', (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await settle(tester);
+
+      final body = dialogText(tester);
+      expect(body, contains('"Cap #1"'));
+      expect(body, isNot(contains('DEV-A')));
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // The same family as the delete bug above, one step further along: there the
   // link was one the user did NOT want and the fix was to release it. Here it
   // is a link they DO want, and releasing it would be wrong — so the row has to

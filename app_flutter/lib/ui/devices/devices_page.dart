@@ -836,7 +836,7 @@ class _DevicesPageState extends State<DevicesPage>
     final l10n = AppLocalizations.of(context);
     final devices = context.read<DeviceController>();
     final conn = context.read<ConnectionController>();
-    final alias = d.alias.isEmpty ? d.id : d.alias;
+    final alias = _savedLabel(d, l10n);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1104,7 +1104,7 @@ class _DevicesPageState extends State<DevicesPage>
       // primary over, so "connect this one too" dropped the other unit.
       final secondary = _secondaryLive(conn, d.id);
       return _DeviceRow(
-        alias: d.alias.isEmpty ? l10n.devicesUnnamed : d.alias,
+        alias: _savedLabel(d, l10n),
         aliasMuted: false,
         meta: _savedMeta(d, rssiById[d.id], l10n),
         signalLevel: rssiById.containsKey(d.id)
@@ -1449,6 +1449,14 @@ class _TabLabel extends StatelessWidget {
 }
 
 // ---- meta / formatting helpers ------------------------------------------
+
+/// The name a saved unit goes by on this page: the user's alias, or the
+/// "unnamed" label. ONE function for the row and the remove dialog, so the
+/// dialog cannot name a different thing than the row the user pressed — and
+/// never the raw id, which is a MAC address on Android (2026-12-24 review,
+/// DEVHIST-14).
+String _savedLabel(SavedDevice d, AppLocalizations l10n) =>
+    d.alias.isEmpty ? l10n.devicesUnnamed : d.alias;
 
 String _savedMeta(SavedDevice d, int? rssi, AppLocalizations l10n) {
   final parts = <String>[shortDeviceId(d.id)];
