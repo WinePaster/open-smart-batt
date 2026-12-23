@@ -150,6 +150,75 @@ void main() {
     });
   });
 
+  group('shrink impact (Owner ruling 2026-12-24, review Q9)', () {
+    // What the Settings confirmation is built on. The screen asks only when
+    // this is non-null, so a wrong null silently deletes and a wrong non-null
+    // trains people to tap through a dialog that says "delete 0 rows".
+    Future<SettingsController> withRetention(RetentionPolicy r) async {
+      final repo = SettingsRepo(appDb.db);
+      await repo.saveSettings(AppSettings.defaults.copyWith(retention: r));
+      final settings =
+          SettingsController(repo, history: HistoryRepo(appDb.db));
+      await settings.load();
+      return settings;
+    }
+
+    test('counts exactly what the prune then deletes, from the same now',
+        () async {
+      final history = HistoryRepo(appDb.db);
+      final settings = await withRetention(RetentionPolicy.forever);
+      final now = DateTime.now();
+      for (final d in [10, 31, 45, 400]) {
+        await history.insertSample(at(now.subtract(Duration(days: d))));
+      }
+      final impact = await settings.retentionShrinkImpact(
+          RetentionPolicy.days30, now: now);
+      expect(impact, isNotNull);
+      expect(impact!.rows, 3);
+      expect(impact.cutoff, now.subtract(const Duration(days: 30)));
+      expect(await history.countOlderThan(impact.cutoff), 3);
+
+      await settings.setRetention(RetentionPolicy.days30, now: now);
+      expect(await history.count(), 1);
+    });
+
+    test('lengthening is never a question', () async {
+      final history = HistoryRepo(appDb.db);
+      final settings = await withRetention(RetentionPolicy.days30);
+      final now = DateTime.now();
+      await history.insertSample(at(now.subtract(const Duration(days: 400))));
+      for (final r in [RetentionPolicy.days90, RetentionPolicy.days365,
+          RetentionPolicy.forever]) {
+        expect(await settings.retentionShrinkImpact(r, now: now), isNull,
+            reason: '$r is longer than 30 days');
+      }
+      expect(
+          await settings.retentionShrinkImpact(RetentionPolicy.days30,
+              now: now),
+          isNull,
+          reason: 'the same period is not a change');
+    });
+
+    test('shortening with nothing that old is not a question', () async {
+      final history = HistoryRepo(appDb.db);
+      final settings = await withRetention(RetentionPolicy.forever);
+      final now = DateTime.now();
+      await history.insertSample(at(now.subtract(const Duration(days: 5))));
+      expect(
+          await settings.retentionShrinkImpact(RetentionPolicy.days30,
+              now: now),
+          isNull);
+    });
+
+    test('the cutoff has one source', () {
+      final now = DateTime(2026, 12, 24, 14, 5);
+      expect(SettingsController.retentionCutoff(RetentionPolicy.days30, now),
+          DateTime(2026, 11, 24, 14, 5));
+      expect(SettingsController.retentionCutoff(RetentionPolicy.forever, now),
+          isNull);
+    });
+  });
+
   group('schema v9 migration (v8 → v9)', () {
     test('an upgrading user gets forever — including one who had auto-log off',
         () async {

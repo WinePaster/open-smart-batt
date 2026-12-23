@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1177,6 +1178,63 @@ class _DataCardState extends State<_DataCard> {
     messenger.showSnackBar(SnackBar(duration: const Duration(milliseconds: 1600), content: Text(l10n.settingsHistoryCleared)));
   }
 
+  /// Owner ruling 2026-12-24 (review Q9): shortening the window asks first.
+  ///
+  /// Before this, one tap on the segmented control applied the new period and
+  /// deleted every older row on the spot — while 「清除歷史」 right below it
+  /// asks. The row's sub-line did say "shortening deletes at once", but the
+  /// person who mis-taps is exactly the person who did not read it.
+  ///
+  /// 🔑 Only when something would actually go: lengthening, or shortening a
+  /// history with nothing that old, applies silently as before
+  /// ([SettingsController.retentionShrinkImpact] returns null). The dialog
+  /// names the cutoff and the exact row count, measured from one [now] that is
+  /// then handed to the prune, so what it promised is what gets deleted.
+  ///
+  /// Cancel writes nothing: the control is drawn from the stored setting, so
+  /// it stays on the old segment by itself.
+  bool _retentionBusy = false;
+
+  Future<void> _changeRetention(RetentionPolicy next) async {
+    if (_retentionBusy) return;
+    final settings = context.read<SettingsController>();
+    if (next == settings.retention) return;
+    _retentionBusy = true;
+    try {
+      final now = DateTime.now();
+      final impact = await settings.retentionShrinkImpact(next, now: now);
+      if (!mounted) return;
+      if (impact != null) {
+        final l10n = AppLocalizations.of(context);
+        final ok = await _confirm(
+          context,
+          title: l10n.settingsRetentionShrinkTitle,
+          body: l10n.settingsRetentionShrinkBody(
+            _retentionLabel(l10n, next),
+            impact.rows,
+            DateFormat('yyyy/MM/dd HH:mm').format(impact.cutoff),
+          ),
+          danger: true,
+          confirmLabel: l10n.settingsRetentionShrinkConfirm,
+        );
+        if (!ok) return;
+      }
+      await settings.setRetention(next, now: now);
+      // The size row describes what the prune just changed.
+      if (impact != null && mounted) await _measure();
+    } finally {
+      _retentionBusy = false;
+    }
+  }
+
+  static String _retentionLabel(AppLocalizations l10n, RetentionPolicy p) =>
+      switch (p) {
+        RetentionPolicy.days30 => l10n.retention30Days,
+        RetentionPolicy.days90 => l10n.retention90Days,
+        RetentionPolicy.days365 => l10n.retention365Days,
+        RetentionPolicy.forever => l10n.retentionForever,
+      };
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsController>();
@@ -1201,12 +1259,12 @@ class _DataCardState extends State<_DataCard> {
             info: l10n.settingsRetentionInfo,
             trailing: SegmentedControl<RetentionPolicy>(
               selected: s.retention,
-              onChanged: s.setRetention,
+              onChanged: _changeRetention,
+              // One label source with the confirmation, which names the
+              // period the user just picked.
               options: [
-                (value: RetentionPolicy.days30, label: l10n.retention30Days),
-                (value: RetentionPolicy.days90, label: l10n.retention90Days),
-                (value: RetentionPolicy.days365, label: l10n.retention365Days),
-                (value: RetentionPolicy.forever, label: l10n.retentionForever),
+                for (final p in RetentionPolicy.values)
+                  (value: p, label: _retentionLabel(l10n, p)),
               ],
             ),
           ),

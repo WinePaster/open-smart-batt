@@ -228,19 +228,56 @@ class SettingsController extends ChangeNotifier {
   /// Applying on change is the honest behaviour: the user picked "30 days"
   /// expecting older rows to be gone, not to linger until the next launch.
   /// Shortening the window DELETES data and cannot be undone — the UI copy
-  /// says so.
-  Future<void> setRetention(RetentionPolicy v) async {
+  /// says so, and since Owner ruling 2026-12-24 (review Q9) the screen asks
+  /// first whenever [retentionShrinkImpact] says rows would go.
+  ///
+  /// [now] is the clock the prune measures from. The screen passes the SAME
+  /// instant it showed the user in the confirmation, so the rows removed are
+  /// exactly the rows it counted — not the ones that crossed the cutoff while
+  /// the dialog was open.
+  Future<void> setRetention(RetentionPolicy v, {DateTime? now}) async {
     await update(_settings.copyWith(retention: v));
-    await pruneHistory();
+    await pruneHistory(now: now);
+  }
+
+  /// The instant before which [policy] deletes history, measured from [now];
+  /// null for [RetentionPolicy.forever].
+  ///
+  /// 🔑 The only place the cutoff is computed — [pruneHistory] and
+  /// [retentionShrinkImpact] both come here, so the date the confirmation
+  /// names and the date the prune uses cannot disagree.
+  static DateTime? retentionCutoff(RetentionPolicy policy, DateTime now) {
+    final age = policy.maxAge;
+    return age == null ? null : now.subtract(age);
+  }
+
+  /// What switching to [next] would delete, or null when it deletes nothing.
+  ///
+  /// Owner ruling 2026-12-24 (review Q9): a mis-tap on the segmented control
+  /// used to erase everything older than 30 days in one touch, while 「清除歷史」
+  /// right below it asks first. Null — no question — when [next] is not
+  /// SHORTER than the current window (lengthening never deletes), when no
+  /// history repo was injected, or when no row is old enough to go: a
+  /// confirmation for "delete 0 rows" would teach the user to tap through it.
+  Future<({DateTime cutoff, int rows})?> retentionShrinkImpact(
+      RetentionPolicy next, {required DateTime now}) async {
+    final history = _history;
+    final nextAge = next.maxAge;
+    if (history == null || nextAge == null) return null;
+    final currentAge = _settings.retention.maxAge;
+    if (currentAge != null && nextAge >= currentAge) return null;
+    final cutoff = retentionCutoff(next, now)!;
+    final rows = await history.countOlderThan(cutoff);
+    return rows == 0 ? null : (cutoff: cutoff, rows: rows);
   }
 
   /// Drop history older than the retention window. No-op for
   /// [RetentionPolicy.forever], and when no history repo was injected.
-  Future<void> pruneHistory() async {
-    final age = _settings.retention.maxAge;
+  Future<void> pruneHistory({DateTime? now}) async {
+    final cutoff = retentionCutoff(_settings.retention, now ?? DateTime.now());
     final history = _history;
-    if (age == null || history == null) return;
-    await history.deleteOlderThan(DateTime.now().subtract(age));
+    if (cutoff == null || history == null) return;
+    await history.deleteOlderThan(cutoff);
   }
   /// The app-wide warning switch (design 0080 §3.7.3, Q4).
   ///

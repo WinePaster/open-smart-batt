@@ -1187,13 +1187,30 @@ class HistoryRepo {
   /// Delete all history rows.
   Future<int> clearHistory() => _db.delete(Db.tableHistory);
 
+  /// The one predicate behind [deleteOlderThan] and [countOlderThan].
+  ///
+  /// Shared so the number the retention confirmation shows is, by
+  /// construction, the number the prune then removes — Owner ruling
+  /// 2026-12-24 (review Q9). Two copies of `timestamp < ?` would agree today
+  /// and drift the first time one of them learnt about another tier.
+  static const String _olderThanWhere = 'timestamp < ?';
+
   /// Delete rows older than [before]; returns rows removed.
   Future<int> deleteOlderThan(DateTime before) {
     return _db.delete(
       Db.tableHistory,
-      where: 'timestamp < ?',
+      where: _olderThanWhere,
       whereArgs: [before.millisecondsSinceEpoch],
     );
+  }
+
+  /// How many rows [deleteOlderThan] would remove for the same [before].
+  Future<int> countOlderThan(DateTime before) async {
+    final r = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM ${Db.tableHistory} WHERE $_olderThanWhere',
+      [before.millisecondsSinceEpoch],
+    );
+    return (r.first['n'] as num?)?.toInt() ?? 0;
   }
 
   /// Write matching rows (newest-first) into [file] as CSV with header.

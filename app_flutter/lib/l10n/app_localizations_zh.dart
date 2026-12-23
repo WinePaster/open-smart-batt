@@ -1700,6 +1700,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retentionForever => '永久';
 
   @override
+  String get settingsRetentionShrinkTitle => '縮短保留期限？';
+
+  @override
+  String settingsRetentionShrinkBody(String period, int count, String cutoff) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '改成「$period」會立刻刪除 $cutoff 以前的 $countString 筆紀錄。此動作無法復原。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsRetentionShrinkConfirm => '刪除';
+
+  @override
   String get settingsHistorySizeLabel => '歷史紀錄佔用';
 
   @override

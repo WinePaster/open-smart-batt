@@ -1819,6 +1819,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retentionForever => 'Forever';
 
   @override
+  String get settingsRetentionShrinkTitle => 'Shorten history retention?';
+
+  @override
+  String settingsRetentionShrinkBody(String period, int count, String cutoff) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString records',
+      one: '1 record',
+    );
+    return 'Switching to \"$period\" deletes $_temp0 from before $cutoff right away. This cannot be undone.';
+  }
+
+  @override
+  String get settingsRetentionShrinkConfirm => 'Delete';
+
+  @override
   String get settingsHistorySizeLabel => 'History storage used';
 
   @override

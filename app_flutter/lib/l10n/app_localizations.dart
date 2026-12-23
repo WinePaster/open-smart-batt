@@ -2936,6 +2936,24 @@ abstract class AppLocalizations {
   /// **'Forever'**
   String get retentionForever;
 
+  /// No description provided for @settingsRetentionShrinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten history retention?'**
+  String get settingsRetentionShrinkTitle;
+
+  /// Owner ruling 2026-12-24 (review Q9). Shown only when the new period is shorter than the current one AND at least one row would go. count is the exact number the prune then deletes; cutoff is that prune's cutoff, formatted yyyy/MM/dd HH:mm.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching to \"{period}\" deletes {count, plural, =1{1 record} other{{count} records}} from before {cutoff} right away. This cannot be undone.'**
+  String settingsRetentionShrinkBody(String period, int count, String cutoff);
+
+  /// No description provided for @settingsRetentionShrinkConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get settingsRetentionShrinkConfirm;
+
   /// design 0061 T8c. Per-second storage costs roughly 360 MB a unit a year against 6 MB before, and existing phones keep 'forever', so the retention control above this needs a number beside it to be a real choice.
   ///
   /// In en, this message translates to:
