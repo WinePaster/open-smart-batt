@@ -61,7 +61,9 @@ document.
 ### Telemetry poll (1 Hz keep-alive)
 
 Duration = 1,000,000 µs (1 s). A tick counter drives which token is written
-(UTF-8, write-without-response):
+(UTF-8, Write WITH response like every other write — see "Write type" above;
+this line said "write-without-response" until 2026-12-24, which contradicted
+that row and the captures it cites):
 
 | Condition | Token sent | Bytes |
 |---|---|---|
