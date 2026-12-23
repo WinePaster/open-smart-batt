@@ -14,12 +14,16 @@
 ///     `!#` on tick 1 (+ every 5th tick for a power bank), `@` every 25th tick,
 ///     `#` otherwise — this is what makes the battery stream telemetry (and a
 ///     power bank stream SOC / port state).
-///   * No MTU negotiation (connect with `mtu: null`); Write-Without-Response
-///     only for every write/keep-alive.
+///   * No MTU negotiation (connect with `mtu: null`); every write and
+///     keep-alive is a Write WITH response — the write characteristic does
+///     not advertise Write-Without-Response (see [_writeTo]).
 ///
-/// SAFETY: only the documented release (mode 0x06 + auth) is proven-safe.
-/// [switchMode] is generic by design (the protocol layer builds any mode); the
-/// caller (controller/UI) is responsible for gating which mode codes are sent.
+/// SAFETY: [switchMode] is generic by design (the protocol layer builds any
+/// mode); the caller (controller/UI) is responsible for gating which mode
+/// codes are sent. (This header used to call "mode 0x06 + auth" the release
+/// and the writes Write-Without-Response. Both were wrong: the release writes
+/// 0x00, 0x06 is a super-capacitor's self-check — see [switchMode] — and the
+/// write type is as above. Corrected 2026-12-24.)
 library;
 
 import 'dart:async';

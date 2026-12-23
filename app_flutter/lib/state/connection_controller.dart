@@ -2597,7 +2597,7 @@ class ConnectionController extends ChangeNotifier {
 
   // ---- commands (UI gates which modes are sent) ------------------------
 
-  /// Raw write (Write-Without-Response).
+  /// Raw write (a Write WITH response — see [BleService.writeCommand]).
   Future<void> writeCommand(List<int> bytes) => _ble.writeCommand(bytes);
 
   /// The unit on the primary link now, as a [ModeWriteTarget] for the command

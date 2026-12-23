@@ -75,7 +75,7 @@ Uint8List buildFrame(
 /// Concatenates several byte sequences into one outbound write payload.
 ///
 /// Used by `switchMode`, which writes the mode sub-frame immediately followed by
-/// the auth sub-frame in a single Write-Without-Response (live HCI capture: the
+/// the auth sub-frame in a single ATT write (live HCI capture: the
 /// 15-byte mode++auth packet, no trailing context payload).
 Uint8List concatFrames(Iterable<List<int>> frames) {
   final out = <int>[];

@@ -2,7 +2,7 @@
 /// live HCI capture replay).
 ///
 /// PURE Dart. Every builder returns the exact bytes that go on the wire to the
-/// write characteristic (07b9ace3-…, Write-Without-Response). All deterministic
+/// write characteristic (07b9ace3-…, Write with response). All deterministic
 /// and unit-testable.
 library;
 
