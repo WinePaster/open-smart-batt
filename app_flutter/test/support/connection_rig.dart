@@ -191,7 +191,9 @@ class ScriptedBle extends BleService {
   /// What [ensurePermissions] answers.
   bool permission = true;
 
-  /// Thrown by [connect], [disconnect] and [startScan] while set.
+  /// Thrown by [ensurePermissions], [connect], [disconnect] and [startScan]
+  /// while set.
+  Object? permissionError;
   Object? connectError;
   Object? disconnectError;
   Object? scanError;
@@ -219,7 +221,11 @@ class ScriptedBle extends BleService {
   String? get connectedDeviceId => held;
 
   @override
-  Future<bool> ensurePermissions() async => permission;
+  Future<bool> ensurePermissions() async {
+    final e = permissionError;
+    if (e != null) throw e;
+    return permission;
+  }
 
   @override
   Future<void> connect(String deviceId,

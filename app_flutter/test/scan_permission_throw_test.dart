@@ -8,8 +8,11 @@
 // screen kept the empty list; the button looked dead.
 //
 // What this pins: a throwing permission check is a reported scan failure —
-// `startScan` completes, `lastError` is set, the log names it, and no scan
+// `startScan` completes, `scanFailed` is set, the log names it, and no scan
 // intent is left behind.
+//
+// Until 2026-12-24 its text was filed as an error of every unit instead. See
+// failure_bookkeeping_test and the last group in devices_page_test.
 //
 // CLEAN-ROOM: expectations derive from our own source.
 import 'dart:async';
@@ -101,11 +104,10 @@ void main() {
           reason: 'no permission answer, no radio call');
     });
 
-    test('the failure reaches lastError, so the screen can say something',
-        () async {
+    test('the scan list can say something, and no unit has to', () async {
       await services.connection.startScan();
-      expect(services.connection.lastErrorUnattributed,
-          contains('already running'));
+      expect(services.connection.scanFailed, isTrue);
+      expect(services.connection.lastErrorUnattributed, isNull);
     });
 
     test('and the diagnostic log names it as a scan abort', () async {

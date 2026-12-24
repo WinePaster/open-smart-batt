@@ -12,6 +12,7 @@
 // "lastErrorUnattributed is the NEWEST entry" compares two failures with the
 // same code, and the scan in "a successful scan clears the RADIO error" throws
 // on a test host.
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show
         BluetoothAdapterState,
@@ -21,15 +22,24 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:open_smart_batt/ble/ble.dart';
+import 'package:open_smart_batt/demo/demo.dart' show DemoKind;
 import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/state/state.dart';
 
 import 'last_error_attribution_test.dart' show libSourcesWithoutComments;
 import 'support/connection_rig.dart';
 
-/// How the plugin refuses a scan with the radio off. Filed as `bluetooth_off`.
-final _radioOff =
-    FlutterBluePlusException(ErrorPlatform.android, 'startScan', 2, 'off');
+/// How a phone refuses a scan with Bluetooth off or not allowed: the plugin
+/// passes the platform's exception on as it is, a sentence and no code.
+final _scanRefused = PlatformException(
+    code: 'startScan', message: 'Bluetooth must be turned on');
+
+/// A scan before the user allowed Bluetooth: `permission_denied`, the radio's.
+void _scanNotAllowed(ConnectionRig rig) {
+  rig.ble.permission = false;
+  rig.startScan();
+  rig.ble.permission = true;
+}
 
 const _connecting = BleLinkState.connecting;
 const _connected = BleLinkState.connected;
@@ -43,21 +53,21 @@ void main() {
   group('which failure a reader gets', () {
     test('the newest one, for a unit and for the app', () {
       withRig((rig) {
-        rig.startScan(error: _radioOff);
-        rig.connect('A', error: gattError);
-        expect(rig.conn.lastErrorFor('A'), 'connect_failed');
-        expect(rig.conn.lastErrorUnattributed, 'connect_failed');
+        rig.connect('A');
+        _scanNotAllowed(rig);
+        rig.silent(3);
+        expect(rig.conn.lastErrorFor('A'), 'gatt_setup_stalled');
+        expect(rig.conn.lastErrorUnattributed, 'gatt_setup_stalled');
 
         // Replacing an entry makes it the newest again.
-        rig.startScan(error: _radioOff);
-        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
-        expect(rig.conn.lastErrorUnattributed, 'bluetooth_off');
+        _scanNotAllowed(rig);
+        expect(rig.conn.lastErrorFor('A'), 'permission_denied');
+        expect(rig.conn.lastErrorUnattributed, 'permission_denied');
       });
     });
 
     test('a connect clears its own unit\'s, before listeners hear of it', () {
       withRig((rig) {
-        rig.startScan(error: _radioOff);
         rig.connect('B', error: gattError);
         rig.connect('A', error: timedOut);
         expect(rig.conn.lastErrorFor('A'), 'device_unreachable');
@@ -66,8 +76,33 @@ void main() {
           () => (rig.conn.lastErrorFor('A'), rig.conn.lastErrorFor('B')),
           () => rig.connect('A'),
         );
-        expect(seen, [('bluetooth_off', 'connect_failed')],
-            reason: 'one notify; the radio\'s and the other unit\'s still hold');
+        expect(seen, [(null, 'connect_failed')],
+            reason: 'one notify; the other unit\'s still holds');
+      });
+    });
+
+    test('a connect clears the radio\'s once it is past both checks', () {
+      withRig((rig) {
+        rig.ble.permission = false;
+        rig.startScan();
+        rig.connect('A');
+        expect(rig.conn.lastErrorFor('A'), 'permission_denied',
+            reason: 'refused again');
+
+        // Allowed by now, in the system settings. No scan in between.
+        rig.ble.permission = true;
+        rig.connect('A');
+        expect(rig.conn.lastErrorFor('A'), isNull,
+            reason: 'this is read as the result of the connect');
+        expect(rig.conn.lastErrorFor('B'), isNull);
+      });
+    });
+
+    test('a demo unit\'s connect does not: it checks neither', () {
+      withRig((rig) {
+        _scanNotAllowed(rig);
+        rig.connect(DemoKind.battery.id);
+        expect(rig.conn.lastErrorFor('A'), 'permission_denied');
       });
     });
 
@@ -87,8 +122,8 @@ void main() {
     test('a scan that works clears the radio\'s, and only that', () {
       withRig((rig) {
         rig.connect('A', error: gattError);
-        rig.startScan(error: _radioOff);
-        expect(rig.conn.lastErrorFor('B'), 'bluetooth_off');
+        _scanNotAllowed(rig);
+        expect(rig.conn.lastErrorFor('B'), 'permission_denied');
 
         rig.startScan();
         expect(rig.conn.lastErrorFor('B'), isNull);
@@ -105,21 +140,84 @@ void main() {
       });
     });
 
-    test('a scan failure without a code of ours is kept as the radio\'s', () {
-      withRig((rig) {
-        rig.startScan(error: StateError('odd'));
-        expect(rig.conn.lastErrorFor('A'), 'Bad state: odd');
+    for (final (state, code) in [
+      (BluetoothAdapterState.off, 'bluetooth_off'),
+      (BluetoothAdapterState.unavailable, 'bluetooth_off'),
+      (BluetoothAdapterState.unauthorized, 'bluetooth_unauthorized'),
+    ]) {
+      test('so is one with the adapter ${state.name}, until it is on', () {
+        withRig((rig) {
+          rig.connect('B', error: gattError);
+          rig.adapter(state);
+          rig.startScan(error: _scanRefused);
+          expect(rig.conn.lastErrorFor('A'), code);
+          expect(rig.conn.lastErrorUnattributed, code);
 
-        rig.startScan();
-        expect(rig.conn.lastErrorUnattributed, isNull);
+          // A device page is open, so no scan starts that would clear it.
+          rig.conn.setDetailVisible(true);
+          rig.adapter(BluetoothAdapterState.turningOn);
+          expect(rig.conn.lastErrorFor('A'), code, reason: 'not on yet');
+          final seen = rig.atEachNotify(() => rig.conn.lastErrorFor('A'),
+              () => rig.adapter(BluetoothAdapterState.on));
+          expect(seen, [null],
+              reason: 'the page asks again when it hears of it');
+          expect(rig.conn.lastErrorFor('B'), 'connect_failed');
+        });
+      });
+    }
+
+    test('the adapter being on is no answer to a refused permission', () {
+      withRig((rig) {
+        _scanNotAllowed(rig);
+        rig.conn.setDetailVisible(true);
+        rig.adapter(BluetoothAdapterState.on);
+        expect(rig.conn.lastErrorFor('A'), 'permission_denied');
+      });
+    });
+
+    test('a scan that fails for any other reason is no failure of a unit', () {
+      withRig((rig) {
+        rig.adapter(BluetoothAdapterState.on);
+        rig.connect('A', error: timedOut);
+        rig.startScan(error: _scanRefused);
+        expect(rig.conn.lastErrorFor('A'), 'device_unreachable');
+        expect(rig.conn.lastErrorFor('B'), isNull);
+        expect(rig.conn.lastErrorUnattributed, 'device_unreachable');
+      });
+    });
+
+    test('whatever the reason, the scan list can tell until one starts', () {
+      withRig((rig) {
+        List<bool> toldBy(void Function() body) =>
+            rig.atEachNotify(() => rig.conn.scanFailed, body);
+
+        expect(rig.conn.scanFailed, isFalse);
+        for (final fail in <void Function()>[
+          () => rig.startScan(error: StateError('odd')),
+          () => _scanNotAllowed(rig),
+          () {
+            rig.ble.permissionError = StateError('already asking');
+            rig.startScan();
+            rig.ble.permissionError = null;
+          },
+          () {
+            rig.adapter(BluetoothAdapterState.off);
+            rig.startScan(error: _scanRefused);
+          },
+        ]) {
+          expect(toldBy(fail).last, isTrue);
+          expect(toldBy(rig.startScan), [false]);
+        }
+        expect(toldBy(rig.startScan), isEmpty, reason: 'nothing changed');
       });
     });
 
     test('`ready` clears the unit\'s and the radio\'s, no other unit\'s', () {
       withRig((rig) {
-        rig.startScan(error: _radioOff);
         rig.connect('B', error: gattError);
         rig.connect('A', error: timedOut);
+        _scanNotAllowed(rig);
+        expect(rig.conn.lastErrorFor('OTHER'), 'permission_denied');
 
         // The unit that came up, not the one last asked for.
         rig.ble.held = 'B';
@@ -639,11 +737,11 @@ void main() {
       // `_setError('…')` calls; one filed past that would have no copy on
       // screen and nothing to say so.
       final src = libSourcesWithoutComments();
-      expect(
-          '_failures.setError('
-              .allMatches(src['lib/state/connection_controller.dart']!),
-          hasLength(1),
+      final controller = src['lib/state/connection_controller.dart']!;
+      expect('_failures.setError('.allMatches(controller), hasLength(1),
           reason: 'the body of `_setError`');
+      expect(controller, isNot(contains(RegExp(r'_setError\([^;]*toString'))),
+          reason: 'an exception\'s own text is a code no screen knows');
       expect('setError('.allMatches(src['lib/state/failure_ledger.dart']!),
           hasLength(1),
           reason: 'its declaration; the ledger files nothing by itself');

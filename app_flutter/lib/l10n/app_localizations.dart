@@ -1628,6 +1628,12 @@ abstract class AppLocalizations {
   /// **'Scanning…'**
   String get devicesScanning;
 
+  /// No description provided for @devicesScanNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'The scan did not start. Tap Rescan to try again.'**
+  String get devicesScanNotStarted;
+
   /// No description provided for @devicesNearbyNotFound.
   ///
   /// In en, this message translates to:

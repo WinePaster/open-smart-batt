@@ -880,7 +880,8 @@ class BleService {
     // D.1: on iOS the CBCentralManager transitions `.unknown` → `.poweredOn`
     // asynchronously (a few hundred ms after first init, and only once the
     // permission dialog is resolved). Calling startScan before the adapter is
-    // on throws a FlutterBluePlusException — so wait (bounded) for `on` first.
+    // on throws the platform's PlatformException — so wait (bounded) for `on`
+    // first.
     await _awaitAdapterOn(const Duration(seconds: 6));
     debugPrint('OSB scan: adapter=${FlutterBluePlus.adapterStateNow}, '
         'calling FlutterBluePlus.startScan');
@@ -897,7 +898,7 @@ class BleService {
 
   /// Wait until the Bluetooth adapter reports `on`, bounded by [timeout]. On
   /// timeout we fall through (the subsequent startScan will throw the
-  /// FlutterBluePlusException the caller surfaces).
+  /// exception the caller surfaces).
   Future<void> _awaitAdapterOn(Duration timeout) async {
     if (FlutterBluePlus.adapterStateNow == BluetoothAdapterState.on) return;
     try {

@@ -834,6 +834,10 @@ class ConnectionController extends ChangeNotifier {
 
   bool _wantScan = false; // user asked to scan; re-fire when adapter turns on
 
+  /// See [scanFailed] and [scanLacksPermission].
+  bool _scanFailed = false;
+  bool _scanLacksPermission = false;
+
   /// A device page is covering whatever asked for the scan ([setDetailVisible]).
   bool _detailVisible = false;
   int _reconnectAttempts = 0;
@@ -1146,6 +1150,19 @@ class ConnectionController extends ChangeNotifier {
 
   /// True while a scan is in progress.
   bool get isScanning => _scanning;
+
+  /// The last scan the user asked for did not start, whatever the reason.
+  ///
+  /// It is what the scan list says instead of "nothing nearby", and it is no
+  /// unit's error. Until 2026-12-24 the text of such a failure was filed as
+  /// one: a unit that had just connected then read "connection failed", and no
+  /// device page connected by itself until a later scan worked.
+  bool get scanFailed => _scanFailed;
+
+  /// [scanFailed], because the app is not allowed to use Bluetooth. Android
+  /// only: on iOS the adapter itself says so ([isAdapterUnauthorized]).
+  /// Scanning again does not help before the user has allowed it.
+  bool get scanLacksPermission => _scanLacksPermission;
 
   /// True while a scan started by [startPresenceScan] is still running.
   ///
@@ -1586,10 +1603,11 @@ class ConnectionController extends ChangeNotifier {
 
   /// Start a vendor-service-filtered scan after ensuring permissions.
   ///
-  /// D.1/D.2: a failed startScan (adapter off / unauthorized) is surfaced as a
-  /// real error via [lastErrorFor] instead of being swallowed, distinguishing
-  /// the `bluetooth_unauthorized` (needs Settings deep-link) and
-  /// `bluetooth_off` (needs the radio toggled) cases.
+  /// D.1/D.2: a scan that did not start is reported ([scanFailed]) instead of
+  /// being swallowed. When the reason is one that stops every connect as well,
+  /// it is also a radio-level error ([lastErrorFor]), distinguishing the
+  /// `bluetooth_unauthorized` (needs Settings deep-link) and `bluetooth_off`
+  /// (needs the radio toggled) cases.
   Future<void> startScan(
       {Duration timeout = const Duration(seconds: 15)}) async {
     debugPrint('OSB scan: controller.startScan');
@@ -1605,15 +1623,17 @@ class ConnectionController extends ChangeNotifier {
       ok = await _ble.ensurePermissions();
     } catch (e) {
       debugPrint('OSB scan: permission check threw: $e');
-      _setError(e.toString());
+      _scanFailed = true;
       _event('scan aborted: permission check failed: $e');
       notifyListeners();
       return;
     }
+    _scanLacksPermission = !ok;
     if (!ok) {
       debugPrint('OSB scan: aborted — permission denied');
       // No `deviceId`: a scan is not about a unit, and the code is radio-level
       // anyway (see [_setError]).
+      _scanFailed = true;
       _setError('permission_denied');
       _event('scan aborted: permission denied');
       notifyListeners();
@@ -1629,16 +1649,21 @@ class ConnectionController extends ChangeNotifier {
       // nothing else. Clearing a unit's connect failure here would wash away
       // the FB-52 / FB-58 latches on an unrelated scan.
       _failures.clearRadioError();
-    } on FlutterBluePlusException catch (e) {
-      final code = _adapter == BluetoothAdapterState.unauthorized
-          ? 'bluetooth_unauthorized'
-          : 'bluetooth_off';
-      _setError(code);
-      debugPrint('OSB scan: failed ($code): ${e.description ?? e.code}');
-      _event('scan failed ($code): ${e.description ?? e.code}');
-      notifyListeners();
+      if (_scanFailed) {
+        _scanFailed = false;
+        notifyListeners();
+      }
     } catch (e) {
-      _setError(e.toString());
+      _scanFailed = true;
+      // The reason comes from the adapter, not from [e]: with the radio off the
+      // plugin passes on the platform's PlatformException, a sentence and no
+      // code. Until 2026-12-24 a FlutterBluePlusException was expected here; a
+      // scan never throws one, so on a phone none of this ever applied.
+      if (isAdapterUnauthorized) {
+        _setError('bluetooth_unauthorized');
+      } else if (isAdapterUnusable) {
+        _setError('bluetooth_off');
+      }
       debugPrint('OSB scan: failed: $e');
       _event('scan failed: $e');
       notifyListeners();
@@ -1897,6 +1922,10 @@ class ConnectionController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // Both things a radio-level error can be about have just been checked, so
+    // one left from before does not hold any more. Kept, it would be read as
+    // the result of this connect.
+    if (!isDemo) _failures.clearRadioError();
     try {
       await _ble.connect(deviceId, timeout: timeout);
     } catch (e) {
@@ -3593,6 +3622,7 @@ class ConnectionController extends ChangeNotifier {
     final prev = _adapter;
     if (prev == s) return;
     _adapter = s;
+    if (s == BluetoothAdapterState.on) _failures.clearAdapterError();
     // D.2: when the radio / permission resolves to ON after having been
     // not-yet-on (iOS `.unknown`/`.unauthorized`/`.notDetermined` → `.on`, or
     // the user toggled the radio), automatically re-fire a scan the user had

@@ -958,6 +958,7 @@ class _DevicesPageState extends State<DevicesPage>
     final weakInHint = nearby.isEmpty &&
         pinnedId == null &&
         !conn.isScanning &&
+        !conn.scanFailed &&
         hiddenCount == 0 &&
         weakHidden > 0;
     return ListView(
@@ -1041,15 +1042,22 @@ class _DevicesPageState extends State<DevicesPage>
           // different facts, and the second one has an action. The old copy
           // asserted the first even when N devices were being hidden — telling
           // the user to check the device is powered on while its entry sat one
-          // tap away.
+          // tap away. And after a scan that never started, none of them is
+          // known to be true; nor does scanning again help a user who has not
+          // allowed Bluetooth, which no banner above says when the app was
+          // refused and the radio is fine.
           _EmptyHint(
             conn.isScanning
                 ? l10n.devicesScanning
-                : (hiddenCount > 0
-                    ? l10n.devicesNearbyNoneVendor(hiddenCount)
-                    : (weakInHint
-                        ? l10n.devicesNearbyAllWeak(weakHidden, dbm)
-                        : l10n.devicesNearbyNotFound)),
+                : (conn.scanFailed
+                    ? (conn.scanLacksPermission
+                        ? l10n.devicesConnectFailedPermission
+                        : l10n.devicesScanNotStarted)
+                    : (hiddenCount > 0
+                        ? l10n.devicesNearbyNoneVendor(hiddenCount)
+                        : (weakInHint
+                            ? l10n.devicesNearbyAllWeak(weakHidden, dbm)
+                            : l10n.devicesNearbyNotFound))),
           )
         else
           for (final r in nearby)

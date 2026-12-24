@@ -187,10 +187,10 @@ const _controllerSource = 'lib/state/connection_controller.dart';
 /// Comment lines are stripped first: prose in this file is full of apostrophes
 /// and a pair of them would read as a string literal.
 ///
-/// NOT covered, deliberately: `_setError(e.toString())` in [startScan]'s
-/// generic catch. That one is an arbitrary platform string by construction, and
-/// the screen's refusal to render arbitrary strings is a separate, deliberate
-/// rule with its own test ("the branch is still a set, not a catch-all").
+/// Nothing else is filed: the arbitrary platform string that [startScan] used
+/// to pass on went in 2026-12-24, and failure_bookkeeping_test keeps it out. The
+/// screen's refusal to render arbitrary strings is a separate, deliberate rule
+/// with its own test ("the branch is still a set, not a catch-all").
 Set<String> controllerErrorCodes() {
   final file = File(_controllerSource);
   expect(file.existsSync(), isTrue,

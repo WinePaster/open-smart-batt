@@ -9,8 +9,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
-    show BluetoothAdapterState, ErrorPlatform, FlutterBluePlusException;
+    show BluetoothAdapterState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_smart_batt/ble/ble.dart';
 import 'package:open_smart_batt/data/data.dart';
@@ -49,7 +50,8 @@ class _FakeBle extends BleService {
 
   @override
   Stream<BluetoothAdapterState> get adapterState =>
-      Stream<BluetoothAdapterState>.value(BluetoothAdapterState.on);
+      Stream<BluetoothAdapterState>.value(
+          radioOff ? BluetoothAdapterState.off : BluetoothAdapterState.on);
 
   @override
   Stream<TelemetrySample> get telemetry => const Stream<TelemetrySample>.empty();
@@ -63,15 +65,16 @@ class _FakeBle extends BleService {
   @override
   Future<bool> ensurePermissions() async => true;
 
-  /// Make a scan fail the way flutter_blue_plus does with the radio off.
-  bool scanFails = false;
+  /// The radio is off: the adapter says so, and a scan is refused the way the
+  /// platform refuses it.
+  bool radioOff = false;
 
   @override
   Future<void> startScan(
       {Duration timeout = const Duration(seconds: 15)}) async {
-    if (scanFails) {
-      throw FlutterBluePlusException(
-          ErrorPlatform.fbp, 'startScan', 1, 'Bluetooth must be turned on');
+    if (radioOff) {
+      throw PlatformException(
+          code: 'startScan', message: 'Bluetooth must be turned on');
     }
   }
 
@@ -109,12 +112,13 @@ void main() {
 
   late _FakeBle ble;
 
-  Future<AppServices> makeServices(WidgetTester tester) async {
+  Future<AppServices> makeServices(WidgetTester tester,
+      {bool radioOff = false}) async {
     late final AppServices s;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(
           path: inMemoryDatabasePath, factory: databaseFactoryFfi);
-      ble = _FakeBle();
+      ble = _FakeBle()..radioOff = radioOff;
       s = await AppServices.create(appDatabase: db, ble: ble);
       trackedServices = s;
     });
@@ -206,8 +210,8 @@ void main() {
 
   testWidgets('Bluetooth off does not stop the demo from opening',
       (tester) async {
-    final s = await makeServices(tester);
-    ble.scanFails = true; // the simulator / a reviewer with the radio off
+    // The simulator, or a reviewer with the radio off.
+    final s = await makeServices(tester, radioOff: true);
     await tester.pumpWidget(app(s, const Scaffold(body: DevicesPage(active: true))));
     await settleTracked(tester);
     await tester.pump();

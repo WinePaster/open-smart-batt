@@ -40,6 +40,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothAdapterState;
 import 'package:flutter_test/flutter_test.dart';
@@ -113,20 +114,28 @@ class _FakeBle extends BleService {
   @override
   Stream<TelemetrySample> get telemetry => const Stream<TelemetrySample>.empty();
 
+  /// Whether a scan is running; a test says so itself.
+  final _scanningOut = StreamController<bool>.broadcast();
+
   @override
-  Stream<bool> get scanning => const Stream<bool>.empty();
+  Stream<bool> get scanning => _scanningOut.stream;
 
   @override
   bool get isScanning => false;
 
+  bool permitted = true;
+
   @override
-  Future<bool> ensurePermissions() async => true;
+  Future<bool> ensurePermissions() async => permitted;
 
   /// Call counters. `isScanning` is stubbed false here, so "is the radio on"
   /// cannot be read off it — these are the hard evidence a scan-lifecycle test
   /// needs (W-3).
   int startScans = 0;
   int stopScans = 0;
+
+  /// Thrown by [startScan] while set.
+  Object? scanError;
 
   @override
   Future<void> startScan(
@@ -139,6 +148,8 @@ class _FakeBle extends BleService {
     // test here saw a nearby list that could only ever grow, so no test could
     // notice a row that only the LAST scan was holding on screen.
     _scanOut.add(const []);
+    final e = scanError;
+    if (e != null) throw e;
   }
 
   @override
@@ -167,6 +178,7 @@ class _FakeBle extends BleService {
   Future<void> dispose() async {
     await _linkOut.close();
     await _scanOut.close();
+    await _scanningOut.close();
     await _adapterOut.close();
     await super.dispose();
   }
@@ -2671,6 +2683,129 @@ void main() {
       expect(find.text(en.devicesAdapterOff), findsOneWidget);
       expect(find.text(en.devicesConnectFailedBluetoothUnauthorized),
           findsNothing);
+    });
+  });
+
+  // 2026-12-24 review: the text of a scan that failed was filed as an error of
+  // every unit. This is what the user saw of it, on the real pages and the real
+  // controller; failure_bookkeeping_test has the filing itself.
+  group('after a scan that did not start', () {
+    final en = AppLocalizationsEn();
+
+    /// Saved unit, page on screen, and the scan it asked for has failed.
+    Future<AppServices> open(WidgetTester tester, {bool radioOff = false}) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      ble.scanError = PlatformException(
+          code: 'startScan', message: 'Bluetooth must be turned on');
+      await pumpPage(tester, s);
+      await settle(tester);
+      if (radioOff) {
+        ble.emitAdapter(BluetoothAdapterState.off);
+        await settle(tester);
+        await tester.tap(find.text(en.devicesRescan));
+        await settle(tester);
+      }
+      expect(s.connection.scanFailed, isTrue);
+      return s;
+    }
+
+    testWidgets('a unit that connects gets its page, not "failed"',
+        (tester) async {
+      final s = await open(tester);
+      await tester.tap(find.text(en.devicesConnect));
+      await settleRoute(tester);
+      expect(s.connection.isOnline, isTrue);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(DeviceDetailPage), findsOneWidget);
+    });
+
+    testWidgets('a unit\'s page still connects by itself', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Cap #1'));
+      await settleRoute(tester);
+      expect(find.byType(DeviceDetailPage), findsOneWidget);
+      expect(ble.connects, 1);
+    });
+
+    testWidgets('with Bluetooth off the page says so, and connects when it is '
+        'back on', (tester) async {
+      await open(tester, radioOff: true);
+      await tester.tap(find.text('Cap #1'));
+      await settleRoute(tester);
+      expect(find.text(en.devicesConnectFailedBluetoothOff), findsOneWidget);
+      expect(ble.connects, 0);
+
+      ble.emitAdapter(BluetoothAdapterState.on);
+      await settleRoute(tester);
+      expect(find.text(en.devicesConnectFailedBluetoothOff), findsNothing);
+      expect(ble.connects, 1);
+    });
+
+    testWidgets('the scan list says that, not that nothing is nearby',
+        (tester) async {
+      await open(tester);
+      await openScanTab(tester);
+      expect(find.text(en.devicesScanNotStarted), findsOneWidget);
+      expect(find.text(en.devicesNearbyNotFound), findsNothing);
+
+      ble._scanningOut.add(true); // another one is running, whoever asked
+      await settle(tester);
+      expect(find.text(en.devicesScanNotStarted), findsNothing);
+      ble._scanningOut.add(false);
+      await settle(tester);
+      expect(find.text(en.devicesScanNotStarted), findsOneWidget);
+
+      ble.scanError = null;
+      await tester.tap(find.text(en.devicesRescan));
+      await settle(tester);
+      expect(find.text(en.devicesScanNotStarted), findsNothing);
+      expect(find.text(en.devicesNearbyNotFound), findsOneWidget);
+    });
+
+    testWidgets('without the permission it says what to do about that',
+        (tester) async {
+      await open(tester);
+      await openScanTab(tester);
+      ble
+        ..scanError = null
+        ..permitted = false;
+      await tester.tap(find.text(en.devicesRescan));
+      await settle(tester);
+      expect(find.text(en.devicesConnectFailedPermission), findsOneWidget);
+      expect(find.text(en.devicesScanNotStarted), findsNothing);
+
+      // Allowed since, and the scan fails for another reason.
+      ble
+        ..permitted = true
+        ..scanError = StateError('scanning too frequently');
+      await tester.tap(find.text(en.devicesRescan));
+      await settle(tester);
+      expect(find.text(en.devicesConnectFailedPermission), findsNothing);
+      expect(find.text(en.devicesScanNotStarted), findsOneWidget);
+
+      ble.scanError = null;
+      await tester.tap(find.text(en.devicesRescan));
+      await settle(tester);
+      expect(find.text(en.devicesScanNotStarted), findsNothing);
+      expect(find.text(en.devicesNearbyNotFound), findsOneWidget);
+    });
+
+    testWidgets('and it still says how many hits are too weak to list',
+        (tester) async {
+      // The multi-device mode scans by itself, and its hits end up here too.
+      final s = await open(tester);
+      await tester.runAsync(() async {
+        await s.settings.setScanRssiMin(-80);
+        ble._scanOut.add(const [
+          DiscoveredDevice(
+              id: 'DEV-FAR', name: 'RCE-BikeBatt', rssi: -95, isVendor: true),
+        ]);
+      });
+      await settle(tester);
+      await openScanTab(tester);
+      expect(find.text(en.devicesScanNotStarted), findsOneWidget);
+      expect(find.byKey(const ValueKey('scan-weak-hidden')), findsOneWidget);
     });
   });
 }

@@ -953,6 +953,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devicesScanning => 'Scanning…';
 
   @override
+  String get devicesScanNotStarted =>
+      'The scan did not start. Tap Rescan to try again.';
+
+  @override
   String get devicesNearbyNotFound =>
       'No nearby devices found (make sure the device is powered on, Bluetooth is enabled, and you are close by)';
 

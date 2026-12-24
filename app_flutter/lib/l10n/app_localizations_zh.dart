@@ -907,6 +907,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get devicesScanning => '掃描中…';
 
   @override
+  String get devicesScanNotStarted => '搜尋沒有開始，請按「重新掃描」再試一次。';
+
+  @override
   String get devicesNearbyNotFound => '附近找不到裝置（確認裝置已上電、藍牙開啟，並靠近一點）';
 
   @override

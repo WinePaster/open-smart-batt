@@ -246,10 +246,19 @@ class FailureLedger {
 
   /// Forget the radio-level failure — design 0088 §3.
   ///
-  /// ⚠️ **A successful scan is the ONLY thing that proves the adapter works,
-  /// and it proves nothing about any unit.** Using it to clear device errors is
-  /// how the FB-52 / FB-58 latches would get washed away by an unrelated scan.
+  /// ⚠️ **A successful scan proves the adapter works, and it proves nothing
+  /// about any unit.** Using it to clear device errors is how the FB-52 / FB-58
+  /// latches would get washed away by an unrelated scan. A connect that got past
+  /// the permission and the adapter checks proves as much (2026-12-24).
   bool clearRadioError() => _errors.remove(_radioSlot) != null;
+
+  /// Forget that Bluetooth is off, or not allowed: the adapter is on.
+  ///
+  /// `permission_denied` stays. It is the answer to this app's own permission
+  /// request, and the adapter being on says nothing about that.
+  void clearAdapterError() {
+    if (_errors[_radioSlot]?.code != 'permission_denied') clearRadioError();
+  }
 
   /// Consecutive connections that reached `connected` and left without ever
   /// reaching `ready`. FB-52, design 0031 §3.1.
