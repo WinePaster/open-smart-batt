@@ -1587,18 +1587,19 @@ class ConnectionController extends ChangeNotifier {
   /// Start a vendor-service-filtered scan after ensuring permissions.
   ///
   /// D.1/D.2: a failed startScan (adapter off / unauthorized) is surfaced as a
-  /// real error via [lastError] instead of being swallowed, distinguishing the
-  /// `bluetooth_unauthorized` (needs Settings deep-link) and `bluetooth_off`
-  /// (needs the radio toggled) cases.
+  /// real error via [lastErrorFor] instead of being swallowed, distinguishing
+  /// the `bluetooth_unauthorized` (needs Settings deep-link) and
+  /// `bluetooth_off` (needs the radio toggled) cases.
   Future<void> startScan(
       {Duration timeout = const Duration(seconds: 15)}) async {
     debugPrint('OSB scan: controller.startScan');
     // 🔴 The permission step has to be inside a catch of its own. Uncaught, a
     // throw here (permission_handler reports "a request is already running" and
     // "no Activity" as PlatformExceptions) left this method by the side door:
-    // `main.dart`'s platformDispatcher.onError swallows it into the diagnostic
-    // log only, so logcat showed nothing, the screen showed the empty list, and
-    // 重新掃描 looked dead (2026-11-14, ROG Phone 9 Pro, 0.7.51+26111340).
+    // `bootstrap.dart`'s platformDispatcher.onError swallows it into the
+    // diagnostic log only, so logcat showed nothing, the screen showed the
+    // empty list, and 重新掃描 looked dead (2026-11-14, ROG Phone 9 Pro,
+    // 0.7.51+26111340).
     final bool ok;
     try {
       ok = await _ble.ensurePermissions();
@@ -3371,7 +3372,7 @@ class ConnectionController extends ChangeNotifier {
   /// The drop goes through [disconnect] rather than `_ble.disconnect()` on
   /// purpose: that one sets `_manualDisconnect` and clears the desired id, so
   /// the ladder and the iOS autoConnect hand-off do not immediately reconnect
-  /// us to the very unit we just rejected. It leaves [_lastError] standing —
+  /// us to the very unit we just rejected. It leaves the error standing —
   /// which is the behaviour FB-87 ② deliberately keeps.
   void _refuseWrongUnit(String? asked) {
     _setError('wrong_device', deviceId: asked);

@@ -283,7 +283,7 @@ void main() {
           ChangeNotifierProvider<GpsSpeedController>.value(value: s.speed),
           // design 0058 §3.3: the save flow writes its own diagnostic trail
           // straight to LogRepo, so it needs the service locator the shell
-          // already provides (`main.dart:204`).
+          // already provides (`lib/app/app.dart`).
           Provider<AppServices>.value(value: s),
         ],
         child: MaterialApp(
@@ -943,7 +943,7 @@ void main() {
       // it. Shoving them back in two seconds later is FB `2026.08.02/004`'s
       // harm with a different destination — the screen moving on its own after
       // the user has moved on. `_openDetail` settles the wait as
-      // `_ConnectOutcome.abandoned` for exactly this.
+      // `ReadyOutcome.abandoned` for exactly this.
       ble._linkOut.add(BleLinkState.ready);
       await settleRoute(tester);
 
