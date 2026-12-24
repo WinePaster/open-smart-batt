@@ -1,7 +1,7 @@
 // A ConnectionController on a scripted transport, in fake time.
 //
 // For tests that pin what the controller does AND in what order: every log
-// line, transport call and notify is appended to one list
+// line, transport call, saved-record write and notify is appended to one list
 // ([ConnectionRig.events]) as it happens. No database, no widgets, no waiting
 // for a real clock.
 //
@@ -9,7 +9,8 @@
 // link state of its own on connect or disconnect; the tests that need a state
 // send it with [ConnectionRig.link].
 //
-// Used by failure_bookkeeping_test.dart (design 0118, step C1).
+// Used by failure_bookkeeping_test.dart and link_identity_test.dart (design
+// 0118, steps C1 and C2).
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
@@ -36,21 +37,28 @@ final timedOut = FlutterBluePlusException(
 final gattError = FlutterBluePlusException(
     ErrorPlatform.android, 'connect', 133, 'GATT_ERROR');
 
-/// Runs [body] against a fresh [ConnectionRig], in fake time.
-void withRig(void Function(ConnectionRig rig) body) {
+/// Runs [body] against a fresh [ConnectionRig], in fake time, with [saved] on
+/// the phone.
+void withRig(void Function(ConnectionRig rig) body,
+    {List<SavedDevice> saved = const <SavedDevice>[]}) {
   fakeAsync((async) {
-    final rig = ConnectionRig._(async);
+    final rig = ConnectionRig._(async, saved);
     body(rig);
     rig._dispose();
   });
 }
 
 class ConnectionRig {
-  ConnectionRig._(this.async) {
+  ConnectionRig._(this.async, List<SavedDevice> saved) {
     ble = ScriptedBle(events.add);
+    records = ScriptedDeviceRepo(events.add, saved);
     settings = SettingsController(_StubSettingsRepo());
+    final devices = DeviceController(records);
+    unawaited(devices.load());
+    settle();
     conn = ConnectionController(ble,
         settings: settings,
+        devices: devices,
         logs: _LogSink(events.add),
         monitor: _ForegroundService(events.add));
     conn.addListener(() {
@@ -61,12 +69,13 @@ class ConnectionRig {
 
   final FakeAsync async;
   late final ScriptedBle ble;
+  late final ScriptedDeviceRepo records;
   late final SettingsController settings;
   late final ConnectionController conn;
 
-  /// Everything that happened, oldest first: `notify`, `ble: …`, `service: …`,
-  /// and every diagnostic line with the unit it was filed under, as
-  /// `<text> @<unit>`.
+  /// Everything that happened, oldest first: `notify`, `ble: …`, `record: …`,
+  /// `service: …`, and every diagnostic line with the unit it was filed under,
+  /// as `<text> @<unit>`.
   final List<String> events = <String>[];
 
   /// Called at every notify, for what a listener can read at that moment.
@@ -123,6 +132,16 @@ class ConnectionRig {
     }
   }
 
+  /// A frame arrives off [from]'s link; null is a frame that does not say.
+  void frame({String? from, String? mac, int? deviceType}) {
+    ble.emitTelemetry(TelemetrySample(
+        timestamp: DateTime.utc(2026),
+        deviceId: from,
+        mac: mac,
+        deviceType: deviceType));
+    settle();
+  }
+
   /// A scan reports [ids].
   void scanSees(List<String> ids) {
     ble.emitScan([
@@ -164,6 +183,7 @@ class ScriptedBle extends BleService {
   final _link = StreamController<BleLinkState>.broadcast();
   final _scan = StreamController<List<DiscoveredDevice>>.broadcast();
   final _adapter = StreamController<BluetoothAdapterState>.broadcast();
+  final _telemetry = StreamController<TelemetrySample>.broadcast();
 
   /// The unit whose handle the transport holds: [connectedDeviceId].
   String? held;
@@ -171,13 +191,15 @@ class ScriptedBle extends BleService {
   /// What [ensurePermissions] answers.
   bool permission = true;
 
-  /// Thrown by [connect] and [startScan] while set.
+  /// Thrown by [connect], [disconnect] and [startScan] while set.
   Object? connectError;
+  Object? disconnectError;
   Object? scanError;
 
   void emitLink(BleLinkState s) => _link.add(s);
   void emitScan(List<DiscoveredDevice> r) => _scan.add(r);
   void emitAdapter(BluetoothAdapterState s) => _adapter.add(s);
+  void emitTelemetry(TelemetrySample s) => _telemetry.add(s);
 
   @override
   Stream<BleLinkState> get linkState => _link.stream;
@@ -186,7 +208,7 @@ class ScriptedBle extends BleService {
   @override
   Stream<BluetoothAdapterState> get adapterState => _adapter.stream;
   @override
-  Stream<TelemetrySample> get telemetry => const Stream<TelemetrySample>.empty();
+  Stream<TelemetrySample> get telemetry => _telemetry.stream;
   @override
   Stream<bool> get scanning => const Stream<bool>.empty();
   @override
@@ -208,7 +230,11 @@ class ScriptedBle extends BleService {
   }
 
   @override
-  Future<void> disconnect() async => _note('ble: disconnect');
+  Future<void> disconnect() async {
+    _note('ble: disconnect');
+    final e = disconnectError;
+    if (e != null) throw e;
+  }
 
   @override
   Future<void> startScan(
@@ -225,8 +251,48 @@ class ScriptedBle extends BleService {
     await _link.close();
     await _scan.close();
     await _adapter.close();
+    await _telemetry.close();
     await super.dispose();
   }
+}
+
+/// Saved records in memory. Writes are noted, and [rebind] does what the real
+/// one does to the id.
+class ScriptedDeviceRepo implements DeviceRepo {
+  ScriptedDeviceRepo(this._note, List<SavedDevice> saved)
+      : _saved = List.of(saved);
+
+  final void Function(String) _note;
+  List<SavedDevice> _saved;
+
+  /// Makes [rebind] answer that it moved nothing.
+  bool refuseRebind = false;
+
+  @override
+  Future<List<SavedDevice>> getSavedDevices() async => List.of(_saved);
+
+  @override
+  Future<bool> rebind(String oldId, String newId) async {
+    _note('record: rebind $oldId -> $newId');
+    if (refuseRebind) return false;
+    _saved = [
+      for (final d in _saved)
+        d.id == oldId
+            ? SavedDevice(id: newId, alias: d.alias, name: d.name, mac: d.mac)
+            : d,
+    ];
+    return true;
+  }
+
+  @override
+  Future<int> touch(String id,
+      {DateTime? lastSeen, double? lastValue, int? lastSoc}) async {
+    _note('record: last seen $id');
+    return 1;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Android's: it stays up through a reconnect.
