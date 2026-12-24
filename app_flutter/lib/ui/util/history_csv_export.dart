@@ -19,18 +19,13 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import 'package:open_smart_batt/l10n/app_localizations.dart';
-import '../../config/app_config.dart';
-import '../../models/models.dart';
-import '../../state/state.dart';
-import '../../theme/app_theme.dart';
-import '../dashboard/watchfaces.dart';
 import 'export_header.dart';
 import 'export_naming.dart';
 import 'export_scope.dart';
 import 'export_share.dart';
+import 'export_writers.dart';
 
 /// Stream [target]'s history rows into a temporary CSV and offer it to the
 /// share sheet.
@@ -57,38 +52,15 @@ Future<void> exportHistoryCsv(
   required String window,
 }) async {
   final l10n = AppLocalizations.of(context);
-  // design 0092: read with the other pre-await captures below.
-  final appName = AppConfigScope.of(context).appName;
-  final edition = AppConfigScope.of(context).edition;
-  // design 0103 §3.6 — null (no header line) unless the multi-link experiment
-  // is on. Nullable lookup: a harness without a connection controller writes
-  // the header it always did.
-  final multiLink =
-      context.read<ConnectionController?>()?.multiLink?.exportHeaderValue;
-  final vehicle =
-      context.read<ConnectionController?>()?.multiLink?.vehicleHeaderValue;
   final messenger = ScaffoldMessenger.of(context);
-  // Captured now: every lookup below runs after an await, when the screen that
-  // started this may already be gone.
-  final devices = context.read<DeviceController>();
-  // design 0057: the identity cache, nullable so a harness without one behaves
-  // exactly as the code did before 0057 existed.
-  final facts = context.read<DeviceFactsController?>();
-  final services = context.read<AppServices>();
-  final tele = context.read<TelemetryController>();
-  // The live pair (design 0055 follow-up): a unit that was never named has no
-  // stored class, and without this its capacitor `0.0 A` would be exported as a
-  // measurement. Only the unit on the link is eligible — see [deviceClassFor].
-  final liveId = tele.recordingDeviceId;
-  final liveClass = context.read<ConnectionController>().resolvedClass;
-  String labelFor(String? id) => deviceLabelFor(devices, id, facts: facts);
-  ProductClass classFor(String? id) => deviceClassFor(
-        devices,
-        id,
-        facts: facts,
-        liveDeviceId: liveId,
-        liveClass: liveClass,
-      );
+  // Every phone-side fact the file states, read before the first await: every
+  // lookup below runs after one, when the screen that started this may already
+  // be gone. The SAME reader as "export all data" and the report bundle (design
+  // 0118 S3), so two files from one phone cannot describe it two ways.
+  final c = ExportCapture.of(context, target);
+  // A local, so the title reads `'$appName …'` — the shape `app_config_test`
+  // T4 holds every exportHeaderLines call site to (FB-109).
+  final appName = c.appName;
   // iPad popover anchor (D.7): capture before any await invalidates context.
   final origin = sharePositionFromContext(context);
   // 🔴 FB-68: "the moment of export" is ONE instant, fixed inside the target by
@@ -96,19 +68,6 @@ Future<void> exportHistoryCsv(
   // diagnostic log the same reporter sends seconds later disagree about the
   // same phone.
   final layout = target.layout;
-  // Phone-wide, no link to lose, so it is not part of the snapshot.
-  final home = currentExportHomeValue(context);
-  // 🔴 EFFECTIVE, not stored (design 0063 §3.0.3). Advanced mode keeps the
-  // user's switches and withholds the features, so the stored value would
-  // describe an intention while the file describes a session.
-  final appSettings = context.read<SettingsController>().settings;
-  final mode = appSettings.mode;
-  // design 0064: captured with the rest of the snapshot, before the awaits.
-  final themeMode = appSettings.themeMode;
-  final accent =
-      AccentTheme.byId(appSettings.accentThemeId) ?? AccentTheme.amber;
-  final speedDetection = appSettings.speedDetectionEffective;
-  final gMeter = appSettings.gMeterEffective;
   try {
     final filename = exportFileName(
       base: 'opensmartbatt-history',
@@ -118,13 +77,13 @@ Future<void> exportHistoryCsv(
       extension: 'csv',
     );
     // design 0061 T7b — before a single row is read.
-    await tele.flushHistoryForExport();
+    await c.tele.flushHistoryForExport();
     final file = await exportTempFile(filename);
     // design 0061 T4a. What the scope ACTUALLY holds, asked of the database
     // over the same window the export walks — never assumed.
     final resolution = ExportResolution.forCsv(
       target.granularity,
-      await tele.historyBucketWidths(
+      await c.tele.historyBucketWidths(
           since: since, until: until, deviceId: target.deviceId),
     );
     // design 0070. The same identity list the diagnostic log has always
@@ -135,25 +94,25 @@ Future<void> exportHistoryCsv(
     // describing the same database differently. A parameter would hand them
     // exactly that freedom.
     final identities =
-        await exportDeviceIdentities(devices, tele, target, facts: facts);
+        await exportDeviceIdentities(c.devices, c.tele, target, facts: c.facts);
     // Streamed straight into the file (design 0030 T4b) and NOT capped at the
     // list's row cap (T4c / FB-59).
-    final rows = await tele.exportHistoryCsvToFile(
+    final rows = await c.tele.exportHistoryCsvToFile(
       file,
       since: since,
       until: until,
       deviceId: target.deviceId,
       granularity: target.granularity,
-      labelFor: labelFor,
-      classFor: classFor,
+      labelFor: c.labelFor,
+      classFor: c.classFor,
       header: exportHeaderLines(
         title: '$appName history export',
         exportedAt: DateTime.now(),
-        appBuild: services.appBuild,
-        platform: services.platform,
-        edition: edition,
-        multiLink: multiLink,
-        vehicle: vehicle,
+        appBuild: c.services.appBuild,
+        platform: c.services.platform,
+        edition: c.edition,
+        multiLink: c.multiLink,
+        vehicle: c.vehicle,
         scope: exportScopeLabel(target),
         window: window,
         resolution: resolution,
@@ -161,12 +120,12 @@ Future<void> exportHistoryCsv(
         // what that column's sign means.
         ampereColumn: true,
         layout: layout,
-        home: home,
-        mode: mode,
-        themeMode: themeMode,
-        accent: accent,
-        speedDetection: speedDetection,
-        gMeter: gMeter,
+        home: c.home,
+        mode: c.mode,
+        themeMode: c.themeMode,
+        accent: c.accent,
+        speedDetection: c.speedOn,
+        gMeter: c.gMeterOn,
         // design 0070. Without this the block was silently `count=0` in every
         // CSV ever exported, while the log written seconds later said `count=3`
         // — and `conventions/export-header.md` reads a zero as "nobody filled

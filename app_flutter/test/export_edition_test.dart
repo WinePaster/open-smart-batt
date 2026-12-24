@@ -86,7 +86,11 @@ void main() {
     for (final f in callers) {
       final src = File(f).readAsStringSync();
       expect(src, isNot(contains('edition: AppEdition.')), reason: f);
-      expect(src, contains('AppConfigScope.of(context).edition'), reason: f);
+      // 📦 design 0118 S3: both files read it through the one capture…
+      expect(src, contains('edition: c.edition,'), reason: f);
     }
+    // …and this is where the capture gets it.
+    expect(File('lib/ui/util/export_writers.dart').readAsStringSync(),
+        contains('edition: AppConfigScope.of(context).edition,'));
   });
 }
