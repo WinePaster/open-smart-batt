@@ -1,7 +1,7 @@
 // The frame around the pages: the brand bar with the connection pill, the
 // header of the wide-layout rail and the full-screen buttons. Moved out of
 // main.dart unchanged (design 0118 M2). A `part` of the shell that shows them.
-part of '../../main.dart';
+part of 'root_shell.dart';
 
 /// Exit route 2 of 3 for full-screen mode (design 0062 Q1).
 ///

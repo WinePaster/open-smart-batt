@@ -650,9 +650,9 @@ void main() {
       // and `visibleFor`-with-no-caller before it): the widget is right, the
       // tests of the widget are right, and nothing constructs it with the
       // argument. Derived from source so it cannot rot into a comment.
-      final src = File('lib/main.dart').readAsStringSync();
+      final src = File('lib/ui/shell/root_shell.dart').readAsStringSync();
       final at = src.indexOf('HomePage(');
-      expect(at, isNonNegative, reason: 'main.dart must build the home page');
+      expect(at, isNonNegative, reason: 'root_shell.dart must build the home page');
       // The whole argument list, found by matching parentheses — a naive
       // indexOf(')') stops at the first nested call and would pass while
       // reading two arguments.
@@ -670,7 +670,7 @@ void main() {
       expect(end, greaterThan(at));
       final ctor = src.substring(at, end);
       expect(ctor, contains('onEdit:'),
-          reason: 'HomePage takes onEdit and main.dart must supply it, or the '
+          reason: 'HomePage takes onEdit and the shell must supply it, or the '
               'row silently disappears again');
     });
   });
