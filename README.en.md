@@ -60,7 +60,7 @@ are written **only** from `docs/`, never touching the original app.
 
 - ✅ Android / iOS app implemented: BLE connect, live telemetry dashboard, device list +
   aliases, history + CSV export, settings (incl. a default-OFF diagnostic log).
-  `flutter analyze` clean, **2,509 unit tests pass**, release APK and iOS archive build.
+  `flutter analyze` clean, **all unit tests pass** (CI runs them on every update), release APK and iOS archive build.
 - ✅ **Monitoring needs no password**: once connected you see voltage / temp / SOH /
   capacitor check (telemetry streams without auth).
 - ⚠️ **Super-capacitor**: monitoring + capacitor-check focused. `cut-off / anti-theft`
@@ -74,12 +74,22 @@ are written **only** from `docs/`, never touching the original app.
 
 ### Android
 
-- **Build from source (recommended)**: install Flutter, then
+- ✅ **Google Play (recommended, Taiwan only for now)**:
+  [https://play.google.com/store/apps/details?id=com.winepaster.openSmartBatt](https://play.google.com/store/apps/details?id=com.winepaster.openSmartBatt).
+  Needs Android 7.0 or later; updates are automatic.
+- **Without Google Play** (a phone without Google services, or outside Taiwan): download
+  the APK from [GitHub Releases](https://github.com/WinePaster/open-smart-batt/releases/latest)
+  (no account needed; built by CI, published with a SHA256). It stays at `v0.7.50`; newer
+  versions are published on Google Play only.
+- **You can switch between the two without uninstalling.** Both are signed with the same
+  key, so installing the newer one updates the app and keeps your records. The one
+  exception is an APK from `v0.6.9` or earlier: its signature differs, so it has to be
+  uninstalled first, and that deletes the records on the phone. Export what you want to
+  keep before you do.
+- **Build from source**: install Flutter, then
   `cd app_flutter && flutter build apk --release`; the APK lands in
-  `build/app/outputs/flutter-apk/`.
-- Or download the APK straight from
-  [GitHub Releases](https://github.com/WinePaster/open-smart-batt/releases) (built by CI,
-  published with a SHA256).
+  `build/app/outputs/flutter-apk/`. An APK you build is not signed with this project's
+  key, so it cannot replace either of the two above.
 - 🔑 **When sideloading, check the signing certificate — not just the file hash.** Since
   `v0.6.10` every release is signed with the **same stable release key**. (Before that
   each build generated a throwaway debug key, so every release carried a different
@@ -125,7 +135,8 @@ are written **only** from `docs/`, never touching the original app.
 
 ## Safety note
 
-- **Always compile from source yourself.** Do not run unverified pre-built binaries.
+- **Install only from Google Play, the App Store, TestFlight or this project's GitHub
+  Releases**, or build from source. Do not install an APK passed on from anywhere else.
 - This software interacts with battery hardware; use it understanding the risks.
   Incorrect configuration may affect battery behavior.
 - After releasing a cut-off / lock, **do not re-lock**; the device's own

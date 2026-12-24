@@ -45,7 +45,7 @@ open-smart-batt/
 
 ## 現況（2026-08-31）
 
-- ✅ Android／iOS App 已實作：BLE 連線、即時遙測儀表板、裝置清單＋別名、歷史＋CSV 匯出、設定（含預設關閉的診斷日誌）。`flutter analyze` 乾淨、**單元測試 2,509 項通過**、release APK 與 iOS archive 皆可編。
+- ✅ Android／iOS App 已實作：BLE 連線、即時遙測儀表板、裝置清單＋別名、歷史＋CSV 匯出、設定（含預設關閉的診斷日誌）。`flutter analyze` 乾淨、**單元測試全數通過**（每次更新由 CI 執行）、release APK 與 iOS archive 皆可編。
 - ✅ **監看不需任何密碼**：連線後即可看電壓／溫度／SOH／檢測電容（遙測串流不需認證）。
 - ⚠️ **超級電容**：主打監看＋檢測電容。`斷電／防盜`屬電池型功能；電容的「異常鎖定保護」解除尚未實作（需故障單位的 HCI 擷取）。
 - 🧪 解除指令支援「輸入斷電密碼」與「直接輸入驗證值（cb／pwSum）」兩種路徑（指令一律帶驗證送出）；實際是否解除請以硬體電氣行為驗證。
@@ -54,8 +54,10 @@ open-smart-batt/
 
 ### Android
 
-- **自行編譯（建議）**：安裝 Flutter，`cd app_flutter && flutter build apk --release`，APK 於 `build/app/outputs/flutter-apk/`。
-- 或直接下載 [GitHub Releases](https://github.com/WinePaster/open-smart-batt/releases) 的 APK（由 CI 自動建置並附 SHA256）。
+- ✅ **Google Play（建議，目前僅台灣）**：[https://play.google.com/store/apps/details?id=com.winepaster.openSmartBatt](https://play.google.com/store/apps/details?id=com.winepaster.openSmartBatt)。需要 Android 7.0 以上，之後會自動更新。
+- **不能用 Google Play 時**（手機沒有 Google 服務，或人不在台灣）：從 [GitHub Releases](https://github.com/WinePaster/open-smart-batt/releases/latest) 下載 APK（不需要任何帳號；由 CI 建置並附 SHA256）。這裡停在 `v0.7.50`，之後的新版本只在 Google Play 發布。
+- **兩邊可以互換，不必先移除。** Google Play 版與 GitHub 的 APK 用同一把金鑰簽署，安裝較新的那一份會直接更新，紀錄會保留。唯一的例外是 `v0.6.9` 以前的舊 APK：簽章不同，要先移除才能安裝，手機裡的紀錄會跟著消失，想留的請先匯出。
+- **自行編譯**：安裝 Flutter，`cd app_flutter && flutter build apk --release`，APK 於 `build/app/outputs/flutter-apk/`。自己編譯的 APK 不是用本專案的金鑰簽的，不能蓋過上面兩種。
 - 🔑 **側載時請核對簽章憑證，不只是檔案雜湊。** 自 `v0.6.10` 起每一版都以**同一把穩定的 release 金鑰**簽署（先前是每次建置隨機產生的 debug 金鑰，導致每一版憑證都不同、Android 拒絕就地更新，只能解除安裝——而那會清掉歷史紀錄）：
 
   ```
@@ -82,7 +84,7 @@ open-smart-batt/
 
 ## 安全須知
 
-- **請務必自行從原始碼編譯。** 不要執行來路不明的預編譯二進位檔。
+- **請只從 Google Play、App Store、TestFlight 或本專案的 GitHub Releases 安裝**，或自行從原始碼編譯。不要安裝別處轉傳的 APK。
 - 本軟體與電池硬體互動，請在了解風險下使用；錯誤設定可能影響電池行為。
 - 解除斷電／鎖定後**請勿重新上鎖**；電容本身的過壓／低壓／過溫保護仍持續有效。
 - 本軟體不提供任何擔保，詳見 [`LICENSE`](./LICENSE)。
