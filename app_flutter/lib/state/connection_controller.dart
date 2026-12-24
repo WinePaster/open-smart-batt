@@ -36,29 +36,14 @@ import 'background_window_tracker.dart';
 import 'device_controller.dart';
 import 'multi_link_controller.dart';
 import 'device_facts_controller.dart';
+import 'failure_ledger.dart';
 import 'pack_class_resolver.dart';
 import 'session_context.dart';
 import 'settings_controller.dart';
 import 'telemetry_health.dart';
 
-/// The error codes that are facts about the PHONE'S RADIO, not about any one
-/// unit.
-///
-/// They are the reason [ConnectionError] has a NULLABLE device: a radio that is
-/// off is equally true of every device on the list, so filing one of these under
-/// the unit that happened to be the connect target would make it disappear from
-/// every other unit's screen — which is the opposite of the FB-86 defect, and
-/// just as wrong.
-///
-/// 🔴 This is the SAME set the failure copy calls `radioCodes` (that name is now
-/// an alias of this one). It lives here because the controller is what produces
-/// the codes and now has to classify them, and two hand-kept copies of a code
-/// set is precisely the drift `gaveUpCodes` already paid for once.
-const radioLevelErrorCodes = <String>{
-  'bluetooth_off',
-  'bluetooth_unauthorized',
-  'permission_denied',
-};
+// Declared here until design 0118 (C1); importers of this file still get them.
+export 'failure_ledger.dart' show ConnectionError, radioLevelErrorCodes;
 
 /// What the identity check (design 0068 C) has been able to say about the link
 /// currently held — THREE answers, not two.
@@ -94,76 +79,6 @@ enum IdentityVerdict {
   /// the next [ConnectionController.connect] nothing that link sends is
   /// persisted or shown as `liveMac` (2026-12-24 review).
   mismatch,
-}
-
-/// A connection error TOGETHER WITH the unit it is a fact about (FB-86).
-///
-/// 🔴 WHY THIS TYPE EXISTS. The controller used to hold the error as a bare
-/// `String?`, and attribution was a rule each consumer applied by hand: the
-/// failure card passed `mine ? conn.lastError : null`, the row badge made
-/// `isCurrentDevice` a required parameter — and the automatic-connect gate,
-/// added later and three hundred lines away in the same file, simply forgot. A
-/// connect to A that failed then blocked B's page from ever trying, while B's
-/// own failure card was correctly suppressed, so the screen said "not connected"
-/// and the app had deliberately not tried. That is FB-86, and it is what a rule
-/// enforced by self-discipline produces the moment a fourth consumer is written.
-///
-/// So the attribution moved INTO the value. There is no way to read the code out
-/// of [ConnectionController] without naming a unit ([ConnectionController
-/// .lastErrorFor]) — the bare `lastError` getter is gone — and the one
-/// unattributed accessor left is named [ConnectionController
-/// .lastErrorUnattributed], whose call sites `last_error_attribution_test.dart`
-/// pins to an allowlist.
-///
-/// The rule this encodes is the one `liveMac`'s comment already stated for
-/// "every other live reading", and the one FB-41/FB-42 were about.
-@immutable
-class ConnectionError {
-  const ConnectionError(this.code, {required this.deviceId, this.requestedId});
-
-  /// The code a screen branches on (`device_unreachable`, `bluetooth_off`, …).
-  final String code;
-
-  /// The unit this is a fact about, or null when it is a fact about the RADIO
-  /// and therefore true of all of them. See [radioLevelErrorCodes].
-  final String? deviceId;
-
-  /// The id the USER asked for, when it is not the one we dialled.
-  ///
-  /// 🔴 FB-87 ①. An iOS rebind dials a different id than the saved record holds
-  /// ([ConnectionController.connectToSaved]), and every screen is keyed by the
-  /// SAVED id — the detail page by `widget.deviceId`, the list row by `d.id`,
-  /// and nothing anywhere writes the new id back onto the record (design 0057
-  /// forbids re-keying: `history.device_id` holds BLE ids). So an error filed
-  /// only under the dialled id answers `null` on every screen the user can
-  /// actually be looking at, which is FB-86's symptom returning by another door.
-  ///
-  /// Both ids answer, deliberately. The failure is a fact about the attempt, and
-  /// the attempt had two names.
-  final String? requestedId;
-
-  /// The code, but ONLY if it is a fact about [unitId].
-  ///
-  /// A radio-level error ([deviceId] null) answers for every unit, including a
-  /// caller that has no unit at all (`unitId == null`) — the dashboard's own
-  /// disconnected state is such a caller.
-  /// ⚠️ `requestedId != null` first, and it is not defensive noise: without it
-  /// a caller passing null — the dashboard's unattributed placeholder does —
-  /// would match a null [requestedId] and be handed another unit's failure,
-  /// which is the exact bug this class exists to prevent.
-  String? codeFor(String? unitId) =>
-      deviceId == null ||
-              deviceId == unitId ||
-              (requestedId != null && requestedId == unitId)
-          ? code
-          : null;
-
-  @override
-  String toString() {
-    if (deviceId == null) return code;
-    final asked = requestedId == null ? '' : '←$requestedId';
-    return '$code@$deviceId$asked';
-  }
 }
 
 /// The unit a mode-write flow is for: the primary link's device id and its
@@ -927,34 +842,10 @@ class ConnectionController extends ChangeNotifier {
   /// again, which is the opposite of what it was for.
   bool _autoConnectGaveUp = false;
 
-  /// The last connection error AND the unit it belongs to (FB-86).
-  ///
-  /// 🔴 Written only through [_setError] / [_clearError]. That is not style: the
-  /// choice between "this is about the unit" and "this is about the radio" is
-  /// made in ONE place there, so a new failure path cannot invent a third
-  /// answer, and a code added to [radioLevelErrorCodes] reclassifies every site
-  /// at once.
-  /// Every live failure, newest last — design 0088 (FB-87 ④).
-  ///
-  /// 🔴 **One slot per unit, and the radio under the sentinel key `''`.** It was
-  /// a single `ConnectionError?` until 2026-08-28, and that is FB-87 ④: dialling
-  /// B wiped whatever A had failed with, so a user who tried two units in a row
-  /// lost the first one's failure card and its automatic-connect block — a
-  /// failure that was still perfectly true.
-  ///
-  /// 🔑 **The radio lives in the same map on purpose.** [ConnectionError.codeFor]
-  /// already knows that a null [ConnectionError.deviceId] answers for every
-  /// unit; giving the radio its own field would copy that rule into a second
-  /// place, and a rule kept in two places is exactly what produced FB-86. A BLE
-  /// id is never the empty string on either platform, so the sentinel cannot
-  /// collide with a real one.
-  ///
-  /// **Insertion order is recency**: [_setError] removes before it inserts, so
-  /// `values.last` is the newest entry and no timestamp is needed.
-  final Map<String, ConnectionError> _errors = <String, ConnectionError>{};
-
-  /// The key [_errors] files a radio-level error under. See that field.
-  static const String _radioSlot = '';
+  /// The last error of each unit, and the runs of failures behind the give-up
+  /// cards (design 0118, C1). This controller says what happened to a link;
+  /// the ledger holds what that does to the errors and the counts.
+  final FailureLedger _failures = FailureLedger();
 
   /// The MAC the SAVED RECORD we were asked to dial says this unit has — the
   /// yardstick [_verifyIdentity] measures the wire's `0x38` against.
@@ -1106,111 +997,15 @@ class ConnectionController extends ChangeNotifier {
   /// carrying one arm forward indefinitely.
   static const Duration coldReconcileMaxAge = Duration(hours: 24);
 
-  /// Consecutive connections that reached `connected` and left without ever
-  /// reaching `ready`. FB-52, design 0031 §3.1.
-  ///
-  /// [_reconnectAttempts] cannot answer this question and should not be made to.
-  /// It counts how many times the AUTO-RECONNECT LOOP has gone round, which is
-  /// why [connect] resets it: a fresh manual connect is the user restating their
-  /// intent, and the backoff has no business carrying over. But nothing was
-  /// counting the thing the user actually experiences — how many times this
-  /// device has come up and then failed to say anything.
-  ///
-  /// `2026.08.03/003` is the whole argument. Fourteen minutes, thirteen
-  /// connections, zero `ready`, and `auto-reconnect gave up` appears **zero
-  /// times** — because the user tapped connect twelve times, and between any two
-  /// taps the loop only ever got to three. The cap was real and never once had
-  /// the chance to fire. So this counter is deliberately NOT reset by a manual
-  /// connect to the same unit.
-  int _setupFailuresSinceReady = 0;
-
-  /// Consecutive attempts that never even reached `connected` — design 0087.
-  ///
-  /// 🔴 **The sibling of [_setupFailuresSinceReady], and it exists because that
-  /// one cannot see this failure at all.** That counter only moves for an
-  /// attempt that got to `connected` and then never said `ready`; a connect
-  /// that times out eight seconds in never gets that far, so a run of them
-  /// leaves it at zero and the FB-52 card never appears (FB-58).
-  ///
-  /// 🔑 **What was missing was a LATCH, not a string.** `device_unreachable`
-  /// already has copy, but the give-up card is gated on `!working`, and
-  /// [connect] both clears [_lastError] and sets `isBusy` — so every manual
-  /// retry wipes the card the user was about to read. Try, fail, try, fail: the
-  /// window it could be seen in barely exists. That is FB-52's own "endless
-  /// spinner", relocated to an earlier failure point.
-  ///
-  /// Cleared in exactly the three places [_setupFailuresSinceReady] is, and by
-  /// nothing else — `ready` and switching device, never a fresh attempt.
-  int _reachFailuresSinceReady = 0;
-
-  /// Whose run [_setupFailuresSinceReady] is counting.
-  ///
-  /// The counter belongs to a UNIT, so the question "does a new connect reset
-  /// it?" is "is this a different unit?" — and that has to be asked of
-  /// something that survives a disconnect. It used to be asked of
-  /// [_desiredDeviceId], which [disconnect] sets to null, so every path that
-  /// goes out through `disconnect()` and back in through `connect()` compared
-  /// the target against null, found them different, and zeroed the run.
-  ///
-  /// [reconnectCurrent] is exactly such a path, and it is what the give-up
-  /// card's "try again" button calls — so design 0031 G3 ("a manual reconnect
-  /// to the same unit must not wash the count out") held everywhere EXCEPT on
-  /// the button built to be pressed when the count is what put the card there.
-  /// Three failures, tap, three more, tap: the give-up card could be dismissed
-  /// forever and the run never reach [maxSetupFailures] again.
-  ///
-  /// Deliberately NOT cleared by [disconnect]: a unit's run of silent
-  /// connections is a fact about that unit, and the user cycling the link is
-  /// not evidence it has ended. Only `ready` is (see [_onLinkState]).
-  String? _setupFailuresDeviceId;
-
-  /// The saved record's id for that run, when a rebind made it differ from
-  /// [_setupFailuresDeviceId] (FB-87 ①). Written and cleared in the same breath
-  /// as the field above, so the pair cannot drift.
-  String? _setupFailuresRequestedId;
-
   /// Consecutive failed setups before the app stops trying and says so.
-  ///
-  /// Three, not one. A single `gatt setup failed` happens on healthy hardware —
-  /// across the corpus 5 of 51 were rescued by the next attempt — so firing on
-  /// the first would cry wolf. Three puts the honest answer in front of the user
-  /// inside the first minute, against the forty they actually waited.
-  ///
-  /// ⚠️ Calibrated on n=51 failures. If a capture ever shows a setup succeeding
-  /// on the fourth consecutive try, this number is wrong and should move.
-  static const int maxSetupFailures = 3;
+  static const int maxSetupFailures = FailureLedger.maxSetupFailures;
 
   /// How many unreachable attempts in a row before the card latches (0087 §3.2).
-  ///
-  /// ⚠️ **No data supports any particular number.** FB-58's capture was four
-  /// timeouts out of five attempts, so three sits inside it. Matching
-  /// [maxSetupFailures] is for explicability rather than evidence: a user
-  /// should not have to know which KIND of failure they hit, and both kinds
-  /// giving up at the third attempt is the only way that stays true. Changing
-  /// it is one constant.
-  static const int maxReachFailures = 3;
+  static const int maxReachFailures = FailureLedger.maxReachFailures;
 
   /// The failure codes that mean "we never reached the unit" (0087 §3.4).
-  ///
-  /// ⛔ Deliberately excludes the adapter refusals. Those are about the phone,
-  /// not the device, and the card this latch raises tells the user to check
-  /// distance and power — advice that is wrong, and unfollowable, when the
-  /// radio is the thing that is off.
-  static const Set<String> kReachFailureCodes = {
-    'device_unreachable',
-    'connect_failed',
-    'device_stale',
-  };
-
-  /// Whether the run currently being counted has stalled, WHOEVER it belongs to.
-  ///
-  /// 🔴 Private, and that is FB-86's second half. This is the raw predicate; the
-  /// three callers below are all inside the controller, where "the run" and "the
-  /// unit we are working on" are the same thing by construction — [connect]
-  /// writes [_desiredDeviceId] and [_setupFailuresDeviceId] in the same breath
-  /// and zeroes the count whenever they would differ. Outside the controller
-  /// that guarantee does not hold, which is why nothing outside can ask this.
-  bool get _stalledRun => _setupFailuresSinceReady >= maxSetupFailures;
+  static const Set<String> kReachFailureCodes =
+      FailureLedger.kReachFailureCodes;
 
   /// Whether [deviceId] has connected repeatedly without ever coming up.
   ///
@@ -1224,59 +1019,8 @@ class ConnectionController extends ChangeNotifier {
   /// asked "has setup stalled?" without saying whose — so A's stall went on
   /// blocking B's page while B's own stalled card was suppressed by hand. Same
   /// defect, same screen, one line down.
-  ///
-  /// ⚖️ NO `ConnectionError`-STYLE VALUE TYPE HERE, deliberately. The error
-  /// needed one because it had no owner at all; the stall already has
-  /// [_setupFailuresDeviceId] — the same field that decides when the count
-  /// resets — so a second copy of the owner would be a new source of drift
-  /// rather than a fix. There is also no radio-level case to model: a stall is a
-  /// fact about a unit, always.
   bool isSetupStalledFor(String? deviceId) =>
-      _ownsStallRun(deviceId) && _stalledRun;
-
-  /// Is the run being counted [deviceId]'s?
-  ///
-  /// FB-87 ①: the run belongs to the unit we DIALLED, and after an iOS rebind
-  /// that is not the id the user's screen is keyed by — so the id they asked
-  /// for owns it too. Same rule, same reason, as [ConnectionError.requestedId];
-  /// the `!= null` guard is there for the same reason as well.
-  bool _ownsStallRun(String? deviceId) =>
-      _setupFailuresDeviceId == deviceId ||
-      (_setupFailuresRequestedId != null &&
-          _setupFailuresRequestedId == deviceId);
-
-  /// FB-113 — a ONE-SHOT permission to try the stalled unit once more.
-  ///
-  /// 🔴 **This is deliberately not a reset of [_setupFailuresSinceReady].**
-  /// `connect()` at the `_setupFailuresDeviceId != deviceId` guard explains why
-  /// the run's memory survives a manual retry: `2026.08.03/003` ran fourteen
-  /// minutes with thirteen connections, zero `ready`, and `auto-reconnect gave
-  /// up` **zero times**, because twelve taps kept the count from ever reaching
-  /// three. A gate that zeroed the count would reopen exactly that hole, only
-  /// with us holding the reset button instead of the user.
-  ///
-  /// So the two facts are kept apart: the run remembers (cleared only by
-  /// `ready` / `forgetDevice` / switching unit), and this says whether we may
-  /// spend one more attempt right now. Spending it clears the flag; if that
-  /// attempt also comes up silent, `:2445` increments as usual and the stall
-  /// stands.
-  /// 🔴 **Spent, not "armed".** The first shape of this was a bool set by the
-  /// trigger and cleared by the attempt — which deduped nothing, because arming
-  /// and spending happen in the same instant. Coming back to the devices page
-  /// raises `resumed` AND a scan back to back, so that version fired twice for
-  /// one user action. The test `one-shot:` is that bug.
-  ///
-  /// So the flag records that this stall run has already had its automatic
-  /// attempt. It is cleared by:
-  ///   - the app going to the background — the next foreground visit is a new
-  ///     user moment, and "切出去再回來會自動再試" is what the card now promises;
-  ///   - `ready` / `forgetDevice` / switching unit, i.e. wherever the run's own
-  ///     memory is cleared, because then there is no run left to have spent.
-  ///
-  /// ⛔ It is deliberately NOT cleared by a new failure: that would let a
-  /// streaming scan (results arrive repeatedly while the page is open) fire an
-  /// attempt, count the failure, and immediately qualify for another.
-  bool _stallRetrySpent = false;
+      _failures.isSetupStalledFor(deviceId);
 
   /// FB-113 — the app came back to the foreground, or a scan saw the unit.
   ///
@@ -1290,15 +1034,13 @@ class ConnectionController extends ChangeNotifier {
   /// was backgrounded for the whole 22-minute gap: this would have saved the
   /// user one tap, not the gap. ⛔ Do not describe FB-113 as reducing data loss.
   void _armStallRetry(String reason) {
-    if (!_stalledRun) return;
-    if (_stallRetrySpent) return;
-    final id = _setupFailuresDeviceId;
+    final id = _failures.stallRetryTarget;
     if (id == null) return;
     if (!_settings.autoReconnect) return;
     // The user's own disconnect outranks any evidence we have.
     if (_manualDisconnect) return;
     if (_link != BleLinkState.disconnected) return;
-    _stallRetrySpent = true;
+    _failures.spendStallRetry();
     unawaited(_fireStallRetry(id, reason));
   }
 
@@ -1310,7 +1052,7 @@ class ConnectionController extends ChangeNotifier {
   Future<void> _fireStallRetry(String id, String reason) async {
     _event(
         'stall retry armed: reason=$reason '
-        '(failures stay $_setupFailuresSinceReady)',
+        '(failures stay ${_failures.setupFailureCount})',
         deviceId: id);
     await connect(id, autoTrigger: 'stall-rearm/$reason');
   }
@@ -1322,27 +1064,21 @@ class ConnectionController extends ChangeNotifier {
   /// latch are one pair, and a screen that took the latch from one unit and the
   /// number from another would print "3 attempts" under the wrong name.
   int setupFailuresFor(String? deviceId) =>
-      _ownsStallRun(deviceId) ? _setupFailuresSinceReady : 0;
+      _failures.setupFailuresFor(deviceId);
 
   /// Has [deviceId] failed to be reached [maxReachFailures] times running?
-  ///
-  /// Shares [_ownsStallRun] with the setup latch on purpose (0087 §3.1): both
-  /// counters describe the same run of the same unit, and a second ownership
-  /// pair would be a second thing that can drift — which is the whole of what
-  /// FB-87 ① cost.
   bool isUnreachableRunFor(String? deviceId) =>
-      _ownsStallRun(deviceId) && _reachFailuresSinceReady >= maxReachFailures;
+      _failures.isUnreachableRunFor(deviceId);
 
   /// The count behind [isUnreachableRunFor], zero for anyone else.
   int reachFailuresFor(String? deviceId) =>
-      _ownsStallRun(deviceId) ? _reachFailuresSinceReady : 0;
+      _failures.reachFailuresFor(deviceId);
 
   /// design 0087 — the dashboard's own empty state has no unit to scope by.
   /// Same exemption, same reason, as [setupFailuresUnattributed].
-  bool get isUnreachableRunUnattributed =>
-      _reachFailuresSinceReady >= maxReachFailures;
+  bool get isUnreachableRunUnattributed => _failures.unreachable;
 
-  int get reachFailuresUnattributed => _reachFailuresSinceReady;
+  int get reachFailuresUnattributed => _failures.reachFailureCount;
 
   /// The stall latch and its count, for a caller that is about NO unit.
   ///
@@ -1351,39 +1087,10 @@ class ConnectionController extends ChangeNotifier {
   /// caller: the dashboard's disconnected placeholder, which is the empty state
   /// of the app rather than a page about a unit, and therefore has no id to
   /// pass. Anything drawn PER UNIT must use [isSetupStalledFor].
-  bool get isSetupStalledUnattributed => _stalledRun;
+  bool get isSetupStalledUnattributed => _failures.stalled;
 
   /// The count that goes with [isSetupStalledUnattributed], same terms.
-  int get setupFailuresUnattributed => _setupFailuresSinceReady;
-
-  /// True once this attempt got as far as `connected`. Distinguishes a setup
-  /// that failed from a connect that never landed — the latter is already
-  /// handled by [maxReconnectAttempts] and must not be counted twice.
-  bool _reachedConnected = false;
-
-  /// True when the drop currently in progress is one WE asked the platform for.
-  ///
-  /// FB-72: [_setupFailuresSinceReady] used to count any attempt that reached
-  /// `connected` and left without `ready`, WHOEVER ended it — and the app ends
-  /// a great many of them itself. [BleService.connect] opens with
-  /// `await disconnect()`, so a second tap on the connect button tears the
-  /// first attempt down before it can finish its GATT setup. Three quick taps
-  /// therefore reached [maxSetupFailures] on their own, and the give-up card
-  /// appeared for a unit that was fine: in `2026.08.13/007` the very next
-  /// session came up `ready`, and in `2026.08.14/001` half of a
-  /// `gatt setup stalled: 3`/`4` pair was made of taps rather than of faults.
-  ///
-  /// [BleLinkState.disconnecting] is the marker because it is emitted from
-  /// exactly one place — [BleService.disconnect] — and nothing else in the app
-  /// can produce it. Every drop we did NOT ask for (a discovery that timed out,
-  /// a peripheral that went away, a radio that dropped the link) arrives as a
-  /// bare `disconnected` out of the teardown path, so a real stall still
-  /// counts. That is the FB-51/FB-52 exit, and it is deliberately untouched.
-  ///
-  /// Scoped to one attempt: set at `disconnecting`, read once at
-  /// `disconnected`, and cleared at both — plus at `connecting`, so a new
-  /// attempt can never inherit the previous one's excuse.
-  bool _selfInitiatedDrop = false;
+  int get setupFailuresUnattributed => _failures.setupFailureCount;
 
   // ---- exposed state ----------------------------------------------------
 
@@ -1613,22 +1320,7 @@ class ConnectionController extends ChangeNotifier {
   ///
   /// A radio-level code (`bluetooth_off` and friends — [radioLevelErrorCodes])
   /// comes back for ANY id, because it is true of any id. See [ConnectionError].
-  String? lastErrorFor(String? deviceId) {
-    // Newest first, and that ordering is load-bearing: one unit can accumulate
-    // `device_unreachable` and then `connect_failed`, and the screen has to
-    // show what happened LAST, not what happened first.
-    // design 0097: a demo unit needs no radio, so "Bluetooth is off" is not an
-    // error OF it — without this, a reviewer with Bluetooth off would see the
-    // demo refuse to open (the scan sets the radio slot, and every unit reads
-    // it).
-    final demo = isDemoDeviceId(deviceId);
-    for (final e in _errors.values.toList().reversed) {
-      if (demo && e.deviceId == null) continue;
-      final code = e.codeFor(deviceId);
-      if (code != null) return code;
-    }
-    return null;
-  }
+  String? lastErrorFor(String? deviceId) => _failures.lastErrorFor(deviceId);
 
   /// The last error whatever unit it belongs to.
   ///
@@ -1647,83 +1339,15 @@ class ConnectionController extends ChangeNotifier {
   /// Anything drawn PER UNIT must use [lastErrorFor]. `last_error_attribution
   /// _test.dart` pins the call sites of this getter to those two files and goes
   /// red on a third, which is the guard FB-86 did not have.
-  String? get lastErrorUnattributed =>
-      _errors.isEmpty ? null : _errors.values.last.code;
+  String? get lastErrorUnattributed => _failures.newestErrorCode;
 
-  /// Record a failure against the unit it happened to — or against none, when
-  /// the code says it is about the radio ([radioLevelErrorCodes]).
+  /// Record a failure: [FailureLedger.setError], which decides whose it is.
   ///
-  /// 🔴 The classification is BY CODE, not by call site, and it has to be: three
-  /// of the sites below hand the classifier a platform exception that may come
-  /// back either way (`connectFailureError` returns `bluetooth_off` for a radio
-  /// that went down mid-connect and `device_unreachable` for a unit that never
-  /// answered), so a site cannot know which kind it is producing.
-  void _setError(String code, {String? deviceId, String? requestedId}) {
-    final radio = radioLevelErrorCodes.contains(code);
-    final err = ConnectionError(
-      code,
-      deviceId: radio ? null : deviceId,
-      // FB-87 ①: only for a unit-level failure, and only when the two ids
-      // actually differ. A radio-level code already answers for everyone, so a
-      // second id would be noise.
-      requestedId: radio || requestedId == deviceId ? null : requestedId,
-    );
-    // design 0088 — remove before insert so the map's order stays newest-last.
-    // A plain `[]=` on an existing key keeps the ORIGINAL position, which would
-    // make `lastErrorUnattributed` report a stale entry as the most recent.
-    final key = err.deviceId ?? _radioSlot;
-    _errors.remove(key);
-    _errors[key] = err;
-  }
-
-  /// Forget the failure entirely — for every unit.
-  ///
-  /// ⛔ SUPERSEDED REASONING, kept because it was wrong in an instructive way
-  /// (FB-87 ③, ruled 2026-08-17): *"every clear site is an event that makes the
-  /// old error stale whoever it belonged to (a fresh connect, a `ready`, a scan
-  /// that worked)"*. That is false for the connect site and provably so —
-  /// connecting to B does not make A's failure stale, and because this clear is
-  /// global it erases A's failure card and unblocks A's automatic connect. It is
-  /// FB-86's cross-device leak with the sign flipped: instead of another unit's
-  /// failure BLOCKING this page, another unit's connect SILENTLY FORGETS this
-  /// one's.
-  ///
-  /// 🔑 The behaviour is unchanged all the same, and deliberately: the fix is
-  /// not a narrower clear, it is failure state that can hold more than one unit
-  /// at a time (FB-87 ④). Narrowing the clear without that would leave errors
-  /// from long-dead attempts alive in a single slot with no event able to reach
-  /// them. Recorded here so the next reader does not re-derive the old
-  /// justification and conclude there is nothing to fix.
-  /// Forget [deviceId]'s failure — design 0088 §3, FB-87 ④.
-  ///
-  /// 🔴 **Only that unit's, and never the radio's.** The events that make a
-  /// unit-level failure stop being true (this unit is being retried, came up,
-  /// or was deleted) say nothing about the adapter, and clearing the radio
-  /// entry here would erase a `bluetooth_off` that is still the reason nothing
-  /// can connect.
-  ///
-  /// Matches through [ConnectionError.codeFor] rather than on the key, so an
-  /// error filed under a dialled id is still found by the saved id the user's
-  /// screen is keyed by (FB-87 ①).
-  bool _clearErrorFor(String? deviceId) {
-    if (deviceId == null) return false;
-    final gone = <String>[
-      for (final entry in _errors.entries)
-        if (entry.key != _radioSlot && entry.value.codeFor(deviceId) != null)
-          entry.key,
-    ];
-    for (final k in gone) {
-      _errors.remove(k);
-    }
-    return gone.isNotEmpty;
-  }
-
-  /// Forget the radio-level failure — design 0088 §3.
-  ///
-  /// ⚠️ **A successful scan is the ONLY thing that proves the adapter works,
-  /// and it proves nothing about any unit.** Using it to clear device errors is
-  /// how the FB-52 / FB-58 latches would get washed away by an unrelated scan.
-  bool _clearRadioError() => _errors.remove(_radioSlot) != null;
+  /// Every code this controller files goes through here, and as a literal
+  /// wherever it is one of ours: `give_up_visibility_test` reads them out of
+  /// this file to check that each has a sentence on screen.
+  void _setError(String code, {String? deviceId, String? requestedId}) =>
+      _failures.setError(code, deviceId: deviceId, requestedId: requestedId);
 
   /// Forget everything this controller remembers about [deviceId]'s failures.
   ///
@@ -1739,21 +1363,7 @@ class ConnectionController extends ChangeNotifier {
   /// at has a retry button on it; a user who deletes the record has said they do
   /// not want to hear about it again.
   void forgetDevice(String deviceId) {
-    var changed = false;
-    // design 0088: this unit's entries only. Before the map this had to test
-    // `_lastError` first because the clear it called was global — the test is
-    // now inside `_clearErrorFor`, and the radio entry is untouched by
-    // construction.
-    if (_clearErrorFor(deviceId)) changed = true;
-    if (_ownsStallRun(deviceId)) {
-      _setupFailuresSinceReady = 0;
-      _reachFailuresSinceReady = 0; // design 0087 — same run, same clearing point
-      _stallRetrySpent = false; // FB-113 — no run left to have spent
-      _setupFailuresDeviceId = null;
-      _setupFailuresRequestedId = null;
-      changed = true;
-    }
-    if (changed) notifyListeners();
+    if (_failures.forget(deviceId)) notifyListeners();
   }
 
   /// Saved devices for the quick-select list (delegates to [DeviceController]).
@@ -1936,7 +1546,7 @@ class ConnectionController extends ChangeNotifier {
       _armStallRetry('resumed');
     } else {
       // Going away is what makes the next return a new moment.
-      _stallRetrySpent = false;
+      _failures.renewStallRetry();
     }
     final line = _bgWindow.onLifecycle(state,
         link: BackgroundWindowTracker.linkToken(_link), now: DateTime.now());
@@ -2082,7 +1692,7 @@ class ConnectionController extends ChangeNotifier {
       // design 0088 §3 #2 — a successful scan proves the ADAPTER works and
       // nothing else. Clearing a unit's connect failure here would wash away
       // the FB-52 / FB-58 latches on an unrelated scan.
-      _clearRadioError();
+      _failures.clearRadioError();
     } on FlutterBluePlusException catch (e) {
       final code = _adapter == BluetoothAdapterState.unauthorized
           ? 'bluetooth_unauthorized'
@@ -2287,27 +1897,7 @@ class ConnectionController extends ChangeNotifier {
     _cancelAutoConnectWatchdog();
     _autoConnectGaveUp = false;
     _reconnectAttempts = 0; // fresh manual connect resets the backoff
-    // FB-52: but the SETUP-failure run only resets when the target changes.
-    // Tapping connect again on the same unit is the user retrying the thing
-    // that just failed three times; treating it as a clean slate is exactly how
-    // `2026.08.03/003` kept the give-up path out of reach for fourteen minutes.
-    //
-    // Compared against [_setupFailuresDeviceId] and NOT against
-    // `_desiredDeviceId`: the latter is nulled by [disconnect], so on every
-    // path that leaves and re-enters through it — [reconnectCurrent], i.e. the
-    // give-up card's own button — the comparison was against null and always
-    // said "different unit".
-    if (_setupFailuresDeviceId != deviceId) {
-      _setupFailuresSinceReady = 0;
-      _reachFailuresSinceReady = 0; // design 0087 — switching device clears both
-      _stallRetrySpent = false; // FB-113 — no run left to have spent
-      _setupFailuresDeviceId = deviceId;
-    }
-    // FB-87 ①: in the same breath, always — including when the id did not
-    // change, because the same unit can be reached with and without a rebind
-    // and a leftover requested id would attribute this run to a page the user
-    // is no longer on.
-    _setupFailuresRequestedId = requestedId == deviceId ? null : requestedId;
+    _failures.beginRun(deviceId, requestedId: requestedId);
     // FB-113: an automatic connect must not overwrite the user's own decision
     // to stay disconnected. The gate already refuses to fire when this is set,
     // so this guard is the second of the two — cheap, and it means a future
@@ -2337,7 +1927,7 @@ class ConnectionController extends ChangeNotifier {
     // design 0088 §3 #3 — the user is retrying THIS unit, so THIS unit's
     // failure stops being current. Another unit's does not: that is FB-87 ④,
     // and before the map this line took it with it.
-    _clearErrorFor(deviceId);
+    _failures.clearErrorFor(deviceId);
     notifyListeners();
 
     // The id is hashed in the TEXT but kept raw in the `deviceId` column: the
@@ -2394,13 +1984,7 @@ class ConnectionController extends ChangeNotifier {
       // FB-87 ①: under BOTH names when a rebind gave the attempt two.
       if (reason != null) {
         _setError(reason, deviceId: deviceId, requestedId: _requestedDeviceId);
-        // design 0087 §3.4 — count it only when the reason is "we could not
-        // reach the unit". A radio that is off or a permission that was
-        // refused is NOT that, and letting either of them latch would put
-        // "check the unit is nearby and powered" on screen — three
-        // instructions that cannot work with the radio down. The give-up
-        // hints were split for the same reason (connection_failure.dart:71).
-        if (kReachFailureCodes.contains(reason)) _reachFailuresSinceReady++;
+        _failures.countReachFailure(reason);
       }
       _event('connect error: $e', deviceId: deviceId);
       notifyListeners();
@@ -3016,18 +2600,13 @@ class ConnectionController extends ChangeNotifier {
       // invisible, which is how the failures went missing.
       _classResolveLogged = false;
       _readyAt = null;
-      _reachedConnected = false;
-      // FB-72: a fresh attempt owns none of the previous one's teardown.
-      _selfInitiatedDrop = false;
+      _failures.attemptStarted();
     }
-    // FB-72: only [BleService.disconnect] emits this, so it is the app saying
-    // "I am ending this link" — whether the user pressed disconnect or a new
-    // `connect()` superseded the attempt in flight. See [_selfInitiatedDrop].
     if (s == BleLinkState.disconnecting) {
-      _selfInitiatedDrop = true;
+      _failures.dropRequested();
     }
     if (s == BleLinkState.connected) {
-      _reachedConnected = true;
+      _failures.attemptConnected();
       // FB-53: the hand-off has delivered — the OS produced a link. Whatever
       // happens to it next (a GATT setup that stalls, a drop before `ready`)
       // is FB-51/FB-52 territory and the ladder's to answer for. A deadline
@@ -3081,22 +2660,15 @@ class ConnectionController extends ChangeNotifier {
       // design 0088 §3 #4 — the link came up, so this unit's failure is over
       // AND the radio demonstrably works. The only clear point that legitimately
       // touches both.
-      _clearErrorFor(_ble.connectedDeviceId ?? _desiredDeviceId);
-      _clearRadioError();
+      _failures.clearErrorFor(_ble.connectedDeviceId ?? _desiredDeviceId);
+      _failures.clearRadioError();
       _reconnectAttempts = 0; // healthy link clears the backoff counter
       // FB-53: the link came up, so whatever was waiting for it can stand down
       // — including an armed autoConnect's deadline, whose whole job was to
       // notice that this never happened.
       _cancelAutoConnectWatchdog();
       _autoConnectGaveUp = false;
-      // FB-52: `ready` is the ONLY thing that clears this one. Not a manual
-      // connect, not a new attempt — coming up is the only evidence that the
-      // run of failures has actually ended.
-      _setupFailuresSinceReady = 0;
-      _stallRetrySpent = false; // FB-113 — the run is over, so is its attempt
-      // design 0087: `ready` is the only evidence the run of unreachable
-      // attempts has actually ended, exactly as for the setup run above.
-      _reachFailuresSinceReady = 0;
+      _failures.endRun();
       _packResolver.markConnected(DateTime.now());
       // `ready` is the zero point for the class-resolve measurement, because
       // it is the moment the placeholder can first be shown at all.
@@ -3126,14 +2698,9 @@ class ConnectionController extends ChangeNotifier {
       }
       _recomputePackLabel();
     } else if (s == BleLinkState.disconnected) {
-      // Read once, up here: the field is cleared further down, and BOTH the
-      // FB-52 counter and the FB-53 backoff policy have to see what this
-      // attempt actually achieved.
-      final reachedConnected = _reachedConnected;
-      // FB-72: and WHO ended it, read and spent in the same breath — the flag
-      // describes this drop only, and leaving it set would excuse the next one.
-      final selfInitiated = _selfInitiatedDrop;
-      _selfInitiatedDrop = false;
+      // Read once, up here: the ledger spends it further down, and the FB-53
+      // backoff policy has to see what this attempt actually achieved.
+      final reachedConnected = _failures.reachedConnected;
       // Close out last-seen at the moment the unit stopped being reachable.
       // Without this the stored value would be the moment we CONNECTED, so a
       // device monitored for six hours would report "last seen 6 hours ago"
@@ -3157,23 +2724,16 @@ class ConnectionController extends ChangeNotifier {
       // FB-52: count a connection that came up and said nothing. Read `_readyAt`
       // BEFORE the line below clears it — that field is the only record that
       // this particular attempt ever reached `ready`.
-      //
-      // FB-72: "said nothing" means the link went quiet on its own. An attempt
-      // WE cut short never got to say anything, which is not the same fact and
-      // must not be filed as one — see [_selfInitiatedDrop].
-      if (reachedConnected && _readyAt == null && selfInitiated) {
-        // Greppable for the same reason the stall line below is: this branch
-        // decides that a failure did NOT happen, and a corpus that cannot see
-        // it cannot tell a fixed misdiagnosis from a fault that stopped.
-        //
-        // The run is not cleared either — only `ready` does that. A tap that
-        // interrupts round two leaves the count at two, so the unit still owes
-        // one genuine silent connection before the card appears.
-        _event('setup failure not counted: this drop was ours '
-            '(count stays $_setupFailuresSinceReady)');
-      } else if (reachedConnected && _readyAt == null) {
-        _setupFailuresSinceReady++;
-        if (_stalledRun) {
+      switch (_failures.attemptEnded(cameUp: _readyAt != null)) {
+        case AttemptEnd.notASetupFailure || AttemptEnd.counted:
+          break;
+        case AttemptEnd.endedByUs:
+          // Greppable for the same reason the stall line below is: this branch
+          // decides that a failure did NOT happen, and a corpus that cannot see
+          // it cannot tell a fixed misdiagnosis from a fault that stopped.
+          _event('setup failure not counted: this drop was ours '
+              '(count stays ${_failures.setupFailureCount})');
+        case AttemptEnd.stalled:
           // Cancel the retry the PREVIOUS failure already armed. Refusing to
           // schedule a new one is not enough — the backoff timer from round two
           // is still pending when round three decides to stop, so without this
@@ -3182,7 +2742,7 @@ class ConnectionController extends ChangeNotifier {
           _reconnectTimer?.cancel();
           // FB-86: whose stall it is. [connectedDeviceId] and not
           // `_ble.connectedDeviceId` — the link has just gone, so only the
-          // desired id is left — and not `_setupFailuresDeviceId` either,
+          // desired id is left — and not the ledger's `_setupFailuresDeviceId`,
           // although that is the run's own key: [connectedDeviceId] is what the
           // screens compared against when this gating was still theirs to do,
           // so using it here is what makes the move exactly behaviour-neutral.
@@ -3191,12 +2751,10 @@ class ConnectionController extends ChangeNotifier {
           // rare: if the disconnect added by FB-51 (e) works, the user stops
           // seeing the message and we lose the only way to count how often the
           // fault still happens. The log has to keep saying it.
-          _event('gatt setup stalled: $_setupFailuresSinceReady consecutive '
-              'connections reached `connected` but never `ready` '
+          _event('gatt setup stalled: ${_failures.setupFailureCount} '
+              'consecutive connections reached `connected` but never `ready` '
               '— auto-reconnect stopped');
-        }
       }
-      _reachedConnected = false;
       _readyAt = null;
       // Drop the settling window + label so the next unit starts clean.
       _packResolver.reset();
@@ -3213,7 +2771,7 @@ class ConnectionController extends ChangeNotifier {
       // and log volume to learn nothing. The user gets a button instead.
       if (!_manualDisconnect &&
           _settings.autoReconnect &&
-          !_stalledRun &&
+          !_failures.stalled &&
           !_autoConnectGaveUp &&
           _desiredDeviceId != null) {
         if (wasOnline && Platform.isIOS) {
@@ -3288,7 +2846,7 @@ class ConnectionController extends ChangeNotifier {
   /// This used to be `.catchError((Object _) {})` — swallowed whole. The cost
   /// was 180 s of a blank screen: `_ble.connect` throwing means its own
   /// teardown emits `disconnected`, and by the time that event reaches
-  /// [_onLinkState] the R3 condition is false on BOTH terms — `_reachedConnected`
+  /// [_onLinkState] the R3 condition is false on BOTH terms — `reachedConnected`
   /// was cleared by the drop that got us here, and `_reconnectAttempts` is 0
   /// because the hand-off path never touches the ladder. So nothing was
   /// scheduled, nothing was recorded, and the only thing left with an opinion
@@ -3325,7 +2883,7 @@ class ConnectionController extends ChangeNotifier {
     // later and the user may have moved on.
     if (!_manualDisconnect &&
         _settings.autoReconnect &&
-        !_stalledRun &&
+        !_failures.stalled &&
         !_autoConnectGaveUp &&
         _desiredDeviceId == id) {
       _scheduleReconnect();
@@ -3424,7 +2982,7 @@ class ConnectionController extends ChangeNotifier {
     // connection that had arrived 4 ms earlier.
     //
     // ⚠️ This does NOT re-open FB-52. "Came up and never said anything" is
-    // still bounded, by a different instrument: `_setupFailuresSinceReady` /
+    // still bounded, by another instrument: [FailureLedger.setupFailureCount] /
     // [isSetupStalledFor], which counts connections that reached `connected` and
     // left without `ready` and stops the ladder at [maxSetupFailures]. Standing
     // down here hands the episode to that counter, which is exactly what the
@@ -4214,11 +3772,11 @@ class ConnectionController extends ChangeNotifier {
 
   void _onScanResults(List<DiscoveredDevice> results) {
     _scanResults = results;
-    // FB-113 (B). Compared with [_ownsStallRun] rather than against
-    // `_setupFailuresDeviceId` directly: after an iOS rebind the same unit is
+    // FB-113 (B). Compared with [FailureLedger.ownsRun] rather than against
+    // the dialled id directly: after an iOS rebind the same unit is
     // advertising under the id the run was REQUESTED for, not the one it was
     // counted under — the asymmetry FB-87 ① cost us once already.
-    if (_stalledRun && results.any((r) => _ownsStallRun(r.id))) {
+    if (_failures.stalled && results.any((r) => _failures.ownsRun(r.id))) {
       _armStallRetry('scan');
     }
     notifyListeners();

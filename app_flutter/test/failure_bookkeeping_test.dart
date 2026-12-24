@@ -1,5 +1,6 @@
 // What ConnectionController remembers about connections that failed, pinned
-// before that bookkeeping moves into a class of its own (design 0118, C1).
+// before that bookkeeping moved into a class of its own, FailureLedger (design
+// 0118, C1). Everything but the last group goes through the controller.
 //
 // Written by breaking connection_controller.dart on purpose, one rule at a
 // time, and looking at what stayed green. The rules that were covered already
@@ -23,6 +24,7 @@ import 'package:open_smart_batt/ble/ble.dart';
 import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/state/state.dart';
 
+import 'last_error_attribution_test.dart' show libSourcesWithoutComments;
 import 'support/connection_rig.dart';
 
 /// How the plugin refuses a scan with the radio off. Filed as `bluetooth_off`.
@@ -616,6 +618,35 @@ void main() {
           'ble: connect A',
         ]);
       });
+    });
+  });
+
+  // What used to follow from these being private fields of the controller. The
+  // ledger answers without asking whose failure it is, which is what FB-86 was.
+  group('the ledger stays behind the controller', () {
+    test('nothing else in lib/ uses it', () {
+      expect({
+        for (final e in libSourcesWithoutComments().entries)
+          if (e.value.contains(RegExp('FailureLedger|failure_ledger'))) e.key,
+      }, {
+        'lib/state/connection_controller.dart',
+        'lib/state/failure_ledger.dart',
+      });
+    });
+
+    test('an error gets in by one door, where its code can be seen', () {
+      // give_up_visibility_test reads the codes off the controller's
+      // `_setError('…')` calls; one filed past that would have no copy on
+      // screen and nothing to say so.
+      final src = libSourcesWithoutComments();
+      expect(
+          '_failures.setError('
+              .allMatches(src['lib/state/connection_controller.dart']!),
+          hasLength(1),
+          reason: 'the body of `_setError`');
+      expect('setError('.allMatches(src['lib/state/failure_ledger.dart']!),
+          hasLength(1),
+          reason: 'its declaration; the ledger files nothing by itself');
     });
   });
 }

@@ -242,10 +242,16 @@ void main() {
       // "unclassified", which then drew the pack shell. Its own comment argued
       // it asserted no class because it named none — true about the code,
       // false about the screen.
-      final src =
-          File('lib/state/connection_controller.dart').readAsStringSync();
-      expect(src, isNot(contains('showUnclassifiedAnyway')));
-      expect(src, isNot(contains('_revealUnclassified')));
+      //
+      // The controller, and what design 0118 moved out of it.
+      for (final path in [
+        'lib/state/connection_controller.dart',
+        'lib/state/failure_ledger.dart',
+      ]) {
+        final src = File(path).readAsStringSync();
+        expect(src, isNot(contains('showUnclassifiedAnyway')), reason: path);
+        expect(src, isNot(contains('_revealUnclassified')), reason: path);
+      }
     });
 
     test('🔴 …but the decision itself still exists and is still reachable', () {
