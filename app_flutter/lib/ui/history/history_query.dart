@@ -370,6 +370,43 @@ HistoryRowStatus historyClassifyRow(
   return HistoryRowStatus.normal;
 }
 
+/// The "warnings only" filter, as one function both surfaces call.
+///
+/// [warningOnly] is passed in rather than read from a screen's state so the
+/// pass-through case lives here too — the identity return matters, because a
+/// caller memoising on the result's object identity (design 0065 §3.5.2) would
+/// otherwise rebuild every time the filter is off.
+List<HistoryListRow> historyApplyWarningFilter(
+  List<HistoryListRow> rows, {
+  required bool warningOnly,
+  double? ov,
+  double? uv,
+  double? ot,
+}) {
+  if (!warningOnly) return rows;
+  return rows
+      .where(
+        (r) =>
+            historyClassifyRow(r, ov: ov, uv: uv, ot: ot) !=
+            HistoryRowStatus.normal,
+      )
+      .toList(growable: false);
+}
+
+/// Whether a display window would be filtered INTO the "warnings only" list.
+///
+/// Exists for one test — the one that pins design 0061 §3.3.2 — so that the
+/// min/max rule can be asserted directly instead of through a pumped screen.
+/// Returns false for `normal`, true for `warning` and `event`, which is exactly
+/// what [historyApplyWarningFilter] keeps.
+bool historyWindowIsFlagged(
+  HistoryListRow row, {
+  double? ov,
+  double? uv,
+  double? ot,
+}) =>
+    historyClassifyRow(row, ov: ov, uv: uv, ot: ot) != HistoryRowStatus.normal;
+
 /// The result of one [loadHistorySlice] — chart, stats and list for one scope
 /// over one range.
 ///
