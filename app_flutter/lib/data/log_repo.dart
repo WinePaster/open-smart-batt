@@ -435,11 +435,17 @@ class LogRepo {
   /// count and [_countUnattributed] has to be exact and obviously so: every
   /// excluded row must land in exactly one of the two, and a reader should not
   /// have to recall the three-valued rule to be sure of it.
+  ///
+  /// "This unit" is every id [_scope] exports it under (design 0077 path A).
+  /// Compared with the current id alone, a rebound unit's older rows — which
+  /// are in the file — were reported as rows from other devices.
   Future<int> _countOtherDevices(String deviceId) async {
+    final ids = scopeIdsFor(deviceId, idAliases);
+    final notThisUnit = [for (final _ in ids) 'device_id != ?'].join(' AND ');
     final r = await _db.rawQuery(
       'SELECT COUNT(*) AS n FROM ${Db.tableDiagLog} '
-      'WHERE device_id IS NOT NULL AND device_id != ?',
-      [deviceId],
+      'WHERE device_id IS NOT NULL AND $notThisUnit',
+      ids,
     );
     return (r.first['n'] as num?)?.toInt() ?? 0;
   }

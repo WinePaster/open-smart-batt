@@ -320,4 +320,90 @@ void main() {
       expect(out, isNot(contains('excluded')));
     });
   });
+
+  // On iOS a unit's id can change (design 0077, path A). Its older rows keep
+  // the id they were recorded under and its export widens to them, so the
+  // count of rows left out has to widen too: it used to report the unit's own
+  // older rows, which are in the file, as rows from other devices.
+  group('a rebound unit is not one of the "other devices"', () {
+    late AppDatabase db;
+    late LogRepo logs;
+
+    setUp(() async {
+      db = await AppDatabase.open(
+        path: inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+      );
+      // Rebound twice, so there is more than one former id to leave out.
+      final devices = DeviceRepo(db.db);
+      await devices.upsertSavedDevice(const SavedDevice(id: 'OLD', alias: 'x'));
+      expect(await devices.rebind('OLD', 'MID'), isTrue);
+      expect(await devices.rebind('MID', 'NEW'), isTrue);
+      final former = (await devices.getDevice('NEW'))!.formerIds;
+      expect(former, ['OLD', 'MID']);
+      // The resolver `AppServices` wires, here from the same stored record.
+      logs = LogRepo(db.db)
+        ..idAliases = (id) => id == 'NEW' ? former : const <String>[];
+
+      await logs.insertLog(LogEntry.event('o1', deviceId: 'OLD', sessionId: 1));
+      await logs.insertLog(LogEntry.event('o2', deviceId: 'OLD', sessionId: 1));
+      await logs.insertLog(LogEntry.event('m1', deviceId: 'MID', sessionId: 2));
+      await logs.insertLog(LogEntry.event('n1', deviceId: 'NEW', sessionId: 3));
+    });
+
+    tearDown(() async => db.close());
+
+    test('a log with no other unit in it reports nothing left out', () async {
+      final out =
+          await logs.exportLog(deviceId: 'NEW', header: const ['scope: NEW']);
+      expect(out, contains('rows: 4'));
+      expect(out, isNot(contains('excluded')));
+    });
+
+    test('other units and unattributed rows are still counted, each once',
+        () async {
+      await logs.insertLog(LogEntry.event('b1', deviceId: 'BB', sessionId: 4));
+      await logs.insertLog(LogEntry.event('b2', deviceId: 'BB', sessionId: 4));
+      await logs.insertLog(LogEntry.event('scan start'));
+
+      final out =
+          await logs.exportLog(deviceId: 'NEW', header: const ['scope: NEW']);
+      expect(out, contains('rows: 4'));
+      expect(out, contains('excluded: 1 unattributed rows'));
+      expect(out, contains('excluded: 2 rows from other devices'));
+      // Every row is accounted for exactly once: 4 exported + 1 + 2 = 7 stored.
+      expect(await logs.count(), 7);
+    });
+
+    test('its older connections are not another unit in a session export',
+        () async {
+      // They are left out of this one, but as the unit's own connections: that
+      // is what `connections=N` says.
+      final out = await logs.exportLog(
+        deviceId: 'NEW',
+        sessionId: 3,
+        header: const ['scope: NEW session=3'],
+      );
+      expect(out, contains('rows: 1'));
+      expect(out, isNot(contains('excluded')));
+      expect(await logs.sessionCount(deviceId: 'NEW'), 3);
+    });
+
+    test('a unit that was never rebound: the preamble is unchanged', () async {
+      await logs.insertLog(LogEntry.event('b1', deviceId: 'BB', sessionId: 4));
+      await logs.insertLog(LogEntry.event('scan start'));
+
+      final out =
+          await logs.exportLog(deviceId: 'BB', header: const ['scope: BB']);
+      expect(out.split('\n').takeWhile((l) => l.isNotEmpty), [
+        '# scope: BB',
+        '# rows: 1',
+        '# rotated: none (whole log)',
+        '# marks: none',
+        '# excluded: 1 unattributed rows',
+        // The rebound unit's four rows, under all three of its ids.
+        '# excluded: 4 rows from other devices',
+      ]);
+    });
+  });
 }
