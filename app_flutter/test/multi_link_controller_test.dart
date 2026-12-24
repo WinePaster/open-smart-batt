@@ -333,6 +333,14 @@ void main() {
 
   _FakeSecondary sec(String id) => secondaries.lastWhere((b) => b.id == id);
 
+  /// The primary's link goes through [states].
+  Future<void> links(List<BleLinkState> states) async {
+    for (final state in states) {
+      primary.emitLink(state);
+      await _settle();
+    }
+  }
+
   /// [nearby] is what a scan has already found before the switch turns on;
   /// null means every saved unit, which is what the tests written before
   /// 2026.11.12/004 assume.
@@ -347,6 +355,7 @@ void main() {
       String? primaryId,
       Set<String>? nearby,
       bool adapterOn = false,
+      bool lateAdapter = false,
       bool autoReconnect = true,
       MonitorService? monitor,
       AlertNotifier? alertNotifier,
@@ -357,7 +366,7 @@ void main() {
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfi,
     );
-    primary = _FakePrimary(adapterOn: adapterOn);
+    primary = _FakePrimary(adapterOn: adapterOn, lateAdapter: lateAdapter);
     BleService factory() =>
         _FakeSecondary(log, secondaries)..connectGate = holdConnects;
     s = await AppServices.create(
@@ -486,6 +495,177 @@ void main() {
     await _settle();
     expect(ml.heldIds, {'A'});
     expect(log.where((e) => e == 'connect B'), hasLength(1));
+  });
+
+  // 2026-12-24 review: whichever unit the user came from was taken as in range
+  // and got a secondary link at once. When it was not there, that connect held
+  // the plugin's one lock for 10 s (iOS) or 20 s (Android), and the unit the
+  // user had just opened waited for it.
+  group('is the unit the user comes from in range?', () {
+    void wait(Duration d) => now = now.add(d);
+    const sec1 = Duration(seconds: 1);
+    const answerTime = MultiLinkConfig.answersWithin;
+
+    /// The primary is asked for [id]; what comes of it is up to the test.
+    Future<void> opens(String id, {List<BleLinkState> then = const []}) async {
+      await s.connection.connect(id);
+      primary.connectedId = id;
+      await links([BleLinkState.connecting, ...then]);
+    }
+
+    /// [ml] tries [id] beside the unit just opened, or leaves it alone.
+    void expectTried(MultiLinkController ml, String id) {
+      expect(ml.heldIds, contains(id));
+      expect(ml.isNearby(id), isTrue);
+    }
+
+    void expectNotTried(MultiLinkController ml, String id) {
+      expect(ml.heldIds, isNot(contains(id)));
+      expect(log, isNot(contains('connect $id')));
+      expect(ml.isNearby(id), isFalse);
+    }
+
+    Future<MultiLinkController> radioOn(Set<String> heard,
+            {List<String> saved = const ['A', 'B']}) =>
+        boot([for (final id in saved) bat(id)], nearby: heard, adapterOn: true);
+
+    test('never heard: no', () async {
+      final ml = await radioOn({});
+      await opens('A');
+      await opens('B');
+      expectNotTried(ml, 'A');
+    });
+
+    test('live on a secondary link a minute ago, and it does not answer: no',
+        () async {
+      final ml = await radioOn({'A'});
+      expect(ml.onlineIds, {'A'});
+      sec('A').drop();
+      wait(const Duration(minutes: 1));
+      expect(ml.isNearby('A'), isTrue, reason: 'a short drop costs nothing');
+      await opens('A');
+      log.clear();
+      wait(answerTime);
+      await opens('B');
+      expectNotTried(ml, 'A');
+    });
+
+    test('live, dropped, and it does not answer: no', () async {
+      final ml = await radioOn({});
+      await opens('A', then: [BleLinkState.connected, BleLinkState.ready]);
+      wait(const Duration(minutes: 1));
+      await links([BleLinkState.ready, BleLinkState.disconnected]);
+      wait(const Duration(seconds: 2));
+      await links([BleLinkState.connecting, BleLinkState.disconnected]);
+      wait(answerTime);
+      await links([BleLinkState.connecting]); // the next attempt
+      await opens('B');
+      expectNotTried(ml, 'A');
+    });
+
+    // A connected unit does not advertise, so no scan has heard A for an hour,
+    // and the two were never up together before.
+    test('live now: yes', () async {
+      final ml = await boot([bat('A'), bat('B')], nearby: {}, primaryId: 'A');
+      wait(const Duration(hours: 1));
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('connected and still being set up: yes', () async {
+      final ml = await radioOn({});
+      await opens('A', then: [BleLinkState.connected]);
+      wait(const Duration(seconds: 10));
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('heard, and left before it could answer: yes', () async {
+      final ml = await radioOn({'A'});
+      await opens('A');
+      wait(answerTime - const Duration(milliseconds: 1));
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('dropped, and not asked again yet: yes', () async {
+      final ml = await boot([bat('A'), bat('B')],
+          nearby: {}, primaryId: 'A', adapterOn: true);
+      await links([BleLinkState.disconnected]);
+      wait(answerTime);
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('it did answer, and is being asked again: yes', () async {
+      final ml = await radioOn({'A'});
+      await opens('A', then: [BleLinkState.connected]);
+      wait(const Duration(seconds: 10));
+      await links([BleLinkState.disconnected, BleLinkState.connecting]);
+      wait(sec1);
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('heard again after it had not answered: yes', () async {
+      final ml = await radioOn({'A'});
+      await opens('A', then: [BleLinkState.disconnected]);
+      wait(const Duration(minutes: 1));
+      primary.emitScan({'A'});
+      await _settle();
+      wait(sec1);
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('the unit before it did not answer: that says nothing about this one',
+        () async {
+      final ml = await radioOn({'B'}, saved: ['A', 'B', 'C']);
+      await opens('A');
+      wait(const Duration(seconds: 10));
+      await s.connection.connect('B');
+      primary.connectedId = 'B'; // no word from the phone yet
+      await opens('C');
+      expectTried(ml, 'B');
+      expectNotTried(ml, 'A');
+    });
+
+    // The attempts of the backoff ladder are refused while the radio is off.
+    test('nobody can answer while the radio is off: yes', () async {
+      final ml = await boot([bat('A'), bat('B')],
+          nearby: {'A'}, primaryId: 'A', lateAdapter: true);
+      primary.emitAdapter(BluetoothAdapterState.on);
+      await links([BleLinkState.connecting]);
+      primary.emitAdapter(BluetoothAdapterState.off);
+      await links([
+        BleLinkState.disconnected,
+        BleLinkState.connecting,
+        BleLinkState.disconnected,
+      ]);
+      wait(const Duration(minutes: 2));
+      primary.emitAdapter(BluetoothAdapterState.on);
+      await opens('B');
+      expectTried(ml, 'A');
+    });
+
+    test('it is taken again as soon as something hears it', () async {
+      final ml = await radioOn({});
+      await opens('A');
+      await opens('B');
+      expectNotTried(ml, 'A');
+      primary.emitScan({'A'});
+      await _settle();
+      expectTried(ml, 'A');
+    });
+
+    test('asking for the same unit again changes nothing about it', () async {
+      final ml = await boot([bat('A')],
+          nearby: {'A'}, enable: false, adapterOn: true);
+      await opens('A');
+      wait(answerTime);
+      await opens('A');
+      expect(ml.isNearby('A'), isTrue);
+    });
   });
 
   test('hand-off: once landed, a later hand-off back makes the old target a '

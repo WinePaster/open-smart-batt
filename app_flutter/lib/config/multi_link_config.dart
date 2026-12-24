@@ -92,6 +92,13 @@ abstract final class MultiLinkConfig {
   /// Length of that scan. Short: it only has to catch one advertisement.
   static const Duration presenceScanTimeout = Duration(seconds: 4);
 
+  /// A unit that is there answers a connect within this time: of 1,790 connects
+  /// in the field logs that users asked for and that were answered, half took
+  /// 0.2 s and 97 % less than this. Longer would come too late: a user who
+  /// gives up on a unit that is not there opens the next one from here on (32
+  /// of 40 times within the 10 s an attempt lasts on an iPhone).
+  static const Duration answersWithin = Duration(seconds: 2);
+
   /// Marker files (`AckMarker`), not settings columns: the experiment must
   /// not change the database schema, or installing a normal build over this
   /// one would be a schema DOWNGRADE.

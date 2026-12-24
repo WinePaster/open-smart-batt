@@ -221,6 +221,11 @@ class MultiLinkController extends ChangeNotifier {
   /// seen within [presenceWindow] is a candidate — see [_isPresent].
   final Map<String, DateTime> _seenAt = <String, DateTime>{};
 
+  /// The unit the primary link is being asked for, and since when it has not
+  /// answered. Kept until it answers, another unit is asked for, or the radio
+  /// goes off: nobody can answer without it. See [_isNotAnswering].
+  ({String id, DateTime since})? _asking;
+
   /// Per primary: the units that have been live on a secondary link while it
   /// was the live primary — its "companions" (2026.11.15/003).
   ///
@@ -259,12 +264,6 @@ class MultiLinkController extends ChangeNotifier {
   /// [_autoAllowed] is false — each may be adopted ONCE, within
   /// [presenceWindow] of the pick. See [_autoAllowed].
   final Map<String, DateTime> _grantedAt = <String, DateTime>{};
-
-  /// The unit this launch was still taking back from iOS when the user opened
-  /// another one (design 0060): it was the primary, but nothing has heard it.
-  /// Taken as in range it got a secondary link at once, and that connect held
-  /// the plugin's one lock for 8 s while the unit the user had opened waited.
-  String? _unheardAtHandoff;
 
   /// The unit the primary link is being handed to, from [beforePrimaryConnect]
   /// until the primary actually names it. Never a candidate in that window.
@@ -564,11 +563,15 @@ class MultiLinkController extends ChangeNotifier {
   /// The primary link is about to connect to [deviceId].
   Future<void> beforePrimaryConnect(String deviceId) async {
     _handoffTarget = deviceId;
-    // The unit being handed AWAY from was live a moment ago, so it is in range
-    // — and a connected unit does not advertise, so no scan would say so.
+    // The unit being handed AWAY from has to be heard again if it is not
+    // answering. Until 2026-12-24 it counted as in range all the same: a unit
+    // that was not there got a secondary link at once, and that connect held
+    // the plugin's one lock for 10 s (iOS) or 20 s (Android) while the unit the
+    // user had opened waited.
     final cur = _conn.connectedDeviceId;
-    if (cur != null && _conn.isOnline) _seenAt[cur] = _now();
-    _unheardAtHandoff = _conn.takingBackId;
+    if (cur != null && cur != deviceId && _isNotAnswering(cur)) {
+      _seenAt.remove(cur);
+    }
     _stoppedByUser = false;
     _leftOut.remove(deviceId);
     _released.remove(deviceId);
@@ -756,7 +759,7 @@ class MultiLinkController extends ChangeNotifier {
     if (scanReadyEdge) presenceTick();
   }
 
-  /// Fold a change of primary into [_released] / [_seenAt] / [_handoffTarget].
+  /// Fold a change of primary into [_released] / [_handoffTarget].
   ///
   /// Called from the primary's listener AND at the top of [_reconcile]. The
   /// listener alone is not enough (2026.11.13/016): the primary's handle is
@@ -775,7 +778,8 @@ class MultiLinkController extends ChangeNotifier {
     final gone = _lastPrimary;
     // A → null is the user letting go (only `disconnect()` clears the desired
     // id; a radio drop keeps it while the ladder runs). A → B is a hand-off,
-    // and A becomes eligible as a secondary.
+    // and A becomes eligible as a secondary; [beforePrimaryConnect] has said
+    // whether it is in range.
     if (gone != null && p == null) {
       // …unless WE let it go for a vehicle switch (design 0106 §4.1).
       if (gone == _vehicleDropped) {
@@ -787,10 +791,6 @@ class MultiLinkController extends ChangeNotifier {
       } else {
         _released.add(gone);
       }
-    }
-    // A → B: A was the live primary until just now.
-    if (gone != null && p != null && gone != _unheardAtHandoff) {
-      _seenAt[gone] = _now();
     }
     // design 0106 PQ2: a power bank on the primary becomes the personal
     // group's default (ignored unless it is a member).
@@ -826,8 +826,8 @@ class MultiLinkController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Fold what the primary controller knows into [_seenAt]: a new scan list,
-  /// and the primary itself while it is live.
+  /// Fold what the primary controller knows into [_seenAt] and [_asking]: a new
+  /// scan list, and how the primary itself is doing.
   void _notePresence() {
     final now = _now();
     final scan = _conn.scanResults;
@@ -838,12 +838,22 @@ class MultiLinkController extends ChangeNotifier {
       }
     }
     final p = _conn.connectedDeviceId;
+    final link = _conn.linkState;
     final online = p != null && _conn.isOnline;
-    if (online) {
+    // From `connected` on it is in range, and no scan would say so: a unit
+    // that is connected does not advertise.
+    if (p != null && (online || link == BleLinkState.connected)) {
       _seenAt[p] = now;
-      if (!_primaryWasOnline) _bringBackCompanions(p);
     }
+    if (online && !_primaryWasOnline) _bringBackCompanions(p);
     _primaryWasOnline = online;
+    if (link == BleLinkState.connected || !_conn.isAdapterOn) {
+      _asking = null;
+    } else if (p != null &&
+        link == BleLinkState.connecting &&
+        _asking?.id != p) {
+      _asking = (id: p, since: now);
+    }
   }
 
   /// The primary [p] has just come (back) online: the units that belong with
@@ -879,6 +889,18 @@ class MultiLinkController extends ChangeNotifier {
     if (_links[id]?.online ?? false) return true;
     final at = _seenAt[id];
     return at != null && _now().difference(at) <= presenceWindow;
+  }
+
+  /// The primary has asked for [id] for longer than an answer takes
+  /// ([MultiLinkConfig.answersWithin]), and nothing has heard the unit
+  /// meanwhile. Before that it is too early to tell: leaving the page of a unit
+  /// at once says nothing about whether it is there.
+  bool _isNotAnswering(String id) {
+    final asked = _asking;
+    if (asked == null || asked.id != id) return false;
+    final heard = _seenAt[id];
+    if (heard != null && heard.isAfter(asked.since)) return false;
+    return _now().difference(asked.since) >= MultiLinkConfig.answersWithin;
   }
 
   /// Which saved units should hold a secondary link right now, in saved order
