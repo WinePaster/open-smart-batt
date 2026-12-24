@@ -247,6 +247,7 @@ void main() {
       for (final path in [
         'lib/state/connection_controller.dart',
         'lib/state/failure_ledger.dart',
+        'lib/state/link_identity.dart',
       ]) {
         final src = File(path).readAsStringSync();
         expect(src, isNot(contains('showUnclassifiedAnyway')), reason: path);

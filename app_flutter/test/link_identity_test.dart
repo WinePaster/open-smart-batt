@@ -1,6 +1,6 @@
 // Is the unit that answered the one that was asked for? What
-// ConnectionController does about it, pinned before that moves into a class of
-// its own (design 0118, C2).
+// ConnectionController does about it, pinned before that moved into a class of
+// its own, LinkIdentity (design 0118, C2), and still asked of the controller.
 //
 // The rules themselves are in identity_verification_test, against a real
 // database. This file adds what that one does not look at: what is written and
@@ -13,6 +13,7 @@ import 'package:open_smart_batt/ble/ble.dart';
 import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/state/state.dart';
 
+import 'last_error_attribution_test.dart' show libSourcesWithoutComments;
 import 'support/connection_rig.dart';
 
 const _macA = 'AA:AA:AA:AA:AA:01';
@@ -248,6 +249,17 @@ void main() {
           expect(rig.conn.selfCheckFailedBefore('NEW'), !refused);
         });
       }
+    });
+  });
+
+  test('nothing in lib/ but the controller uses LinkIdentity', () {
+    // A second one would be a second opinion about the same link.
+    expect({
+      for (final e in libSourcesWithoutComments().entries)
+        if (e.value.contains(RegExp('LinkIdentity|link_identity'))) e.key,
+    }, {
+      'lib/state/connection_controller.dart',
+      'lib/state/link_identity.dart',
     });
   });
 }

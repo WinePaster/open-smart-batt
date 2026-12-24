@@ -37,49 +37,16 @@ import 'device_controller.dart';
 import 'multi_link_controller.dart';
 import 'device_facts_controller.dart';
 import 'failure_ledger.dart';
+import 'link_identity.dart';
 import 'pack_class_resolver.dart';
 import 'session_context.dart';
 import 'settings_controller.dart';
 import 'telemetry_health.dart';
 
-// Declared here until design 0118 (C1); importers of this file still get them.
+// Declared here until design 0118 (C1, C2); importers of this file still get
+// them.
 export 'failure_ledger.dart' show ConnectionError, radioLevelErrorCodes;
-
-/// What the identity check (design 0068 C) has been able to say about the link
-/// currently held — THREE answers, not two.
-///
-/// 🔑 design 0078 Q4. The controller used to carry a single `_identityMismatch`
-/// bool, and `false` meant two entirely different things: "we compared the
-/// wire's `0x38` against the saved record and they agree" and "we have not
-/// compared anything — no record, no address on that record, or no `0x38` has
-/// arrived yet". Nothing downstream could tell a verified link from an
-/// unverifiable one, so nothing downstream could act on verification at all.
-///
-/// FB-93 (design 0077 Q1) is the caller that needs the distinction, which is
-/// why it is added here rather than there: both features read the same few
-/// lines of [ConnectionController._verifyIdentity], and splitting the change
-/// across two releases would mean touching that method twice.
-///
-/// ⚠️ [verified] is a statement about THIS link, not about the unit: it is
-/// reset by every [ConnectionController.connect]. And [unchecked] is not a
-/// weaker [mismatch] — a first connect has no yardstick, only something to
-/// learn, and treating "cannot tell" as "wrong unit" is precisely the naive
-/// implementation design 0068 warns about.
-enum IdentityVerdict {
-  /// Nothing to compare yet (or ever): no saved record, no stored MAC on it, or
-  /// no `0x38` frame so far. The state every connection starts in.
-  unchecked,
-
-  /// The wire's `0x38` matched the address the saved record holds. Positive:
-  /// this link has been shown to be the unit that was asked for.
-  verified,
-
-  /// The wire's `0x38` disagreed with the saved record. The link is dropped and
-  /// `wrong_device` is filed; see [ConnectionController._verifyIdentity]. Until
-  /// the next [ConnectionController.connect] nothing that link sends is
-  /// persisted or shown as `liveMac` (2026-12-24 review).
-  mismatch,
-}
+export 'link_identity.dart' show IdentityVerdict;
 
 /// The unit a mode-write flow is for: the primary link's device id and its
 /// session (one connection) when the flow took it — see
@@ -166,6 +133,12 @@ class ConnectionController extends ChangeNotifier {
     _pending = pending ?? PendingWrites();
     _session = session ?? SessionContext();
     _appBuild = appBuild;
+    _linkIdentity = LinkIdentity(
+      devices: devices,
+      log: _event,
+      onRebound: _rebindSelfCheck,
+      onWrongUnit: _refuseWrongUnit,
+    );
     _monitor = monitor ?? NoopMonitorService();
     _linkSub = _ble.linkState.listen(_onLinkState);
     _scanSub = _ble.scanResults.listen(_onScanResults);
@@ -847,38 +820,9 @@ class ConnectionController extends ChangeNotifier {
   /// the ledger holds what that does to the errors and the counts.
   final FailureLedger _failures = FailureLedger();
 
-  /// The MAC the SAVED RECORD we were asked to dial says this unit has — the
-  /// yardstick [_verifyIdentity] measures the wire's `0x38` against.
-  ///
-  /// 🔴 design 0068 (C). Null in the two cases where there is nothing to check:
-  /// the target has no saved record, or the record has never seen a `0x38` (its
-  /// FIRST connect). **This mechanism cannot protect a first connection**, and
-  /// that limit is inherent — the yardstick is learned from the wire.
-  String? _expectedMac;
-
-  /// The SAVED record's id, when it is not the id we actually dialled.
-  ///
-  /// Non-null only after an iOS rebind ([connectToSaved]). It is what the user
-  /// asked for and what every screen is keyed by, so it is the id a failure has
-  /// to be reported under — see [_verifyIdentity] and [ConnectionError].
-  String? _requestedDeviceId;
-
-  /// design 0077 R6 — one rebind per connection, matching the one-shot shape
-  /// [_identity] already has. Reset wherever [_requestedDeviceId] is set, so a
-  /// second attempt on the same link cannot re-enter the transaction.
-  bool _rebindAttempted = false;
-
-  /// What the identity check has been able to say about the link in hand.
-  ///
-  /// One identity REPORT per connection: the check runs on every telemetry
-  /// sample (~5 Hz) and the answer cannot change within one link, so
-  /// [IdentityVerdict.mismatch] is also the "already reported" latch.
-  ///
-  /// design 0078 Q4 replaced the `bool _identityMismatch` this used to be. One
-  /// field with three states rather than two booleans, deliberately: "verified"
-  /// and "mismatched" are answers to the SAME question, and this codebase has
-  /// already paid for keeping one piece of state in two places.
-  IdentityVerdict _identity = IdentityVerdict.unchecked;
+  /// Which unit the link was asked to be, and what the wire has said about it
+  /// (design 0118, C2).
+  late final LinkIdentity _linkIdentity;
 
   /// Whether the unit on the other end of this link has been shown to be the
   /// one that was asked for (design 0078 Q4; read by FB-93 / design 0077 Q1).
@@ -886,16 +830,7 @@ class ConnectionController extends ChangeNotifier {
   /// 🔑 Read this as three-valued. [IdentityVerdict.unchecked] means the
   /// question could not be answered — a first connect, or a `0x38` that has not
   /// arrived — and MUST NOT be rendered as a negative claim about the unit.
-  IdentityVerdict get identityVerdict => _identity;
-
-  /// The last foreign device id this controller refused a frame from, or null
-  /// while frames are arriving from the expected link (design 0078 G1).
-  ///
-  /// Exists only so the diagnostic line is written ONCE per run of foreign
-  /// frames instead of at the 5 Hz they arrive at: a 3.2 s teardown window is
-  /// ~16 frames, and sixteen identical lines would bury the one fact worth
-  /// having.
-  String? _foreignFrameFrom;
+  IdentityVerdict get identityVerdict => _linkIdentity.verdict;
 
   bool _wantScan = false; // user asked to scan; re-fire when adapter turns on
 
@@ -1861,7 +1796,7 @@ class ConnectionController extends ChangeNotifier {
   ///
   /// [requestedId] is the SAVED record's id when [deviceId] is not it — i.e. an
   /// iOS rebind ([connectToSaved]). Two things hang off it, both design 0068:
-  /// the identity yardstick ([_expectedMac]) is read from the record the USER
+  /// the identity yardstick ([LinkIdentity]) is read from the record the USER
   /// asked for rather than from the id we happened to dial, and a failure is
   /// filed under that id as well ([ConnectionError.requestedId], FB-87).
   /// [autoTrigger] marks a connect the APP decided to make, not the user.
@@ -1904,17 +1839,7 @@ class ConnectionController extends ChangeNotifier {
     // caller that forgets the gate cannot silently undo a manual disconnect.
     if (autoTrigger == null) _manualDisconnect = false;
     _desiredDeviceId = deviceId;
-    // design 0068 (C): who we were ASKED for, and what that record says this
-    // unit's address is. Read from the requested record and not from
-    // `deviceId`, because on a rebind the record still lives under the old id —
-    // the same reason `seedClass` exists two lines below.
-    _requestedDeviceId = requestedId == deviceId ? null : requestedId;
-    _rebindAttempted = false; // design 0077 R6 — per connection
-    _expectedMac = _devices?.deviceFor(requestedId ?? deviceId)?.mac;
-    _identity = IdentityVerdict.unchecked;
-    // design 0078 G1: a fresh target means the previous run of refused frames
-    // (if any) is over, so the next one gets its own diagnostic line.
-    _foreignFrameFrom = null;
+    _linkIdentity.expectUnit(deviceId, requestedId: requestedId);
     // FB-43: seed routing NOW, not at `ready`. The pack/power-bank layout is
     // chosen while the link is still coming up, and on a stale iOS NSUUID that
     // can take ~10 s. `seedClass` covers a rebound id whose record still lives
@@ -1944,7 +1869,7 @@ class ConnectionController extends ChangeNotifier {
     final ok = isDemo || await _ble.ensurePermissions();
     if (!ok) {
       _setError('permission_denied',
-          deviceId: deviceId, requestedId: _requestedDeviceId);
+          deviceId: deviceId, requestedId: _linkIdentity.requestedDeviceId);
       _event('connect aborted: permission denied', deviceId: deviceId);
       notifyListeners();
       return;
@@ -1964,7 +1889,8 @@ class ConnectionController extends ChangeNotifier {
       // `!`: a crash would be a worse way to learn otherwise than a blank line.
       final code = connectFailureError(adapter: _adapter, isIOS: Platform.isIOS);
       if (code != null) {
-        _setError(code, deviceId: deviceId, requestedId: _requestedDeviceId);
+        _setError(code,
+            deviceId: deviceId, requestedId: _linkIdentity.requestedDeviceId);
       }
       _event('connect aborted: $code', deviceId: deviceId);
       notifyListeners();
@@ -1983,7 +1909,8 @@ class ConnectionController extends ChangeNotifier {
           adapter: _adapter, isIOS: Platform.isIOS, error: e);
       // FB-87 ①: under BOTH names when a rebind gave the attempt two.
       if (reason != null) {
-        _setError(reason, deviceId: deviceId, requestedId: _requestedDeviceId);
+        _setError(reason,
+            deviceId: deviceId, requestedId: _linkIdentity.requestedDeviceId);
         _failures.countReachFailure(reason);
       }
       _event('connect error: $e', deviceId: deviceId);
@@ -3272,79 +3199,6 @@ class ConnectionController extends ChangeNotifier {
   /// logged once rather than every second.
   final Set<int> _loggedUnknownStatus = <int>{};
 
-  /// Is this frame from the link we are currently asking for?
-  ///
-  /// 🔴 FB-88 / design 0078. Switching from unit A to unit B replaces the
-  /// target SYNCHRONOUSLY in [connect] (`_desiredDeviceId`, `_expectedMac`) and
-  /// then tears A's link down ASYNCHRONOUSLY; A keeps sending for the length of
-  /// that teardown — 49 ms and 3,240 ms in the two field captures — so A's
-  /// frames arrive while B is the yardstick. Six device switches in
-  /// `2026.08.18/008` produced two `wrong_device` drops that way, one of them
-  /// 20 ms after the tap, which is less time than a BLE connect plus service
-  /// discovery plus a `0x38` read physically takes. The unit was never wrong;
-  /// the frame was never B's.
-  ///
-  /// TWO ways of saying "I cannot tell", and BOTH let the frame through:
-  ///
-  /// * **G2 — the sample does not say (`deviceId == null`).** Every sample a
-  ///   test builds by hand is like this, and 45 test files publish samples on
-  ///   their own stubbed `telemetry` stream. Dropping those would break them in
-  ///   BEHAVIOUR rather than at compile time, which is the worse of the two
-  ///   failure modes by a distance — a suite that still passes while testing
-  ///   nothing. This is not the gate being lenient: the real transport stamps
-  ///   every frame it publishes (`ble_service.dart`, `_onNotify`), and that is
-  ///   pinned by its own guard test rather than left to trust, which is the
-  ///   price of letting null through here.
-  /// * **G3 — we have no target (`_desiredDeviceId == null`).** [disconnect]
-  ///   clears it, so a frame still in flight after a manual disconnect has
-  ///   nothing to be compared with. Refusing it would be a guess, and the
-  ///   guard's whole point is to stop guessing about attribution.
-  ///
-  /// G3, on WHICH target: `_desiredDeviceId`, not `_ble.connectedDeviceId` and
-  /// not `_expectedMac`.
-  ///
-  /// * `_desiredDeviceId` is written synchronously by [connect] before it
-  ///   awaits anything, so throughout the whole teardown window it already
-  ///   names B — which is exactly the interval that needs an answer. It is also
-  ///   the id [_adoptRestoredArm] sets when iOS hands a restored link back, so
-  ///   the cold-start path is covered rather than left fail-open.
-  /// * `_ble.connectedDeviceId` would REPRODUCE the bug rather than catch it.
-  ///   It reads `_current?.device?.remoteId`, and `BleService.connect` awaits
-  ///   the platform disconnect of the previous link BEFORE it re-points
-  ///   `_current` — so for the whole teardown window the service still answers
-  ///   with A, the very unit whose frames need refusing. (Once `_teardown`
-  ///   nulls `device` it answers null instead, which fails open. It is never
-  ///   the id we want, in either phase.) Pinned by T2b.
-  /// * `_expectedMac` is the wire address, a different namespace from the
-  ///   platform id the frame is stamped with (an NSUUID on iOS), and it is the
-  ///   yardstick this gate exists to protect. Comparing against it would be
-  ///   circular.
-  bool _sampleIsFromCurrentLink(TelemetrySample s) {
-    final from = s.deviceId;
-    // G2 — see above. Absence of a claim is not a claim of absence.
-    if (from == null) return true;
-    final want = _desiredDeviceId;
-    // G3 — nothing to compare against.
-    if (want == null) return true;
-    if (from == want) {
-      _foreignFrameFrom = null;
-      return true;
-    }
-    // Once per run, not once per frame (see [_foreignFrameFrom]). Filed under
-    // the unit we ASKED for, matching how every other line in this controller
-    // is scoped; both ids are hashed because a diagnostic line is exported
-    // material (design 0027 §3.1).
-    if (_foreignFrameFrom != from) {
-      _foreignFrameFrom = from;
-      _event(
-          'telemetry from ${shortDeviceHash(from)} ignored: this link is '
-          '${shortDeviceHash(want)} — the previous connection is still '
-          'tearing down (FB-88)',
-          deviceId: want);
-    }
-    return false;
-  }
-
   void _onTelemetrySample(TelemetrySample s) {
     // 🔴 FB-88 / design 0078 (G1). THE FIRST LINE, before anything at all is
     // read off this sample. Everything below attributes the frame to the link
@@ -3352,10 +3206,12 @@ class ConnectionController extends ChangeNotifier {
     // notification's reading line, the capacitor status log, and only THEN the
     // identity check (with `liveMac` and the four persistence calls behind it)
     // — so a gate placed anywhere further down would leave four consumers
-    // already fed. The comment on `_verifyIdentity` says "before anything is
+    // already fed. The comment on the identity check says "before anything is
     // attributed to this link"; it was true only of what sits beneath it, and
     // this is what makes it true of the whole method.
-    if (!_sampleIsFromCurrentLink(s)) return;
+    if (!_linkIdentity.sampleIsFromCurrentLink(s, want: _desiredDeviceId)) {
+      return;
+    }
     // The link answered — whatever the resume probe was waiting for, it came.
     _resumeProbeTimer?.cancel();
     _resumeProbeTimer = null;
@@ -3391,7 +3247,10 @@ class ConnectionController extends ChangeNotifier {
     // has cleared the target), so the latched verdict is checked here too.
     // `liveMac` sits behind the same line: it is "the address of the unit we
     // are looking at", and this is not that unit.
-    if (!_verifyIdentity(s)) return;
+    if (!_linkIdentity.verify(s,
+        want: _desiredDeviceId, held: _ble.connectedDeviceId)) {
+      return;
+    }
     _observeLiveMac(s);
     final id = _ble.connectedDeviceId;
     if (id != null) {
@@ -3503,136 +3362,18 @@ class ConnectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Two MACs, one machine? Compared case-insensitively and trimmed, because
-  /// the two sides reach us by different routes — one off the wire now, one out
-  /// of SQLite from an earlier build — and `0x38` is ASCII text (§8.2.3), not
-  /// bytes.
-  static bool sameMac(String a, String b) =>
-      a.trim().toUpperCase() == b.trim().toUpperCase();
+  /// Two MACs, one machine? See [LinkIdentity.sameMac].
+  static bool sameMac(String a, String b) => LinkIdentity.sameMac(a, b);
 
-  /// Is the unit that just answered the unit the user asked for? (design 0068 C)
-  ///
-  /// 🔴 WHY THIS EXISTS. On iOS the saved id can be REBOUND to another unit
-  /// advertising the same name, and same-name units are not hypothetical: two
-  /// capacitors both advertise `RCE-SCAP_II` and `2026.08.14/004` §5 S1 is a
-  /// wire-level capture of the app connecting to the wrong one of them, three
-  /// times, reaching `ready` each time. `saved_device.dart` states the cost of
-  /// that in its own comment — *"silent, and indistinguishable afterwards"*.
-  /// This is what stops it being silent.
-  ///
-  /// 🔑 The check has to live HERE and not in the scan, and that is the whole
-  /// shape of design 0068: iOS hands an app no MAC before a connection and the
-  /// advertisement carries no identity at all — no serial, no address, just a
-  /// name that does not distinguish two units and five bytes of live
-  /// measurement (`docs/knowledges/advertisement-payload.md`, two captures, six
-  /// units). `0x38` is the first moment identity exists, so it is the first
-  /// moment it can be checked.
-  ///
-  /// ⚠️ It cannot protect a FIRST connect: with no stored MAC there is no
-  /// yardstick, only something to learn. That is a property of the problem.
+  /// The unit on this link is not [asked], the one the user asked for
+  /// ([LinkIdentity.verify]).
   ///
   /// The drop goes through [disconnect] rather than `_ble.disconnect()` on
   /// purpose: that one sets `_manualDisconnect` and clears the desired id, so
   /// the ladder and the iOS autoConnect hand-off do not immediately reconnect
   /// us to the very unit we just rejected. It leaves [_lastError] standing —
   /// which is the behaviour FB-87 ② deliberately keeps.
-  /// design 0077 §6.2 — the six preconditions, then re-key the saved record.
-  ///
-  /// Called only from the verified branch of [_verifyIdentity], which is
-  /// already R2 (a `0x38` arrived), R3 (it matched) and R4 (there was something
-  /// to match it against — a record with no stored MAC never reaches there).
-  /// What is left here is R1, R5 and R6.
-  ///
-  /// 🔴 **R4 is why a first-time device is never rebound, and that is a ruling,
-  /// not an oversight** (Q2). Those units keep the FB-93 symptom. The
-  /// alternative is re-keying on the strength of a name two units share — which
-  /// is FB-25, and it moved a unit's history onto another one.
-  ///
-  /// ⚠️ Fire-and-forget: this runs on the ~5 Hz telemetry path and must not
-  /// hold it. A failed transaction leaves the record on its old id, which is
-  /// today's behaviour — the symptom, not a new failure.
-  void _maybeRebindSavedRecord(String wireMac) {
-    if (_rebindAttempted) return; // R6
-    // R1 — only a rebind needs re-keying. `_requestedDeviceId` is non-null
-    // exactly when the id we dialled differs from the one the user's record is
-    // keyed by, which is the definition of the situation FB-93 describes.
-    final asked = _requestedDeviceId;
-    final dialled = _ble.connectedDeviceId ?? _desiredDeviceId;
-    if (asked == null || dialled == null || asked == dialled) return;
-    final devices = _devices;
-    if (devices == null) return;
-    _rebindAttempted = true;
-    // 0077 §6.4 — the audit line goes out BEFORE the write, because a field
-    // log is the only thing that can ever say whether a rebind was right, and
-    // there has been exactly one rebind in the whole corpus to learn from.
-    // Hashed, like every other id on this path (design 0027 §3.1).
-    _event(
-        'rebind: re-keying saved record ${shortDeviceHash(asked)} '
-        '-> ${shortDeviceHash(dialled)} (wire mac ${shortDeviceHash(wireMac)} '
-        'matched the stored one)',
-        deviceId: asked);
-    unawaited(devices.rebind(asked, dialled).then((ok) {
-      if (ok) _rebindSelfCheck(asked, dialled);
-      if (!ok) {
-        // R5 lost a race, or the record went away. Say so — a silent no-op
-        // here would leave the log claiming a rebind that never happened.
-        _event('rebind: not applied (target id already saved, or record gone)',
-            deviceId: asked);
-      }
-    }).catchError((Object e) {
-      _event('rebind failed: $e', deviceId: asked);
-    }));
-  }
-
-  /// The design 0068 (C) check itself; the reasoning is in the comment above
-  /// [_maybeRebindSavedRecord], which it shares.
-  ///
-  /// Returns false when this link has been judged to be the WRONG unit —
-  /// on this sample or an earlier one — and true otherwise, "cannot tell"
-  /// included. False means nothing from this link may be attributed to the
-  /// record it was dialled under (2026-12-24 review); [_identity] is reset only
-  /// by [connect], so the answer holds for the whole teardown window.
-  bool _verifyIdentity(TelemetrySample s) {
-    if (_identity == IdentityVerdict.mismatch) return false;
-    final expected = _expectedMac;
-    final actual = s.mac;
-    // The two "cannot tell" cases, and they stay [IdentityVerdict.unchecked]
-    // rather than becoming a weak pass (design 0078 Q4): no yardstick on the
-    // saved record, and no `0x38` on this frame. A reader of [identityVerdict]
-    // must be able to tell "shown to be the right unit" from "never asked".
-    if (expected == null || expected.isEmpty) return true;
-    if (actual == null || actual.isEmpty) return true;
-    if (sameMac(expected, actual)) {
-      // 🆕 design 0078 Q4 — the POSITIVE signal, the whole of what this case
-      // adds. Previously this was a bare `return` and the absence of a mismatch
-      // was the only trace, which is why nothing could act on verification.
-      //
-      // ⚠️ No `notifyListeners()` here, deliberately: Q4 asks for a new SIGNAL
-      // and explicitly not for a behaviour change, and this method runs at
-      // ~5 Hz on a path that already notifies when it has something to say. The
-      // consumer that wants this on screen is FB-93 (design 0077 Q1); it can
-      // add the notification together with the surface that reads it.
-      _identity = IdentityVerdict.verified;
-      // 🆕 design 0077 Q1 (FB-93) — the consumer design 0078 Q4 was written for.
-      // THIS INSTANT AND NO OTHER: not `connect()` returning, not `ready`, not
-      // "no mismatch so far". The first three all sit inside or before the race
-      // window §5 describes; this one is the only moment the app holds a
-      // hardware address off the wire and has compared it with the one it
-      // stored.
-      _maybeRebindSavedRecord(actual);
-      return true;
-    }
-    _identity = IdentityVerdict.mismatch;
-    // Filed under what the USER asked for — the saved record's id, which is the
-    // id their screen is keyed by. Filing it under the id we dialled would put
-    // the report on a unit they never chose (FB-87 ①).
-    final asked = _requestedDeviceId ?? _desiredDeviceId;
-    // Both addresses hashed, like every other id in this log: the export path
-    // hashes MACs (design 0027 §3.1) and a diagnostic line is exported material.
-    _event(
-        'identity mismatch: saved record says ${shortDeviceHash(expected)}, '
-        'wire says ${shortDeviceHash(actual)} — dropping the link',
-        deviceId: asked);
+  void _refuseWrongUnit(String? asked) {
     _setError('wrong_device', deviceId: asked);
     // 2026-12-24 review: and the link's last-seen stamp is not closed out on
     // the saved record either. `ready` opened it under the dialled id before
@@ -3642,7 +3383,6 @@ class ConnectionController extends ChangeNotifier {
     _lastSeenDeviceId = null;
     unawaited(disconnect().catchError((Object _) {}));
     notifyListeners();
-    return false;
   }
 
   /// Name a device-type byte this build does not map, the moment it arrives.

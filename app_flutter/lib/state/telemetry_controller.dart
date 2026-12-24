@@ -777,7 +777,7 @@ class TelemetryController extends ChangeNotifier
   /// Is this frame from the unit currently being recorded?
   ///
   /// 🔴 FB-88 / design 0078. The same gate as
-  /// `ConnectionController._sampleIsFromCurrentLink`, against this class's own
+  /// `LinkIdentity.sampleIsFromCurrentLink`, against this class's own
   /// notion of "current": while a previous link is still tearing down it keeps
   /// sending, and a frame from the OLD unit landing after the new one's session
   /// has begun would freshen the new unit's stall watch, feed the new unit's
