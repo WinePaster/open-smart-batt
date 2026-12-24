@@ -85,7 +85,7 @@ void main() {
     // only place the lean-angle shortfall and the still-clamp are ever
     // explained to a user.
     final src =
-        File('lib/ui/settings/settings_screen.dart').readAsStringSync();
+        File('lib/ui/settings/settings_display_card.dart').readAsStringSync();
     for (final fn in [
       'showSpeedMeasurementExplainer(',
       'showGForceMeasurementExplainer(',

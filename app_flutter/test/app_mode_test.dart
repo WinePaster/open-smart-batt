@@ -655,7 +655,7 @@ void main() {
       // Three files are allowed, and each has a reason it cannot be folded:
       //   * `app_settings.dart` DEFINES both fields and both folds;
       //   * `settings_controller.dart` passes them through for the screen below;
-      //   * `settings_screen.dart` DRAWS the user's own answer, which stays
+      //   * `settings_display_card.dart` DRAWS the user's own answer, which stays
       //     visible while advanced mode withholds the feature (Q9). The screen
       //     answers "what did I say"; everything else answers "what happened",
       //     and only the second one is the fold.
@@ -682,7 +682,7 @@ void main() {
       expect(readers, {
         'lib/models/app_settings.dart',
         'lib/state/settings_controller.dart',
-        'lib/ui/settings/settings_screen.dart',
+        'lib/ui/settings/settings_display_card.dart',
       });
     });
   });
