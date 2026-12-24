@@ -473,7 +473,12 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       userDisconnectedThisVisit:
           conn.manualDisconnectCount != disconnectsAtOpen,
       isOnline: conn.isOnline,
-      isBusy: conn.isBusy,
+      // Not while this launch waits for iOS to give a unit back (design 0060):
+      // nobody asked for that, and the unit may not even be there. Connecting
+      // here withdraws it. That goes for its own page too, which would show
+      // "connecting" through the rest of that wait and then through a connect
+      // of its own: 18 s until it said the unit is not there.
+      isBusy: conn.isBusy && conn.takingBackId == null,
       isRetrying: conn.isRetrying,
       isAutoConnectArmed: conn.isAutoConnectArmed,
       // 🔴 FB-86, AND THE WHOLE OF IT. This line used to read the controller's

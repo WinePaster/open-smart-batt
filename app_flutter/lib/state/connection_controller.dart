@@ -179,36 +179,32 @@ class ConnectionController extends ChangeNotifier {
   /// finish; it cannot be told apart from the user's own tap at this layer,
   /// and its failure does not reschedule ([_scheduleReconnect]'s guards).
   ///
-  /// It also withdraws a hand-off ADOPTED at cold start ([_adoptRestoredArm]),
-  /// which has no watchdog of its own. That case is reached at every launch
-  /// with the setting off, not only by a toggle: [restoreArm] runs before
-  /// `settings.load()`, while the setting still reads its default (on), and
-  /// the load's own notify is the on → off edge this method fires on.
+  /// It also ends a take-back ([takingBackId]), which has no watchdog of its
+  /// own. A launch whose saved setting is off never starts one ([restoreArm]).
   void _standDownAutoReconnect() {
     final armed = isAutoConnectArmed;
     final retrying = isRetrying;
-    // Not yet `connected`: a restored link that already came up is a live
-    // link, and the setting does not cut those.
-    final adopted = _adoptedRestoreId != null &&
-        (_link == BleLinkState.connecting ||
-            _link == BleLinkState.disconnected);
+    // Never a live link, and the setting does not cut those: `connected` ends
+    // a take-back.
+    final adopted = _adoptedRestoreId != null;
     if (!armed && !retrying && !adopted) return;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _reconnectAttempts = 0;
     _event('auto-reconnect: stood down — the setting was turned off '
         '(armed=$armed retrying=$retrying adopted=$adopted)');
-    if (armed || adopted) {
+    if (adopted) {
+      // The cold-start episode is closed by the user, not unresolved.
+      _restoredArm = null;
+      _coldReconcileTimer?.cancel();
+      _coldReconcileTimer = null;
+      _endTakeBack();
+      return;
+    }
+    if (armed) {
       // Armed ⇒ not `connected` (that event stands the watchdog down), so
-      // this cancels only the pending OS connect, never a live link. First,
-      // while [_restoredArm] still says a row may exist, so the row goes too.
+      // this cancels only the pending OS connect, never a live link.
       _cancelAutoConnectWatchdog();
-      if (adopted) {
-        // The cold-start episode is closed by the user, not unresolved.
-        _restoredArm = null;
-        _coldReconcileTimer?.cancel();
-        _coldReconcileTimer = null;
-      }
       unawaited(_ble.disconnect().catchError((Object _) {}));
     }
     notifyListeners();
@@ -789,16 +785,20 @@ class ConnectionController extends ChangeNotifier {
   /// long enough to find out whether this launch closes it (design 0060 §3.3).
   AutoConnectArm? _restoredArm;
 
-  /// The unit whose pending connect [_adoptRestoredArm] re-registered, until
-  /// any exit of the watchdog ([_cancelAutoConnectWatchdog]: `connected`,
-  /// `ready`, a user's connect or disconnect, dispose) or
-  /// [_standDownAutoReconnect] withdraws it.
+  /// The unit this launch is taking back from the process before it
+  /// ([_takeBack]), until any exit of the watchdog
+  /// ([_cancelAutoConnectWatchdog]: `connected`, `ready`, a user's connect or
+  /// disconnect, dispose) or [_endTakeBack].
   ///
-  /// 🔴 2026-11-18: unlike [_restoredArm] this outlives [coldReconcileGrace] —
-  /// the window only bounds the LOG verdict, while the OS-level connect it
-  /// re-registered stays in force. Without this, turning 自動重連 off could
-  /// not see it, and the battery came back anyway.
+  /// 🔴 2026-11-18: unlike [_restoredArm] this can outlive
+  /// [coldReconcileGrace]. That window bounds the LOG verdict; the connect the
+  /// OS is holding stays in force for as long as nobody has the app on screen
+  /// ([_runTakeBackClock]). Without this, turning 自動重連 off could not see
+  /// it, and the battery came back anyway.
   String? _adoptedRestoreId;
+
+  /// The end of a take-back that reaches nobody. See [_runTakeBackClock].
+  Timer? _takeBackClock;
 
   /// The window in which a restored arm may still be absorbed silently.
   Timer? _coldReconcileTimer;
@@ -1144,6 +1144,19 @@ class ConnectionController extends ChangeNotifier {
   /// than none. The copy states the DEADLINE ([autoConnectWatchdog]) instead,
   /// which is the part the user is actually missing.
   bool get isAutoConnectArmed => _autoConnectArmedAt != null;
+
+  /// The unit this launch is taking back from a process iOS ended while it was
+  /// waiting for that unit (design 0060), or null. It is also
+  /// [connectedDeviceId] meanwhile, and [isBusy] once the radio is on.
+  ///
+  /// For the page of a unit, this one's included: nobody asked for this connect
+  /// and it may have nothing to reach, so the page's own goes first.
+  String? get takingBackId => _adoptedRestoreId;
+
+  /// The unit this launch stopped waiting for by itself ([_endTakeBack]), until
+  /// the user lets one go. For whoever reads "the target is gone" as that.
+  String? get takeBackGivenUpId => _takeBackGivenUpId;
+  String? _takeBackGivenUpId;
 
   /// Deduped, RSSI-sorted scan results (vendor-service filtered).
   List<DiscoveredDevice> get scanResults => _scanResults;
@@ -1500,16 +1513,43 @@ class ConnectionController extends ChangeNotifier {
       // Going away is what makes the next return a new moment.
       _failures.renewStallRetry();
     }
-    final line = _bgWindow.onLifecycle(state,
-        link: BackgroundWindowTracker.linkToken(_link), now: DateTime.now());
+    _followWindow(
+        _bgWindow.onLifecycle(state,
+            link: BackgroundWindowTracker.linkToken(_link),
+            now: DateTime.now()),
+        wasBackground: wasBackground);
+  }
+
+  /// Where the app already was when its lifecycle observer was registered
+  /// (`app.dart`, iOS only).
+  ///
+  /// The observer hears changes, and a launch iOS makes in the background to
+  /// hand back a link has none until somebody opens the app: 54 of the 215
+  /// such launches in the field logs, for hours in some of them. All that time
+  /// the app took itself to be on screen, so a link that came back would have
+  /// been kept alive by a timer iOS does not run (design 0047).
+  void noteLaunchLifecycle(String? state) {
+    final wasBackground = _bgWindow.inBackground;
+    _followWindow(
+        _bgWindow.onLaunch(state,
+            link: BackgroundWindowTracker.linkToken(_link),
+            now: DateTime.now()),
+        wasBackground: wasBackground);
+  }
+
+  /// What the app going off screen or coming back sets off, once [_bgWindow]
+  /// knows about it; [line] is what that had to say.
+  void _followWindow(String? line, {required bool wasBackground}) {
     if (line != null) _event(line);
     // Phase 1: the bg-window edge is also the keep-alive pacing edge — enter
     // hands the keep-alive to the notify path (iOS only, see the gate), exit
     // hands it back to the timer. AFTER the tracker so both read one state.
     _updateKeepAlivePacing();
+    if (_bgWindow.inBackground == wasBackground) return;
+    _runTakeBackClock();
     // 2026.11.20/004: [inBackground] is read by listeners (the multi-link
     // presence scan waits for the foreground), so its edge is a change.
-    if (_bgWindow.inBackground != wasBackground) notifyListeners();
+    notifyListeners();
   }
 
   /// Foreground/background window pairing for the `bg-window:` lines.
@@ -1856,29 +1896,15 @@ class ConnectionController extends ChangeNotifier {
     // FB-53: a manual connect supersedes an armed autoConnect and its deadline
     // — the user has just restated, by hand, what they want to be connected to.
     _cancelAutoConnectWatchdog();
+    _settleColdArm();
     _autoConnectGaveUp = false;
     _reconnectAttempts = 0; // fresh manual connect resets the backoff
-    _failures.beginRun(deviceId, requestedId: requestedId);
     // FB-113: an automatic connect must not overwrite the user's own decision
     // to stay disconnected. The gate already refuses to fire when this is set,
     // so this guard is the second of the two — cheap, and it means a future
     // caller that forgets the gate cannot silently undo a manual disconnect.
     if (autoTrigger == null) _manualDisconnect = false;
-    _desiredDeviceId = deviceId;
-    _linkIdentity.expectUnit(deviceId, requestedId: requestedId);
-    // FB-43: seed routing NOW, not at `ready`. The pack/power-bank layout is
-    // chosen while the link is still coming up, and on a stale iOS NSUUID that
-    // can take ~10 s. `seedClass` covers a rebound id whose record still lives
-    // under the OLD id (connectToSaved); the lookup covers everything else.
-    final looked = _devices?.deviceFor(deviceId)?.productClass;
-    _seedClass = seedClass ?? looked ?? ProductClass.unknown;
-    _seedSource = seedClass != null
-        ? 'explicit'
-        : (looked != null && looked != ProductClass.unknown ? 'saved' : 'none');
-    // design 0088 §3 #3 — the user is retrying THIS unit, so THIS unit's
-    // failure stops being current. Another unit's does not: that is FB-87 ④,
-    // and before the map this line took it with it.
-    _failures.clearErrorFor(deviceId);
+    _aimAt(deviceId, seedClass: seedClass, requestedId: requestedId);
     notifyListeners();
 
     // The id is hashed in the TEXT but kept raw in the `deviceId` column: the
@@ -1947,6 +1973,33 @@ class ConnectionController extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+  }
+
+  /// Make [deviceId] the unit the next link is for: a run of its own in the
+  /// failure ledger, the target, the address the link has to answer with, how
+  /// to draw it, and its old failure gone.
+  ///
+  /// [connect] and [_takeBack] both go through here. The take-back used to set
+  /// the target alone, so a link iOS handed back was never compared with the
+  /// saved address (2026-12-24 review): another unit under that id was taken
+  /// for the saved one and its address written over the record.
+  void _aimAt(String deviceId, {ProductClass? seedClass, String? requestedId}) {
+    _failures.beginRun(deviceId, requestedId: requestedId);
+    _desiredDeviceId = deviceId;
+    _linkIdentity.expectUnit(deviceId, requestedId: requestedId);
+    // FB-43: seed routing NOW, not at `ready`. The pack/power-bank layout is
+    // chosen while the link is still coming up, and on a stale iOS NSUUID that
+    // can take ~10 s. `seedClass` covers a rebound id whose record still lives
+    // under the OLD id (connectToSaved); the lookup covers everything else.
+    final looked = _devices?.deviceFor(deviceId)?.productClass;
+    _seedClass = seedClass ?? looked ?? ProductClass.unknown;
+    _seedSource = seedClass != null
+        ? 'explicit'
+        : (looked != null && looked != ProductClass.unknown ? 'saved' : 'none');
+    // design 0088 §3 #3 — the user is retrying THIS unit, so THIS unit's
+    // failure stops being current. Another unit's does not: that is FB-87 ④,
+    // and before the map this line took it with it.
+    _failures.clearErrorFor(deviceId);
   }
 
   /// Drop and re-establish the current link, keeping the same target and the
@@ -2132,7 +2185,9 @@ class ConnectionController extends ChangeNotifier {
     _reconnectTimer?.cancel();
     // FB-53: an armed autoConnect outlives its target unless someone says so.
     _cancelAutoConnectWatchdog();
+    _settleColdArm();
     _autoConnectGaveUp = false;
+    _takeBackGivenUpId = null; // pressed while that was being wound up
     await _ble.disconnect();
   }
 
@@ -3014,12 +3069,16 @@ class ConnectionController extends ChangeNotifier {
     _autoConnectTimer = null;
     _autoConnectGraceTimer?.cancel();
     _autoConnectGraceTimer = null;
-    // Read BEFORE the fields are cleared. Either half is a reason for a row to
-    // exist: this process armed one, or the previous one did and this launch
-    // has not finished reconciling it. Neither ⇒ there is nothing on disk and
-    // the delete would be pure I/O on a path that runs on every connect,
-    // disconnect and `ready`.
-    final mayHaveRow = _autoConnectArmedId != null || _restoredArm != null;
+    _takeBackClock?.cancel();
+    _takeBackClock = null;
+    // Read BEFORE the fields are cleared. Each is a reason for a row to exist:
+    // this process armed one, or the previous one did and this launch has not
+    // finished reconciling it or is still taking the unit back. None ⇒ there is
+    // nothing on disk and the delete would be pure I/O on a path that runs on
+    // every connect, disconnect and `ready`.
+    final mayHaveRow = _autoConnectArmedId != null ||
+        _restoredArm != null ||
+        _adoptedRestoreId != null;
     _autoConnectArmedAt = null;
     _autoConnectArmedId = null;
     _adoptedRestoreId = null;
@@ -3032,7 +3091,9 @@ class ConnectionController extends ChangeNotifier {
   }
 
   /// Hand this controller the armed autoConnect the PREVIOUS process left
-  /// behind (design 0060 §3.3). Called once, by `AppServices.create`.
+  /// behind (design 0060 §3.3). Called once, by `AppServices.create` — after
+  /// the settings and the saved units are loaded, because the take-back it
+  /// starts honours 自動重連 and has to know the unit's own address.
   ///
   /// 🔑 The judgement is simpler than it looks, and the simplification is the
   /// heart of design 0060: **a pending connect dies with the process that
@@ -3065,14 +3126,46 @@ class ConnectionController extends ChangeNotifier {
       _clearArmRow();
       return;
     }
+    if (!_settings.autoReconnect) {
+      // Turning the setting off withdraws a hand-off, row and all, so a row
+      // beside a setting that is off is one whose delete never reached disk.
+      _event('cold-start: not taking ${shortDeviceHash(arm.deviceId)} back — '
+          '自動重連 is off');
+      _clearArmRow();
+      return;
+    }
     _restoredArm = arm;
     _coldReconcileTimer = Timer(coldReconcileGrace, _onColdReconcileExpired);
-    _adoptRestoredArm(arm);
+    // The target, so the ordinary machinery treats this as the unit we want:
+    // without it a drop after a SUCCESSFUL adoption would find
+    // `_desiredDeviceId == null` and re-arm nothing, quietly re-opening FB-67
+    // for the very link restoration just gave back. It does not start a ladder
+    // — that path additionally requires `reachedConnected` or an attempt count,
+    // both zero here.
+    _desiredDeviceId = arm.deviceId;
+    _adoptedRestoreId = arm.deviceId;
+    _runTakeBackClock();
+    if (!isAdapterOn) {
+      _event('restore: ${shortDeviceHash(arm.deviceId)} waits for the radio '
+          '(adapter=${_adapter.name})');
+    }
+    _takeBack();
   }
 
   /// Take over the hand-off the reclaimed process registered (design 0060
   /// §3.7 #1) — the ONE exception to "a cold start does not connect on its own",
   /// and the thing that makes state restoration usable at all.
+  ///
+  /// 🔴 2026-12-24 review: NOT BEFORE THE RADIO IS ON. This ran inside
+  /// [restoreArm], in the first milliseconds of the process, and CoreBluetooth
+  /// refuses a connect until it has reported its state: 215 of the 216
+  /// take-backs in the field logs (2026-08-18 … 12-18) failed on the spot with
+  /// `bluetooth must be turned on. (CBManagerStateUnknown)`. Nothing tried
+  /// again. iOS went on reconnecting the unit by itself, so in 99 of the 124
+  /// such launches where the user then connected to it by hand, the phone was
+  /// already holding the link the app called disconnected — unread, unrecorded,
+  /// and missing from the scan, because a unit that is held does not advertise.
+  /// Called from [restoreArm] and again from [_onAdapterState].
   ///
   /// 🔴 THE FAILURE THIS EXISTS TO PREVENT. Our `connectionState` subscription
   /// is created inside `BleService.connect()` and nowhere else
@@ -3089,35 +3182,75 @@ class ConnectionController extends ChangeNotifier {
   /// therefore the right form — no timeout, no ladder, no MTU — and it is also
   /// the form that is harmless if the peripheral is nowhere near.
   ///
-  /// ⚠️ Idempotency is ASSUMED, not verified. The plugin's `willRestoreState:`
-  /// re-issues `connectPeripheral` for a restored-but-disconnected peripheral
-  /// and replays `didConnect` for one already up; what a second `connect()` from
-  /// us does on top of either is not answerable from the source, and no host
-  /// test can raise the event. Design 0060 Q2 / Phase 3 R1 is the device check —
-  /// look for duplicate `link: connected` or an odd `sub=` in `conn-state:`.
+  /// A second `connect()` on top of a link the plugin has already restored
+  /// (`willRestoreState:` re-issues `connectPeripheral`, or replays
+  /// `didConnect` for one that is up) is what the user's own connect did in
+  /// those 99 launches: 98 of them reached `ready`, in 1.0 s at the median. No
+  /// host test can raise the event itself.
   ///
   /// No watchdog is armed here, deliberately. This is not a fresh 180 s promise;
-  /// it is the tail of one made by a process that no longer exists, and
-  /// [_coldReconcileTimer] is already the deadline on what THIS launch does
-  /// about it.
-  void _adoptRestoredArm(AutoConnectArm arm) {
-    final id = arm.deviceId;
-    // The target, so the ordinary machinery treats this as the unit we want:
-    // without it a drop after a SUCCESSFUL adoption would find
-    // `_desiredDeviceId == null` and re-arm nothing, quietly re-opening FB-67
-    // for the very link restoration just gave back. It does not start a ladder
-    // — that path additionally requires `reachedConnected` or an attempt count,
-    // both zero here.
-    _desiredDeviceId = id;
-    _adoptedRestoreId = id;
+  /// it is the tail of one made by a process that no longer exists. What ends it
+  /// when nothing answers is [_runTakeBackClock].
+  void _takeBack() {
+    final id = _adoptedRestoreId;
+    if (id == null || !isAdapterOn || _link != BleLinkState.disconnected) {
+      return;
+    }
+    _aimAt(id);
     _event('restore: adopting ${shortDeviceHash(id)} — re-registering the '
         'pending connect the previous process left behind');
     unawaited(_ble.connect(id, autoConnect: true).catchError((Object e) {
-      // Nothing to escalate to. The reconciliation window is still running and
-      // will report the episode unresolved on its own; a failure here only
-      // means the OS would not take the hand-off back.
+      // The user's own connect or disconnect replaced it meanwhile: withdrawn,
+      // not failed.
+      if (_adoptedRestoreId != id) return;
       _event('restore: adopting ${shortDeviceHash(id)} failed: $e');
+      // Not when the radio has gone off again: that is no answer about the
+      // unit, and [_onAdapterState] asks once more when it is back.
+      if (isAdapterOn) _endTakeBack();
     }));
+  }
+
+  /// Give a take-back [coldReconcileGrace] from now while the app is on screen,
+  /// and no limit at all while it is not.
+  ///
+  /// On screen the wait costs something. The unit reads as connecting, it takes
+  /// the primary's place among several units, and a launch in simple mode looks
+  /// for nothing else. A unit that is there answers well inside this: 90 of the
+  /// 98 links above were `ready` within 5 s.
+  ///
+  /// Off screen it costs nothing, and it is what the hand-off was for (FB-67):
+  /// the phone waits for the unit without the app running, and wakes it when
+  /// the unit is back. So the time starts over when somebody opens the app.
+  void _runTakeBackClock() {
+    _takeBackClock?.cancel();
+    _takeBackClock = null;
+    final id = _adoptedRestoreId;
+    if (id == null || _bgWindow.inBackground) return;
+    _takeBackClock = Timer(coldReconcileGrace, () {
+      _event('restore: letting go of ${shortDeviceHash(id)} — no link to it '
+          'inside ${coldReconcileGrace.inSeconds}s on screen');
+      _endTakeBack();
+    });
+  }
+
+  /// Stop waiting for [takingBackId]: this launch goes on like any other.
+  ///
+  /// Nothing is shown (design 0060, ruling (b)); nobody asked for this connect.
+  ///
+  /// The target goes too, which [_onAutoConnectExpired] does not do. There the
+  /// user was on that unit in this very process. Here it would hold the
+  /// primary's place — and, if it is a power bank, every other link — for as
+  /// long as the app runs, without ever having been connected.
+  void _endTakeBack() {
+    _takeBackGivenUpId = _adoptedRestoreId;
+    _cancelAutoConnectWatchdog(); // the clock, the unit and the row
+    _settleColdArm();
+    _desiredDeviceId = null;
+    _seedClass = ProductClass.unknown; // no target ⇒ nothing to route for
+    // Cancels a pending connect, never a live link: `connected` has already
+    // ended the take-back by then.
+    unawaited(_ble.disconnect().catchError((Object _) {}));
+    notifyListeners();
   }
 
   /// Defences (b) + (c): this launch reached the very unit the last one was
@@ -3146,10 +3279,16 @@ class ConnectionController extends ChangeNotifier {
   /// `notifyListeners()`: the episode being reported is over, the user has
   /// nothing to do about it, and the connection they are looking at right now
   /// reports its own state through FB-52/FB-66 exactly as before.
+  ///
+  /// Not while iOS is still being asked for the unit ([takingBackId]), which
+  /// off screen can take hours: the link may yet come, and be absorbed. The row
+  /// stays with it — iOS can end this process like the last one, and the launch
+  /// it then makes for the unit has to find it. [_settleColdArm] comes back
+  /// here when nobody is asking any more.
   void _onColdReconcileExpired() {
     _coldReconcileTimer = null;
     final arm = _restoredArm;
-    if (arm == null) return;
+    if (arm == null || _adoptedRestoreId != null) return;
     _restoredArm = null;
     final waited = clock.now().difference(arm.armedAt);
     final by = arm.appBuild;
@@ -3163,6 +3302,12 @@ class ConnectionController extends ChangeNotifier {
     // connect), and that row belongs to a live deadline — deleting it here
     // would recreate FB-67 for the very episode currently in flight.
     if (_autoConnectArmedId == null) _clearArmRow();
+  }
+
+  /// A take-back is over without a link: give the account now if its window has
+  /// passed, or leave it to the timer.
+  void _settleColdArm() {
+    if (_coldReconcileTimer == null) _onColdReconcileExpired();
   }
 
   void _scheduleReconnect() {
@@ -3622,7 +3767,12 @@ class ConnectionController extends ChangeNotifier {
     final prev = _adapter;
     if (prev == s) return;
     _adapter = s;
-    if (s == BluetoothAdapterState.on) _failures.clearAdapterError();
+    if (s == BluetoothAdapterState.on) {
+      _failures.clearAdapterError();
+      // Before the scan below and before the listeners, whose presence scan
+      // starts on this very edge: a connect stops a scan that is running.
+      _takeBack();
+    }
     // D.2: when the radio / permission resolves to ON after having been
     // not-yet-on (iOS `.unknown`/`.unauthorized`/`.notDetermined` → `.on`, or
     // the user toggled the radio), automatically re-fire a scan the user had

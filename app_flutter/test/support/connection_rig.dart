@@ -13,6 +13,7 @@
 // 0118, steps C1 and C2).
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show
@@ -38,18 +39,20 @@ final gattError = FlutterBluePlusException(
     ErrorPlatform.android, 'connect', 133, 'GATT_ERROR');
 
 /// Runs [body] against a fresh [ConnectionRig], in fake time, with [saved] on
-/// the phone.
+/// the phone. [remembersHandOff] adds the row a hand-off to iOS is remembered
+/// in ([ConnectionRig.row]); its writes and deletes are then events too.
 void withRig(void Function(ConnectionRig rig) body,
-    {List<SavedDevice> saved = const <SavedDevice>[]}) {
+    {List<SavedDevice> saved = const <SavedDevice>[],
+    bool remembersHandOff = false}) {
   fakeAsync((async) {
-    final rig = ConnectionRig._(async, saved);
+    final rig = ConnectionRig._(async, saved, remembersHandOff);
     body(rig);
     rig._dispose();
   });
 }
 
 class ConnectionRig {
-  ConnectionRig._(this.async, List<SavedDevice> saved) {
+  ConnectionRig._(this.async, List<SavedDevice> saved, bool remembersHandOff) {
     ble = ScriptedBle(events.add);
     records = ScriptedDeviceRepo(events.add, saved);
     settings = SettingsController(_StubSettingsRepo());
@@ -60,7 +63,8 @@ class ConnectionRig {
         settings: settings,
         devices: devices,
         logs: _LogSink(events.add),
-        monitor: _ForegroundService(events.add));
+        monitor: _ForegroundService(events.add),
+        autoConnectArm: remembersHandOff ? row : null);
     conn.addListener(() {
       events.add('notify');
       onNotify?.call();
@@ -72,6 +76,7 @@ class ConnectionRig {
   late final ScriptedDeviceRepo records;
   late final SettingsController settings;
   late final ConnectionController conn;
+  late final row = ScriptedArmRepo(events.add);
 
   /// Everything that happened, oldest first: `notify`, `ble: …`, `record: …`,
   /// `service: …`, and every diagnostic line with the unit it was filed under,
@@ -158,6 +163,23 @@ class ConnectionRig {
     ble.scanError = null;
   }
 
+  /// This launch finds the row of a hand-off made [ago] by a process iOS has
+  /// ended since, the way `AppServices.create` hands it over.
+  void launchedWaitingFor(String id,
+      {Duration ago = const Duration(minutes: 10)}) {
+    final arm =
+        AutoConnectArm(deviceId: id, armedAt: clock.now().subtract(ago));
+    row.kept = arm;
+    conn.restoreArm(arm);
+    settle();
+  }
+
+  /// The app changes state, as `app.dart` reports it.
+  void app(String state) {
+    conn.logAppLifecycle(state);
+    settle();
+  }
+
   void adapter(BluetoothAdapterState s) {
     ble.emitAdapter(s);
     settle();
@@ -190,6 +212,9 @@ class ScriptedBle extends BleService {
 
   /// What [ensurePermissions] answers.
   bool permission = true;
+
+  /// While set, [connect] answers when it completes, or with its error.
+  Completer<void>? connectGate;
 
   /// Thrown by [ensurePermissions], [connect], [disconnect] and [startScan]
   /// while set.
@@ -231,6 +256,8 @@ class ScriptedBle extends BleService {
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     _note('ble: connect $deviceId${autoConnect ? ' (auto)' : ''}');
+    final gate = connectGate;
+    if (gate != null) await gate.future;
     final e = connectError;
     if (e != null) throw e;
   }
@@ -295,6 +322,29 @@ class ScriptedDeviceRepo implements DeviceRepo {
       {DateTime? lastSeen, double? lastValue, int? lastSoc}) async {
     _note('record: last seen $id');
     return 1;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The `autoconnect_arm` table's one row.
+class ScriptedArmRepo implements AutoConnectArmRepo {
+  ScriptedArmRepo(this._note);
+
+  final void Function(String) _note;
+  AutoConnectArm? kept;
+
+  @override
+  Future<void> write(AutoConnectArm arm) async {
+    kept = arm;
+    _note('row: write ${arm.deviceId}');
+  }
+
+  @override
+  Future<void> clear() async {
+    kept = null;
+    _note('row: clear');
   }
 
   @override

@@ -61,9 +61,10 @@ class _FakeBle extends BleService {
   Stream<BleLinkState> get linkState => _linkOut.stream;
   @override
   Stream<String> get diagnostics => const Stream<String>.empty();
+  /// On from the start: nothing is asked of iOS before that.
   @override
   Stream<BluetoothAdapterState> get adapterState =>
-      const Stream<BluetoothAdapterState>.empty();
+      Stream<BluetoothAdapterState>.value(BluetoothAdapterState.on);
   @override
   Stream<bool> get scanning => const Stream<bool>.empty();
   @override
@@ -136,9 +137,11 @@ class _Harness {
   }
 
   /// A cold start after iOS reclaimed a process that had armed a hand-off:
-  /// `AppServices.create` calls [ConnectionController.restoreArm] before
-  /// `settings.load()`.
+  /// `AppServices.create` loads the settings, then calls
+  /// [ConnectionController.restoreArm].
   void coldStartWithArm(FakeAsync async, {String id = 'AA'}) {
+    unawaited(settings.load());
+    async.flushMicrotasks();
     conn.restoreArm(AutoConnectArm(
         deviceId: id,
         armedAt: DateTime.now().subtract(const Duration(minutes: 10))));
@@ -233,19 +236,15 @@ void main() {
   });
 
   group('a hand-off adopted at cold start (design 0060 restoration)', () {
-    test('a launch whose saved setting is off withdraws it at settings load',
-        () {
+    test('a launch whose saved setting is off asks for nothing', () {
       fakeAsync((async) {
         final h = _Harness(
             stored: AppSettings.defaults.copyWith(autoReconnect: false));
         h.coldStartWithArm(async);
-        expect(h.ble.autoConnectCalls, 1,
-            reason: 'restoreArm runs before load, on the default (on)');
-        unawaited(h.settings.load());
-        async.flushMicrotasks();
-        expect(h.ble.disconnectCalls, 1,
-            reason: 'the load is the on → off edge');
-        expect(h.standDownLines.single, contains('adopted=true'));
+        async.elapse(ConnectionController.coldReconcileGrace * 2);
+        expect(h.ble.connectCalls, 0);
+        expect(h.ble.disconnectCalls, 0);
+        expect(h.standDownLines, isEmpty, reason: 'nothing to stand down');
         h.dispose();
       });
     });
@@ -253,7 +252,9 @@ void main() {
     test('turned off after the cold-start window: still withdrawn', () {
       fakeAsync((async) {
         final h = _Harness();
+        h.conn.noteLaunchLifecycle('inactive'); // the wait outlives the window
         h.coldStartWithArm(async);
+        expect(h.ble.autoConnectCalls, 1);
         async.elapse(
             ConnectionController.coldReconcileGrace + const Duration(seconds: 1));
         h.turnOff(async);

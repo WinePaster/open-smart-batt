@@ -247,10 +247,6 @@ class AppServices {
       selfChecks: selfCheckRepo,
       config: config,
     );
-    // design 0060 §3.3 — immediately after construction, so no link event can
-    // reach the controller before it knows there is an episode to close. A null
-    // arm (the ordinary launch) returns without touching anything.
-    connection.restoreArm(restoredArm);
     connection.restoreSelfChecks(restoredSelfChecks);
     final telemetry = TelemetryController(
       bleService,
@@ -341,6 +337,14 @@ class AppServices {
         [settings.load(), devices.load(), facts.load(), vehicles.load()]);
     // 連線節奏 (schema v31): in force before the first link comes up.
     BleService.connectionPriority = BleService.priorityFor(settings.linkPace);
+
+    // design 0060 §3.3. After the loads: taking the unit back honours
+    // 自動重連 and compares the link with the saved address. Before multi-link
+    // loads: that unit is then the primary's target already, and no other link
+    // picks it up. Nothing can connect before this point, so no link event is
+    // missed. A null arm (the ordinary launch) returns without touching
+    // anything.
+    connection.restoreArm(restoredArm);
 
     // design 0103 — only in a multi-link build. Created after the saved
     // devices are loaded, so its first reconcile sees them.

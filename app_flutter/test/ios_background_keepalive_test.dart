@@ -299,6 +299,32 @@ void main() {
           reason: 'an auto-reconnect during the window resumes recording');
     });
 
+    test('iOS: a launch made in the background is paced from its first link, '
+        'and by the timer once somebody opens the app', () async {
+      // design 0060: iOS starts the app to hand a link back. The lifecycle
+      // observer hears nothing until the app is opened, hours later in some of
+      // the field logs, so the state at the start has to be told.
+      await build(IosMonitorService());
+      conn.noteLaunchLifecycle('inactive');
+      ble.emitLink(BleLinkState.ready);
+      await settle();
+      expect(ble.notifyDrivenKeepAlive, isTrue);
+
+      conn.logAppLifecycle('resumed');
+      expect(ble.notifyDrivenKeepAlive, isFalse);
+    });
+
+    for (final state in ['resumed', null]) {
+      test('iOS: a launch on screen is not in the background ($state)',
+          () async {
+        await build(IosMonitorService());
+        conn.noteLaunchLifecycle(state);
+        ble.emitLink(BleLinkState.ready);
+        await settle();
+        expect(ble.notifyDrivenKeepAlive, isFalse);
+      });
+    }
+
     test('Android-shaped monitor: the notify path is unreachable', () async {
       // Hard condition 1. Same lifecycle, same link states, same settings —
       // the only difference is the monitor's declared strategy, and that alone

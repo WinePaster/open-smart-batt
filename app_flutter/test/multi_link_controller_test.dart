@@ -22,6 +22,8 @@
 //       service (no primary), until it comes back or is released
 //   2026-12-24 review  an alert episode ends with ITS link (primary or
 //       secondary, dropped or released) and nobody else's
+//   design 0060  a unit this launch is taking back from iOS is the primary for
+//       as long as that lasts, and nobody let it go when it ends without a link
 import 'dart:async';
 import 'dart:io';
 
@@ -118,6 +120,9 @@ class _FakePrimary extends BleService {
   bool acceptConnects = false;
   final List<String> primaryConnects = <String>[];
 
+  /// While set, [connect] answers when it completes, or with its error.
+  Completer<void>? connectGate;
+
   @override
   Future<bool> ensurePermissions() async => true;
 
@@ -125,6 +130,8 @@ class _FakePrimary extends BleService {
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     primaryConnects.add(deviceId);
+    final gate = connectGate;
+    if (gate != null) await gate.future;
     if (!acceptConnects) return;
     connectedId = deviceId;
     emitLink(BleLinkState.connecting);
@@ -1884,6 +1891,173 @@ void main() {
       await _settle();
       expect(primary.scans, 1);
       expect(ml.heldIds, {'A'});
+    });
+  });
+
+  // design 0060: iOS ended the app while it was waiting for a unit, and this
+  // launch asks for that unit again (take_back_test.dart). It is the primary's
+  // target for as long as that lasts.
+  group('0060: a unit this launch is taking back from iOS', () {
+    Future<List<String>> notes() async {
+      await s.pending.drain();
+      return [for (final e in await s.logRepo.queryLog()) e.note ?? ''];
+    }
+
+    /// Launched with a row for [id]; iOS has been asked, unless [radio] is
+    /// still off, and has not answered. [saved]: most recently used first.
+    Future<MultiLinkController> launchedWaitingFor(
+        String id, List<SavedDevice> saved,
+        {AppMode mode = AppMode.personal,
+        Set<String> nearby = const {},
+        bool radio = true}) async {
+      final db = await AppDatabase.open(
+        path: inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+      );
+      await SettingsRepo(db.db).saveSettings(
+          AppSettings.defaults.copyWith(mode: mode, rawPacketLog: true));
+      final repo = DeviceRepo(db.db);
+      final t0 = DateTime(2026, 12, 24, 7);
+      for (final (i, d) in saved.indexed) {
+        await repo.upsertSavedDevice(
+            d.copyWith(lastSeen: t0.subtract(Duration(hours: i))));
+      }
+      await AutoConnectArmRepo(db.db).write(AutoConnectArm(
+          deviceId: id,
+          armedAt: DateTime.now().subtract(const Duration(minutes: 10))));
+      await AckMarker(MultiLinkConfig.enabledMarker).markAcknowledged();
+      primary = _FakePrimary(lateAdapter: true)
+        ..nearby = nearby
+        ..connectGate = Completer<void>();
+      s = await AppServices.create(
+        appDatabase: db,
+        ble: primary,
+        multiLinkBuild: true,
+        multiLinkBleFactory: () => _FakeSecondary(log, secondaries),
+        multiLinkClock: () => now,
+      );
+      _settleTarget = s;
+      await _settle();
+      if (radio) {
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+      }
+      return s.multiLink!;
+    }
+
+    /// The wait is over without a link. The other end of it, ten seconds on
+    /// screen, does the same.
+    Future<void> refused() async {
+      final gate = primary.connectGate!;
+      primary.connectGate = null;
+      gate.completeError(StateError('no such peripheral'));
+      await _settle();
+    }
+
+    /// iOS is on it, and the link's handle exists.
+    Future<void> connecting(String id) async {
+      primary
+        ..realisticDisconnect = true
+        ..connectedId = id;
+      primary.emitLink(BleLinkState.connecting);
+      await _settle();
+    }
+
+    final four = [bat('A'), bat('B'), bat('C'), bat('D')];
+    const all = {'A', 'B', 'C', 'D'};
+
+    test('is the primary: it has a slot, and nobody else picks it up',
+        () async {
+      final ml = await launchedWaitingFor('A', four, nearby: all);
+      expect(primary.primaryConnects, ['A']);
+      expect(primary.scans, 1, reason: 'the others are looked for meanwhile');
+      expect(ml.heldIds, {'B', 'C'});
+    });
+
+    test('is like any other unit once the wait is over: nobody let it go',
+        () async {
+      final ml = await launchedWaitingFor('A', four, nearby: all);
+      await refused();
+      expect(s.connection.connectedDeviceId, isNull);
+      expect(ml.heldIds, {'A', 'B', 'C'});
+    });
+
+    test('is one the user let go when the user ends the wait', () async {
+      final ml = await launchedWaitingFor('A', four, nearby: all);
+      await connecting('A');
+      await s.connection.disconnect();
+      await _settle();
+      expect(ml.heldIds, {'B', 'C', 'D'});
+    });
+
+    test('is not in range just because the user opens another unit', () async {
+      final ml = await launchedWaitingFor('A', four, nearby: {'B', 'C'});
+      expect(ml.heldIds, {'B', 'C'});
+      primary.connectGate = null;
+      await s.connection.connect('B');
+      await _settle();
+      expect(ml.heldIds, {'C'}, reason: 'nothing has heard A');
+      primary.emitScan({'A'});
+      await _settle();
+      expect(ml.heldIds, {'A', 'C'});
+    });
+
+    test('also while the wait is being wound up', () async {
+      final ml = await launchedWaitingFor('A', four, nearby: all);
+      await connecting('A');
+      primary.inTeardownWindow = s.connection.disconnect;
+      await refused();
+      expect(ml.heldIds, {'B', 'C', 'D'});
+    });
+
+    test('a power bank holds the others off, until the wait is over', () async {
+      final ml =
+          await launchedWaitingFor('PB', [pb('PB'), bat('A')], nearby: {'A'});
+      expect(primary.scans, 0);
+      expect(ml.heldIds, isEmpty);
+      await refused();
+      ml.presenceTick(); // every 10 s
+      await _settle();
+      expect(primary.scans, 1);
+      expect(ml.heldIds, {'A'});
+    });
+
+    test('simple mode: the launch looks for the last-used unit after it',
+        () async {
+      await launchedWaitingFor('A', [bat('A'), bat('B')],
+          mode: AppMode.advanced, nearby: {'A', 'B'});
+      expect(primary.primaryConnects, ['A']);
+      primary.acceptConnects = true;
+      await refused();
+      expect(primary.primaryConnects, ['A', 'A']);
+      expect(s.connection.isOnlineFor('A'), isTrue);
+      expect(
+          await notes(),
+          contains('multilink: simple-launch connect '
+              'id=${shortDeviceHash('A')} via=take-back'));
+    });
+
+    test('simple mode: one look, not one per change', () async {
+      final ml = await launchedWaitingFor('A', [bat('A')],
+          mode: AppMode.advanced);
+      await refused();
+      now = now.add(ml.launchWindow);
+      ml.simpleLaunchTick();
+      await _settle();
+      expect(await notes(), contains(startsWith('multilink: simple-launch not-seen')));
+      primary.emitScan({'A'});
+      await _settle();
+      expect(primary.primaryConnects, ['A'], reason: 'the take-back itself');
+    });
+
+    test('simple mode: also when the radio never came on', () async {
+      await launchedWaitingFor('A', [bat('A')],
+          mode: AppMode.advanced, radio: false);
+      expect(primary.primaryConnects, isEmpty);
+      await s.settings.setAutoReconnect(false); // one way to end the wait
+      await _settle();
+      expect(await notes(),
+          contains('multilink: simple-launch auto-off via=take-back'));
     });
   });
 

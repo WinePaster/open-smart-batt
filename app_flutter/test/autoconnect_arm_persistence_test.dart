@@ -136,9 +136,10 @@ class _FakeBle extends BleService {
   @override
   Stream<String> get diagnostics => const Stream<String>.empty();
 
+  final _adapterOut = StreamController<BluetoothAdapterState>.broadcast();
+
   @override
-  Stream<BluetoothAdapterState> get adapterState =>
-      const Stream<BluetoothAdapterState>.empty();
+  Stream<BluetoothAdapterState> get adapterState => _adapterOut.stream;
 
   @override
   Stream<bool> get scanning => const Stream<bool>.empty();
@@ -166,9 +167,11 @@ class _FakeBle extends BleService {
   }
 
   void emitLink(BleLinkState s) => _linkOut.add(s);
+  void emitAdapter(BluetoothAdapterState s) => _adapterOut.add(s);
 
   @override
   Future<void> dispose() async {
+    await _adapterOut.close();
     await _linkOut.close();
     await super.dispose();
   }
@@ -196,6 +199,12 @@ class _Harness {
 
   Iterable<String> get coldLines =>
       logs.notes.where((n) => n.startsWith('cold-start:'));
+
+  /// Without it nothing is asked of iOS (take_back_test.dart).
+  void radioOn(FakeAsync async) {
+    ble.emitAdapter(BluetoothAdapterState.on);
+    async.flushMicrotasks();
+  }
 
   /// The one production path that arms: a healthy link that dropped, on iOS.
   /// `Platform.isIOS` is false on every test host, so `armAutoConnect()` stands
@@ -717,6 +726,7 @@ void main() {
       // and it must not touch the attempt in progress.
       fakeAsync((async) {
         final h = _Harness();
+        h.radioOn(async);
         h.conn.restoreArm(_armedAgo(const Duration(seconds: 300)));
         unawaited(h.conn.connect('AA'));
         async.flushMicrotasks();
@@ -746,8 +756,7 @@ void main() {
   // that seam: that a surviving row causes us to re-register the pending
   // connect, that the re-registration is the `autoConnect` form, that it is not
   // a fresh 180 s promise, and that it does not fire when there is no row.
-  // Whether a second `connect()` on an already-restored peripheral is idempotent
-  // is design 0060 Q2 and needs a device (Phase 3 R1).
+  // When it is asked, who answers and when it is given up: take_back_test.dart.
   // -------------------------------------------------------------------------
   group('adoption (§3.7 #1) — a restored link needs a subscriber', () {
     Iterable<String> restoreLines(_Harness h) =>
@@ -762,6 +771,7 @@ void main() {
       // no telemetry. Re-issuing our own connect is what builds that subscriber.
       fakeAsync((async) {
         final h = _Harness();
+        h.radioOn(async);
         h.conn.restoreArm(_armedAgo(const Duration(seconds: 300)));
         async.flushMicrotasks();
 
@@ -784,11 +794,15 @@ void main() {
       // Ruling (a) of 2026-08-13 in its sharpest form. The 180 s deadline
       // belongs to a promise made by a process that no longer exists; minting a
       // new one here would put a second instrument on the same link and would
-      // give up on a restoration that is still perfectly likely to land.
+      // give up on a restoration that is still perfectly likely to land. Off
+      // screen: with the app open the wait has an end of its own, 10 s.
       fakeAsync((async) {
         final h = _Harness();
+        h.radioOn(async);
+        h.conn.noteLaunchLifecycle('inactive');
         h.conn.restoreArm(_armedAgo(const Duration(seconds: 300)));
         async.flushMicrotasks();
+        expect(h.ble.autoConnectCalls, 1);
 
         // Far past the watchdog, and past the reconciliation window with it.
         async.elapse(ConnectionController.autoConnectWatchdog * 2);
@@ -838,6 +852,7 @@ void main() {
       fakeAsync((async) {
         final h = _Harness();
         h.ble.failConnect = true;
+        h.radioOn(async);
         h.conn.restoreArm(_armedAgo(const Duration(seconds: 300)));
         async.flushMicrotasks();
 

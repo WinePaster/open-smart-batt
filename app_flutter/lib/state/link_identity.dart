@@ -176,8 +176,9 @@ class LinkIdentity {
   /// * `_desiredDeviceId` is written synchronously by [connect] before it
   ///   awaits anything, so throughout the whole teardown window it already
   ///   names B — which is exactly the interval that needs an answer. It is also
-  ///   the id [_adoptRestoredArm] sets when iOS hands a restored link back, so
-  ///   the cold-start path is covered rather than left fail-open.
+  ///   the id a take-back sets when iOS hands a restored link back
+  ///   ([ConnectionController.takingBackId]), so the cold-start path is covered
+  ///   rather than left fail-open.
   /// * `_ble.connectedDeviceId` would REPRODUCE the bug rather than catch it.
   ///   It reads `_current?.device?.remoteId`, and `BleService.connect` awaits
   ///   the platform disconnect of the previous link BEFORE it re-points

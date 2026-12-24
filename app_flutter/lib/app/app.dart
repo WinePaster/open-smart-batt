@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:open_smart_batt/l10n/app_localizations.dart';
@@ -73,6 +74,12 @@ class _OpenSmartBattAppState extends State<OpenSmartBattApp>
       setAppResumed: widget.services.gforce.setAppResumed,
     );
     WidgetsBinding.instance.addObserver(this);
+    // The observer hears changes only, and iOS can start the app in the
+    // background to hand a link back (design 0060). Say where it started.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      widget.services.connection
+          .noteLaunchLifecycle(WidgetsBinding.instance.lifecycleState?.name);
+    }
     // design 0105 P1: fold the stored 「允許橫式畫面」 into the orientation
     // policy now, and again whenever it is written. `AppServices.create` has
     // already awaited `settings.load()`, so this is the real value.

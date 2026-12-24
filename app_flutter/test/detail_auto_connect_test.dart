@@ -135,6 +135,12 @@ class _CountingConn extends ConnectionController {
   @override
   bool get isBusy => busy;
 
+  /// The unit iOS is being asked to give back (design 0060).
+  String? takingBack;
+
+  @override
+  String? get takingBackId => takingBack;
+
   @override
   bool get isRetrying => retrying;
 
@@ -307,6 +313,27 @@ void main() {
     await boot(tester, configure: (c) => c.busy = true);
     expect(conn.connectToSavedCalls, 0);
   });
+
+  for (final awaited in ['DEV-B', 'DEV-A']) {
+    testWidgets('A3b: waiting for iOS to give $awaited back is not in flight', (
+      tester,
+    ) async {
+      await boot(
+        tester,
+        configure: (c) => c
+          ..busy = true
+          ..takingBack = awaited,
+      );
+      expect(
+        conn.connectToSavedCalls,
+        1,
+        reason:
+            'nobody asked for that wait and the unit may not be there; the '
+            'user has just opened DEV-A',
+      );
+      expect(conn.lastTargetId, 'DEV-A');
+    });
+  }
 
   testWidgets('A4: never on top of a failure the user is reading', (
     tester,

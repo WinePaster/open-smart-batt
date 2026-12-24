@@ -47,6 +47,21 @@ class BackgroundWindowTracker {
   /// pairing can be asserted directly rather than inferred from output.
   bool get inBackground => _enteredAt != null;
 
+  /// The state the app was already in when its lifecycle observer was
+  /// registered, or null when the platform has not said.
+  ///
+  /// Anything but `resumed` opens the window, `inactive` included. The reason
+  /// it is not an edge below is that the app has been on screen; here it has
+  /// not been, and `inactive` is what iOS reports for a launch it made in the
+  /// background until somebody opens the app. An ordinary launch caught before
+  /// its first `resumed` closes the window again a moment later.
+  String? onLaunch(String? state,
+      {required String link, required DateTime now}) {
+    if (state == null || state == 'resumed' || _enteredAt != null) return null;
+    _enteredAt = now;
+    return 'bg-window: enter link=$link launch=$state';
+  }
+
   /// Feed one lifecycle transition ([state] is `AppLifecycleState.name`).
   /// Returns the diagnostic line to log, or null when this transition is not
   /// an edge — repeated non-foreground states (`hidden` then `paused` arrive

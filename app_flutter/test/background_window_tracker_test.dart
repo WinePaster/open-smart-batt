@@ -95,6 +95,50 @@ void main() {
         'bg-window: exit away=8000ms link=none');
   });
 
+  group('where a launch starts (design 0060)', () {
+    test('on screen, or not said: no window', () {
+      for (final state in ['resumed', null]) {
+        final tracker = BackgroundWindowTracker();
+        expect(tracker.onLaunch(state, link: 'none', now: t0), isNull);
+        expect(tracker.inBackground, isFalse, reason: '$state');
+      }
+    });
+
+    test('anywhere else: a window, open until `resumed`', () {
+      // `inactive` too, which is no edge once the app has been on screen: it
+      // is all iOS says about a launch it made in the background.
+      for (final state in ['inactive', 'hidden', 'paused', 'detached']) {
+        final tracker = BackgroundWindowTracker();
+        expect(tracker.onLaunch(state, link: 'none', now: t0),
+            'bg-window: enter link=none launch=$state');
+        expect(tracker.inBackground, isTrue);
+        expect(
+            tracker.onLifecycle('paused',
+                link: 'ready', now: t0.add(const Duration(seconds: 1))),
+            isNull,
+            reason: 'it is open already');
+        expect(
+            tracker.onLifecycle('resumed',
+                link: 'ready', now: t0.add(const Duration(seconds: 9))),
+            'bg-window: exit away=9000ms link=ready');
+        expect(tracker.inBackground, isFalse);
+      }
+    });
+
+    test('is asked once: it does not move a window that is open', () {
+      final tracker = BackgroundWindowTracker();
+      tracker.onLifecycle('paused', link: 'none', now: t0);
+      expect(
+          tracker.onLaunch('inactive',
+              link: 'none', now: t0.add(const Duration(seconds: 5))),
+          isNull);
+      expect(
+          tracker.onLifecycle('resumed',
+              link: 'none', now: t0.add(const Duration(seconds: 6))),
+          'bg-window: exit away=6000ms link=none');
+    });
+  });
+
   group('linkToken', () {
     test('maps the five link states onto the three-token vocabulary', () {
       expect(BackgroundWindowTracker.linkToken(BleLinkState.ready), 'ready');

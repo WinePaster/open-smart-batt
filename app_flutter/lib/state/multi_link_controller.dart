@@ -209,6 +209,10 @@ class MultiLinkController extends ChangeNotifier {
   /// [_released] — otherwise picking that group again could never reconnect it.
   String? _vehicleDropped;
 
+  /// The primary was a unit this launch was taking back from iOS, and the wait
+  /// for it has ended ([_trackPrimary]). Spent by [_onPrimaryChanged].
+  bool _takeBackEnded = false;
+
   /// When the personal group last asked the primary to connect a power bank.
   DateTime? _personalAttemptAt;
 
@@ -255,6 +259,12 @@ class MultiLinkController extends ChangeNotifier {
   /// [_autoAllowed] is false — each may be adopted ONCE, within
   /// [presenceWindow] of the pick. See [_autoAllowed].
   final Map<String, DateTime> _grantedAt = <String, DateTime>{};
+
+  /// The unit this launch was still taking back from iOS when the user opened
+  /// another one (design 0060): it was the primary, but nothing has heard it.
+  /// Taken as in range it got a secondary link at once, and that connect held
+  /// the plugin's one lock for 8 s while the unit the user had opened waited.
+  String? _unheardAtHandoff;
 
   /// The unit the primary link is being handed to, from [beforePrimaryConnect]
   /// until the primary actually names it. Never a candidate in that window.
@@ -489,6 +499,9 @@ class MultiLinkController extends ChangeNotifier {
     _wasActive = _active;
     _wasPersonal = _personalMode;
     _wasInBackground = _conn.inBackground;
+    // The unit iOS is being asked for (design 0060) is the primary's target
+    // before anything has notified.
+    _trackPrimary();
     _loaded = true;
     if (_active) {
       _start();
@@ -555,6 +568,7 @@ class MultiLinkController extends ChangeNotifier {
     // — and a connected unit does not advertise, so no scan would say so.
     final cur = _conn.connectedDeviceId;
     if (cur != null && _conn.isOnline) _seenAt[cur] = _now();
+    _unheardAtHandoff = _conn.takingBackId;
     _stoppedByUser = false;
     _leftOut.remove(deviceId);
     _released.remove(deviceId);
@@ -718,6 +732,14 @@ class MultiLinkController extends ChangeNotifier {
         _conn.connectedDeviceId == null) {
       _armSimpleLaunch('resume');
     }
+    if (_takeBackEnded) {
+      _takeBackEnded = false;
+      // While it was waiting it was the primary, so the launch's own look
+      // ended as `primary-up` without looking.
+      if (_loaded && !_personalMode && _conn.connectedDeviceId == null) {
+        _armSimpleLaunch('take-back');
+      }
+    }
     if (_launchPending) simpleLaunchTick();
     final scanReady = _conn.isAdapterOn && !_conn.inBackground;
     final scanReadyEdge = scanReady && !_scanReady;
@@ -758,12 +780,18 @@ class MultiLinkController extends ChangeNotifier {
       // …unless WE let it go for a vehicle switch (design 0106 §4.1).
       if (gone == _vehicleDropped) {
         _vehicleDropped = null;
+      } else if (gone == _conn.takeBackGivenUpId) {
+        // …or this launch was taking it back from iOS and stopped waiting
+        // (design 0060). Nobody let it go.
+        _takeBackEnded = true;
       } else {
         _released.add(gone);
       }
     }
     // A → B: A was the live primary until just now.
-    if (gone != null && p != null) _seenAt[gone] = _now();
+    if (gone != null && p != null && gone != _unheardAtHandoff) {
+      _seenAt[gone] = _now();
+    }
     // design 0106 PQ2: a power bank on the primary becomes the personal
     // group's default (ignored unless it is a member).
     if (p != null && classFor(p) == ProductClass.powerBank) {
