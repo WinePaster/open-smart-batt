@@ -385,7 +385,7 @@ class _VehicleDiscoveryHintState extends State<VehicleDiscoveryHint> {
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: context.accent.accentSecondary),
+                            color: context.textColors.accentSecondary),
                       ),
                     ),
                   ),
@@ -455,7 +455,9 @@ class VehicleOutlineButton extends StatelessWidget {
     final off = onTap == null;
     final fg = off
         ? c.muted
-        : (danger ? AppSemantics.danger : context.accent.accent);
+        : (danger
+            ? context.textColors.danger
+            : context.textColors.accent);
     final frame = off || danger ? c.line2 : context.accent.accent;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -591,7 +593,7 @@ class _VehiclePickerSheet extends StatelessWidget {
                             fontSize: 14,
                             fontWeight:
                                 on ? FontWeight.w700 : FontWeight.w400,
-                            color: on ? context.accent.accent : c.text,
+                            color: on ? context.textColors.accent : c.text,
                           ),
                         ),
                       ),
@@ -630,7 +632,8 @@ class _VehiclePickerSheet extends StatelessWidget {
             required String label,
             IconData? icon,
             required VoidCallback? onTap}) {
-      final fg = onTap == null ? c.muted : context.accent.accentSecondary;
+      final fg =
+          onTap == null ? c.muted : context.textColors.accentSecondary;
       return
         InkWell(
           key: key,

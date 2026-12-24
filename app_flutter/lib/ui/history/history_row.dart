@@ -348,6 +348,7 @@ class _StatusTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    late final Color tone;
     late final Color fg;
     late final String label;
     // 🔴 Three row states, three fixed status colours (design 0064). `event`
@@ -356,21 +357,24 @@ class _StatusTag extends StatelessWidget {
     // name is what stops the next person taking this switch along with them.
     switch (status) {
       case HistoryRowStatus.normal:
-        fg = AppSemantics.good;
+        tone = AppSemantics.good;
+        fg = context.textColors.good;
         label = l10n.commonNormal;
       case HistoryRowStatus.warning:
-        fg = AppSemantics.warn;
+        tone = AppSemantics.warn;
+        fg = context.textColors.warn;
         label = l10n.commonWarning;
       case HistoryRowStatus.event:
-        fg = AppSemantics.event;
+        tone = AppSemantics.event;
+        fg = context.textColors.event;
         label = l10n.historyStatusEvent;
     }
     final tag = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: fg.withValues(alpha: 0.12),
+        color: tone.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: fg.withValues(alpha: 0.32)),
+        border: Border.all(color: tone.withValues(alpha: 0.32)),
       ),
       child: Text(
         label,

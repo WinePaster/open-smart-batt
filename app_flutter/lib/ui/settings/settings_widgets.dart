@@ -174,7 +174,10 @@ Future<bool> _confirm(
           onPressed: () => Navigator.of(ctx).pop(true),
           child: Text(
             confirmLabel ?? l10n.commonConfirm,
-            style: TextStyle(color: danger ? AppSemantics.danger : context.accent.accent),
+            style: TextStyle(
+                color: danger
+                    ? context.textColors.danger
+                    : context.textColors.accent),
           ),
         ),
       ],

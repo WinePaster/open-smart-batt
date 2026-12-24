@@ -393,6 +393,8 @@ class _HistoryTrendCardState extends State<HistoryTrendCard> {
                         : null,
                     vColor: context.accent.accent,
                     tColor: context.accent.accentSecondary,
+                    vText: context.textColors.accent,
+                    tText: context.textColors.accentSecondary,
                     grid: context.colors.line,
                     text: context.colors.muted,
                   ),

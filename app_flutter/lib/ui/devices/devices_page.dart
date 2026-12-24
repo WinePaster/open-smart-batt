@@ -609,7 +609,7 @@ class _DevicesPageState extends State<DevicesPage>
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.devicesRemove,
-                style: const TextStyle(color: AppSemantics.danger)),
+                style: TextStyle(color: context.textColors.danger)),
           ),
         ],
       ),
@@ -978,7 +978,8 @@ class _DevicesPageState extends State<DevicesPage>
                   : (hiddenCount > 0
                       ? l10n.devicesShowAllWithHidden(hiddenCount)
                       : l10n.devicesShowAll),
-              style: TextStyle(fontSize: 12, color: context.accent.accent),
+              style: TextStyle(
+                  fontSize: 12, color: context.textColors.accent),
             ),
           ),
         ),

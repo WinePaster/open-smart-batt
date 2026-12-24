@@ -116,10 +116,10 @@ class AlertEventBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.alertsBannerHeading,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppSemantics.danger,
+                    color: context.textColors.danger,
                   ),
                 ),
               ),
@@ -141,7 +141,7 @@ class AlertEventBanner extends StatelessWidget {
                   ),
                   child: Text(l10n.alertsBannerOpen,
                       style: TextStyle(
-                          fontSize: 11.5, color: context.accent.accent)),
+                          fontSize: 11.5, color: context.textColors.accent)),
                 ),
               // design 0086. 40x40 because that is this codebase's floor for an
               // icon target (FB-70 is the entry that cost a user over a 14x14
@@ -237,7 +237,7 @@ class AlertEventBanner extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: AppSemantics.danger),
+                      color: context.textColors.danger),
                 ),
               ],
               const SizedBox(width: 6),

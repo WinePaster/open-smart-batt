@@ -36,6 +36,7 @@ class PvltGauge extends StatelessWidget {
     required this.subText,
     this.subIcon,
     this.subColor,
+    this.subTextColor,
     this.unit = 'V',
     this.fractionDigits = 2,
     this.size = 206,
@@ -71,6 +72,7 @@ class PvltGauge extends StatelessWidget {
     required String? subText,
     IconData? subIcon,
     Color? subColor,
+    Color? subTextColor,
     double size = 206,
   }) =>
       PvltGauge(
@@ -81,6 +83,7 @@ class PvltGauge extends StatelessWidget {
         subText: subText,
         subIcon: subIcon,
         subColor: subColor,
+        subTextColor: subTextColor,
         unit: '%',
         fractionDigits: 0,
         size: size,
@@ -107,9 +110,10 @@ class PvltGauge extends StatelessWidget {
   /// not the glanceability, which is the whole point of a dial.
   final IconData? subIcon;
 
-  /// Colour for [subIcon] and [subText]. Null keeps the muted default, which is
-  /// what every non-directional sub-line (SOH, health) still wants.
+  /// Colours for [subIcon] and [subText]. Null keeps the theme's secondary
+  /// colour, which is what every non-directional sub-line (SOH, health) wants.
   final Color? subColor;
+  final Color? subTextColor;
 
   /// Unit suffix rendered beside the value ("V" or "%").
   final String unit;
@@ -162,6 +166,7 @@ class PvltGauge extends StatelessWidget {
             subText: subText,
             subIcon: subIcon,
             subColor: subColor,
+            subTextColor: subTextColor,
             maxWidth: size * 0.66,
           ),
         ],
@@ -193,6 +198,7 @@ class PvltNumeric extends StatelessWidget {
     required this.subText,
     this.subIcon,
     this.subColor,
+    this.subTextColor,
     this.unit = 'V',
     this.fractionDigits = 2,
   });
@@ -221,6 +227,7 @@ class PvltNumeric extends StatelessWidget {
     required String? subText,
     IconData? subIcon,
     Color? subColor,
+    Color? subTextColor,
   }) =>
       PvltNumeric(
         key: key,
@@ -229,6 +236,7 @@ class PvltNumeric extends StatelessWidget {
         subText: subText,
         subIcon: subIcon,
         subColor: subColor,
+        subTextColor: subTextColor,
         unit: '%',
         fractionDigits: 0,
       );
@@ -238,6 +246,7 @@ class PvltNumeric extends StatelessWidget {
   final String? subText;
   final IconData? subIcon;
   final Color? subColor;
+  final Color? subTextColor;
   final String unit;
   final int fractionDigits;
 
@@ -250,6 +259,7 @@ class PvltNumeric extends StatelessWidget {
         subText: subText,
         subIcon: subIcon,
         subColor: subColor,
+        subTextColor: subTextColor,
         // No ring to stay inside, so no cap — and left-aligned, because a
         // centred short stack in a full-width card reads as a dial that failed
         // to draw.
@@ -273,6 +283,7 @@ class GaugeReadoutStack extends StatelessWidget {
     required this.subText,
     required this.subIcon,
     required this.subColor,
+    required this.subTextColor,
     required this.maxWidth,
     this.alignment = CrossAxisAlignment.center,
     this.textAlign = TextAlign.center,
@@ -285,6 +296,7 @@ class GaugeReadoutStack extends StatelessWidget {
   final String? subText;
   final IconData? subIcon;
   final Color? subColor;
+  final Color? subTextColor;
 
   /// Inner-ring width the centre stack must stay within (so the value never
   /// collides with the tick ring at large dial sizes / high text scale). Null
@@ -325,9 +337,9 @@ class GaugeReadoutStack extends StatelessWidget {
                     // 0064 Q2 keeps it fixed: theming it would flatten the
                     // value-vs-unit hierarchy, and the glyph is far too small
                     // for anyone to read a theme change out of it anyway.
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
-                      color: AppSemantics.warn,
+                      color: context.textColors.warn,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -372,7 +384,8 @@ class GaugeReadoutStack extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       letterSpacing: 1,
-                      color: subColor ?? context.accent.accentSecondary,
+                      color: subTextColor ??
+                          context.textColors.accentSecondary,
                     ),
                   ),
                 ),

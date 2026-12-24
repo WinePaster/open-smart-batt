@@ -160,7 +160,10 @@ class ReadoutHero extends StatelessWidget {
         ),
         if (hero.badge != null) ...[
           const SizedBox(height: 6),
-          ReadoutBadgePill(text: hero.badge!, accent: hero.badgeColor),
+          ReadoutBadgePill(
+              text: hero.badge!,
+              accent: hero.badgeColor,
+              textColor: hero.badgeTextColor),
         ],
         if (rest.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -240,7 +243,10 @@ class _RestItem extends StatelessWidget {
         // Never dropped — see [ReadoutBadgePill].
         if (item.badge != null) ...[
           const SizedBox(width: 5),
-          ReadoutBadgePill(text: item.badge!, accent: item.badgeColor),
+          ReadoutBadgePill(
+              text: item.badge!,
+              accent: item.badgeColor,
+              textColor: item.badgeTextColor),
         ],
       ],
     );

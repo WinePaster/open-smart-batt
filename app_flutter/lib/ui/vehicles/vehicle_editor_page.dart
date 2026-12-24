@@ -118,7 +118,7 @@ class _VehicleEditorPageState extends State<VehicleEditorPage> {
               key: const ValueKey('vehicle-delete-confirm'),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: Text(l10n.vehicleEditorDeleteAction,
-                  style: const TextStyle(color: AppSemantics.danger))),
+                  style: TextStyle(color: context.textColors.danger))),
         ],
       ),
     );
@@ -182,7 +182,7 @@ class _VehicleEditorPageState extends State<VehicleEditorPage> {
             child: Text(l10n.vehicleEditorDone,
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: _saving ? c.muted : context.accent.accent)),
+                    color: _saving ? c.muted : context.textColors.accent)),
           ),
           const SizedBox(width: 6),
         ],

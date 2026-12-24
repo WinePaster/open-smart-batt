@@ -39,7 +39,7 @@ class _SubTabs extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return TabBar(
       controller: controller,
-      labelColor: context.accent.accent,
+      labelColor: context.textColors.accent,
       unselectedLabelColor: context.colors.muted,
       indicatorColor: context.accent.accent,
       indicatorSize: TabBarIndicatorSize.tab,
@@ -166,13 +166,13 @@ class _Header extends StatelessWidget {
                     )
                   else
                     Icon(Icons.power_settings_new,
-                        size: 13, color: context.accent.accent),
+                        size: 13, color: context.textColors.accent),
                   const SizedBox(width: 6),
                   Text(
                     scanning ? l10n.devicesScanning : l10n.devicesRescan,
                     style: TextStyle(
                       fontSize: 11,
-                      color: context.accent.accent,
+                      color: context.textColors.accent,
                     ),
                   ),
                 ],
@@ -538,13 +538,14 @@ class _RowAction extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  /// Draws in [AppSemantics.danger]. Set on removal — the word alone is not much
+  /// Draws in the danger colour. Set on removal — the word alone is not much
   /// of a warning next to a button that only renames something.
   final bool danger;
 
   @override
   Widget build(BuildContext context) {
-    final color = danger ? AppSemantics.danger : context.colors.muted;
+    final color =
+        danger ? context.textColors.danger : context.colors.muted;
     return Tooltip(
       message: label,
       child: InkWell(
@@ -629,6 +630,16 @@ class _StatusBadge extends StatelessWidget {
       ConnectionBadge.failed => AppSemantics.danger,
       ConnectionBadge.offline => context.colors.muted,
     };
+    // The word is text, so it takes the text version of the same status
+    // (design 0117); dot, wash, frame and chevron keep [color].
+    final textColor = switch (badge) {
+      ConnectionBadge.connected => context.textColors.good,
+      ConnectionBadge.connecting ||
+      ConnectionBadge.notAnswering =>
+        context.textColors.warn,
+      ConnectionBadge.failed => context.textColors.danger,
+      ConnectionBadge.offline => context.colors.muted,
+    };
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
@@ -667,7 +678,7 @@ class _StatusBadge extends StatelessWidget {
                   fontSize: 9.5,
                   letterSpacing: 0.8,
                   fontWeight: FontWeight.w700,
-                  color: color,
+                  color: textColor,
                 ),
               ),
             ),
@@ -736,11 +747,11 @@ class _ConnectButton extends StatelessWidget {
           ),
           child: Text(
             l10n.devicesDisconnect,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
-              color: AppSemantics.danger,
+              color: context.textColors.danger,
             ),
           ),
         ),
@@ -829,8 +840,10 @@ class _AdapterOffNote extends StatelessWidget {
               unauthorized
                   ? l10n.devicesConnectFailedBluetoothUnauthorized
                   : l10n.devicesAdapterOff,
-              style: const TextStyle(
-                  fontSize: 11, height: 1.5, color: AppSemantics.warn),
+              style: TextStyle(
+                  fontSize: 11,
+                  height: 1.5,
+                  color: context.textColors.warn),
             ),
           ),
           if (unauthorized && onOpenSettings != null) ...[
@@ -854,13 +867,13 @@ class _AdapterOffNote extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.settings,
-                        size: 13, color: AppSemantics.warn),
+                    Icon(Icons.settings,
+                        size: 13, color: context.textColors.warn),
                     const SizedBox(width: 6),
                     Text(
                       l10n.navSettings,
-                      style:
-                          const TextStyle(fontSize: 11, color: AppSemantics.warn),
+                      style: TextStyle(
+                          fontSize: 11, color: context.textColors.warn),
                     ),
                   ],
                 ),

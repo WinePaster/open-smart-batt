@@ -189,7 +189,9 @@ class _DeviceScopeMenuItem extends StatelessWidget {
                         fontWeight: selected
                             ? FontWeight.w700
                             : FontWeight.w400,
-                        color: selected ? context.accent.accent : colors.text,
+                        color: selected
+                            ? context.textColors.accent
+                            : colors.text,
                       ),
                     ),
                   ),

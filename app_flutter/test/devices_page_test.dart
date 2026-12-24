@@ -1363,7 +1363,8 @@ void main() {
   group('T-new-6: every badge state is a door, not a dead end', () {
     late _StateConn conn;
 
-    Future<AppServices> pumpWithState(WidgetTester tester) async {
+    Future<AppServices> pumpWithState(WidgetTester tester,
+        {AccentTheme accent = AccentTheme.amber}) async {
       final s = await makeServices(tester);
       conn = _StateConn(ble, settings: s.settings);
       await tester.pumpWidget(
@@ -1381,7 +1382,7 @@ void main() {
             ChangeNotifierProvider<GpsSpeedController>.value(value: s.speed),
           ],
           child: MaterialApp(
-            theme: AppTheme.light(),
+            theme: AppTheme.light(accent: accent),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
@@ -1392,6 +1393,43 @@ void main() {
       await tester.pump();
       return s;
     }
+
+    // design 0117. In teal, where the status colours and the accent differ.
+    testWidgets('the badge word is the text colour, its dot and wash are not',
+        (tester) async {
+      final s = await pumpWithState(tester, accent: AccentTheme.teal);
+      addTearDown(() {
+        conn.dispose();
+        return teardown(tester, s);
+      });
+      final text = AppTextColors.light(AccentTheme.teal);
+      ble.connectedId = 'DEV-A';
+      for (final (state, error, word, raw, dark) in [
+        (BleLinkState.connecting, null, 'Connecting', AppSemantics.warn,
+            text.warn),
+        (BleLinkState.ready, null, 'Connected', AppSemantics.good, text.good),
+        (BleLinkState.disconnected, 'connect_failed', 'Connection failed',
+            AppSemantics.danger, text.danger),
+      ]) {
+        ble._linkOut.add(state);
+        if (error != null) conn.state(error: error);
+        await settle(tester);
+        final label = find.text(word);
+        expect(tester.widget<Text>(label).style?.color, dark, reason: word);
+        final row = find.ancestor(of: label, matching: find.byType(Row)).first;
+        final dot = tester
+            .widget<Container>(find
+                .descendant(of: row, matching: find.byType(Container))
+                .first)
+            .decoration! as BoxDecoration;
+        expect(dot.color, raw, reason: '$word: dot');
+        final chip = tester
+            .widget<Container>(
+                find.ancestor(of: row, matching: find.byType(Container)).first)
+            .decoration! as BoxDecoration;
+        expect(chip.color, raw.withValues(alpha: 0.09), reason: '$word: wash');
+      }
+    });
 
     /// badge word -> the FULL sentence its page must carry. The empty string is
     /// the connected case, whose "full report" is the dashboard itself.

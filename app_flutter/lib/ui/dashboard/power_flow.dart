@@ -180,6 +180,15 @@ Color powerFlowColor(BuildContext context, PowerFlow flow) => switch (flow) {
       PowerFlow.idle || PowerFlow.unknown => context.colors.muted,
     };
 
+/// [powerFlowColor] for the direction's WORD (design 0117). The arrow and any
+/// frame keep [powerFlowColor].
+Color powerFlowTextColor(BuildContext context, PowerFlow flow) =>
+    switch (flow) {
+      PowerFlow.charging => context.textColors.good,
+      PowerFlow.discharging => context.textColors.warn,
+      PowerFlow.idle || PowerFlow.unknown => context.colors.muted,
+    };
+
 /// The glyph a direction is drawn with, wherever it is drawn.
 ///
 /// Beside [powerFlowColor] for the same reason: the type chip, the SOC readout

@@ -71,6 +71,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     required this.accentSecondary,
     required this.onAccent,
     required this.accentMuted,
+    required this.accentTextLight,
+    required this.accentSecondaryTextLight,
   });
 
   /// Stable identifier — `'amber'`, `'azure'`, …
@@ -101,6 +103,15 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
   /// gradient, which loses its depth entirely if the two stops are equal.
   final Color accentMuted;
 
+  /// [accent] and [accentSecondary] darkened for TEXT on the light theme
+  /// (design 0117): the same hue, at least 4.5:1 on every background the app
+  /// puts them on. Read through `context.textColors`, never directly.
+  ///
+  /// Looked up, like the rest of the set: how they were chosen is in design
+  /// 0117 §3.2, and `text_colour_contrast_test.dart` holds the 4.5:1.
+  final Color accentTextLight;
+  final Color accentSecondaryTextLight;
+
   /// The default, and the only set that existed before design 0064.
   ///
   /// [accentMuted] is the historical `AppColors.amberDark` rather than a
@@ -112,6 +123,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFF46D4C8),
     onAccent: Color(0xFF1A1205),
     accentMuted: Color(0xFFC8861A),
+    accentTextLight: Color(0xFF8C6013),
+    accentSecondaryTextLight: Color(0xFF26746D),
   );
 
   /// Sky blue + gold. The accent that sits closest to `muted`'s hue family, so
@@ -122,6 +135,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFFE8A83C),
     onAccent: Color(0xFF05121A),
     accentMuted: Color(0xFF1289C4),
+    accentTextLight: Color(0xFF0F72A3),
+    accentSecondaryTextLight: Color(0xFF8B6524),
   );
 
   /// Violet + yellow-green.
@@ -131,6 +146,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFFA8C63C),
     onAccent: Color(0xFF0D051A),
     accentMuted: Color(0xFF7C56C2),
+    accentTextLight: Color(0xFF7D56C3),
+    accentSecondaryTextLight: Color(0xFF627323),
   );
 
   /// Pink + sky. The accent is held at hue 310° rather than a truer magenta:
@@ -143,6 +160,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFF3FBEE8),
     onAccent: Color(0xFF1A0516),
     accentMuted: Color(0xFFBA49A6),
+    accentTextLight: Color(0xFFAB4399),
+    accentSecondaryTextLight: Color(0xFF26748D),
   );
 
   /// Yellow-green + periwinkle. The secondary is held away from `muted`'s
@@ -153,6 +172,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFF9086F5),
     onAccent: Color(0xFF131A05),
     accentMuted: Color(0xFF729D22),
+    accentTextLight: Color(0xFF55751A),
+    accentSecondaryTextLight: Color(0xFF6760B0),
   );
 
   /// Teal + orchid.
@@ -168,6 +189,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     accentSecondary: Color(0xFFD06BE8),
     onAccent: Color(0xFF051A17),
     accentMuted: Color(0xFF129D8B),
+    accentTextLight: Color(0xFF0E796B),
+    accentSecondaryTextLight: Color(0xFF944DA5),
   );
 
   /// Every shipped set, in the order the swatches are drawn.
@@ -230,6 +253,8 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
     Color? accentSecondary,
     Color? onAccent,
     Color? accentMuted,
+    Color? accentTextLight,
+    Color? accentSecondaryTextLight,
   }) =>
       AccentTheme(
         id: id ?? this.id,
@@ -237,6 +262,9 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
         accentSecondary: accentSecondary ?? this.accentSecondary,
         onAccent: onAccent ?? this.onAccent,
         accentMuted: accentMuted ?? this.accentMuted,
+        accentTextLight: accentTextLight ?? this.accentTextLight,
+        accentSecondaryTextLight:
+            accentSecondaryTextLight ?? this.accentSecondaryTextLight,
       );
 
   @override
@@ -251,6 +279,9 @@ class AccentTheme extends ThemeExtension<AccentTheme> {
       accentSecondary: Color.lerp(accentSecondary, other.accentSecondary, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       accentMuted: Color.lerp(accentMuted, other.accentMuted, t)!,
+      accentTextLight: Color.lerp(accentTextLight, other.accentTextLight, t)!,
+      accentSecondaryTextLight: Color.lerp(
+          accentSecondaryTextLight, other.accentSecondaryTextLight, t)!,
     );
   }
 }

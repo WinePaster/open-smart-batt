@@ -292,7 +292,9 @@ class _PowerPathRowState extends State<PowerPathRow> {
       ..add(_flowIcon(flow, color))
       ..add(Text(word ?? '--',
           style: TextStyle(
-              fontSize: 13, fontWeight: FontWeight.w700, color: color)));
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: powerFlowTextColor(context, flow))));
 
     // ---- segment 3: readings, no separator — they belong to the word above --
     row
@@ -540,7 +542,7 @@ class _PowerPathRowState extends State<PowerPathRow> {
         l10n.powerPathPd,
         fill: context.accent.accentSecondary.withValues(alpha: 0.18),
         border: context.accent.accentSecondary,
-        textColor: context.accent.accentSecondary,
+        textColor: context.textColors.accentSecondary,
       );
 
   Widget _badge(BuildContext context, String label,

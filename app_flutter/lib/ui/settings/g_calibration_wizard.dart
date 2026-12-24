@@ -207,7 +207,7 @@ class _Step extends StatelessWidget {
             TextButton(
               onPressed: onAction,
               child: Text(actionLabel!,
-                  style: TextStyle(color: context.accent.accent)),
+                  style: TextStyle(color: context.textColors.accent)),
             ),
           ],
           const SizedBox(height: 4),
@@ -281,7 +281,7 @@ class _DoneStep extends StatelessWidget {
               TextButton(
                 onPressed: () => onSave(),
                 child: Text(l10n.gWizardSave,
-                    style: TextStyle(color: context.accent.accent)),
+                    style: TextStyle(color: context.textColors.accent)),
               ),
             ],
           ),

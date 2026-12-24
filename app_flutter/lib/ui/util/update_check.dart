@@ -96,7 +96,7 @@ Future<void> showPlayStoreMovedNotice(BuildContext context, String url) async {
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(true),
           child: Text(l10n.storeMovedOpenButton,
-              style: TextStyle(color: ctx.accent.accent)),
+              style: TextStyle(color: ctx.textColors.accent)),
         ),
       ],
     ),
@@ -194,7 +194,7 @@ Future<void> runUpdateCheck(BuildContext context, {required bool manual}) async 
                 mode: LaunchMode.externalApplication);
           },
           child: Text(l10n.updateDownloadButton,
-              style: TextStyle(color: context.accent.accent)),
+              style: TextStyle(color: context.textColors.accent)),
         ),
       ],
     ),

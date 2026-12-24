@@ -613,9 +613,12 @@ class HistoryTrendPainter extends CustomPainter {
     this.currentDirectionLabel,
     required this.vColor,
     required this.tColor,
+    Color? vText,
+    Color? tText,
     required this.grid,
     required this.text,
-  });
+  })  : vText = vText ?? vColor,
+        tText = tText ?? tColor;
 
   final List<HistoryBucket> buckets;
 
@@ -662,6 +665,11 @@ class HistoryTrendPainter extends CustomPainter {
   final String? currentDirectionLabel;
 
   final Color vColor, tColor, grid, text;
+
+  /// The numbers and the direction word that belong to [vColor]'s and
+  /// [tColor]'s series (design 0117). Lines, bands and markers keep the
+  /// originals, which is also what these default to.
+  final Color vText, tText;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -783,14 +791,14 @@ class HistoryTrendPainter extends CustomPainter {
       final y = top + plotH * (1 - f);
       canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
       tp((vlo + (vhi - vlo) * f).toStringAsFixed(1), left - 4, y - 6,
-          rightAlign: true, c: vColor);
+          rightAlign: true, c: vText);
       if (rightIsCurrent) {
         // One decimal, the precision the left axis gives current (design 0085).
         tp((tlo + (thi - tlo) * f).toStringAsFixed(1), size.width - right + 4,
-            y - 6, c: tColor);
+            y - 6, c: tText);
       } else if (showTemp) {
         tp((tlo + (thi - tlo) * f).toStringAsFixed(0), size.width - right + 4,
-            y - 6, c: tColor);
+            y - 6, c: tText);
       }
     }
 
@@ -824,7 +832,7 @@ class HistoryTrendPainter extends CustomPainter {
         final dy = (zy - 11).clamp(top, top + plotH - 11);
         if (rightIsCurrent) {
           // Beside the axis it describes (Q5), in that axis's colour.
-          tp(dir, size.width - right - 3, dy, rightAlign: true, c: zc);
+          tp(dir, size.width - right - 3, dy, rightAlign: true, c: tText);
         } else {
           tp(dir, left + 3, dy);
         }
@@ -1022,7 +1030,7 @@ class HistoryTrendPainter extends CustomPainter {
       canvas.drawCircle(Offset(lx, ly), 3, Paint()..color = vColor);
       tp(isCurrent ? '${a.toStringAsFixed(1)}A' : '${a.toStringAsFixed(2)}V',
           lx - 2, ly - 16,
-          rightAlign: true, c: vColor);
+          rightAlign: true, c: vText);
       break;
     }
   }
@@ -1035,6 +1043,12 @@ class HistoryTrendPainter extends CustomPainter {
       old.buckets.length != buckets.length ||
       old.hasTemp != hasTemp ||
       old.tempUnit != tempUnit ||
+      old.vColor != vColor ||
+      old.tColor != tColor ||
+      old.vText != vText ||
+      old.tText != tText ||
+      old.grid != grid ||
+      old.text != text ||
       (buckets.isNotEmpty &&
           old.buckets.isNotEmpty &&
           old.buckets.last.at != buckets.last.at ||

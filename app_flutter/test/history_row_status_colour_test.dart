@@ -101,6 +101,15 @@ void main() {
     return tester.widget<Visibility>(v.first).visible;
   }
 
+  /// The tag's own wash: the original status colour, whatever the text uses.
+  Color? wash(WidgetTester tester, String label) => (tester
+          .widget<Container>(find
+              .ancestor(of: find.text(label), matching: find.byType(Container))
+              .first)
+          .decoration! as BoxDecoration)
+      .color;
+  final text = AppTextColors.light(AccentTheme.amber);
+
   group('which rows carry a badge', () {
     testWidgets('normal is not painted', (tester) async {
       await pump(tester, HistoryRowStatus.normal);
@@ -113,15 +122,15 @@ void main() {
       expect(painted(tester, '警告'), isTrue,
           reason: 'FB-100 made the thresholds read-only — this is the only '
               'protection signal left on screen');
-      expect(tester.widget<Text>(find.text('警告')).style?.color,
-          AppSemantics.warn);
+      expect(tester.widget<Text>(find.text('警告')).style?.color, text.warn);
+      expect(wash(tester, '警告'), AppSemantics.warn.withValues(alpha: 0.12));
     });
 
     testWidgets('event is still painted, still cyan', (tester) async {
       await pump(tester, HistoryRowStatus.event);
       expect(painted(tester, '事件'), isTrue);
-      expect(tester.widget<Text>(find.text('事件')).style?.color,
-          AppSemantics.event);
+      expect(tester.widget<Text>(find.text('事件')).style?.color, text.event);
+      expect(wash(tester, '事件'), AppSemantics.event.withValues(alpha: 0.12));
     });
   });
 

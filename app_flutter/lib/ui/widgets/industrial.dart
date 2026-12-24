@@ -399,7 +399,7 @@ class SettingsRow extends StatelessWidget {
                         fontSize: 10.5,
                         height: 1.5,
                         color: subHighlight
-                            ? context.accent.accent
+                            ? context.textColors.accent
                             : context.colors.muted,
                       ),
                     ),
@@ -483,7 +483,7 @@ class SettingsLinkRow extends StatelessWidget {
                       label,
                       style: TextStyle(
                         fontSize: 13,
-                        color: context.accent.accentSecondary,
+                        color: context.textColors.accentSecondary,
                       ),
                     )
                   : Column(
@@ -493,7 +493,7 @@ class SettingsLinkRow extends StatelessWidget {
                           label,
                           style: TextStyle(
                             fontSize: 13,
-                            color: context.accent.accentSecondary,
+                            color: context.textColors.accentSecondary,
                           ),
                         ),
                         const SizedBox(height: 3),

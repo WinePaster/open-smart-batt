@@ -17,6 +17,7 @@ class Readout {
     this.unit,
     this.badge,
     this.badgeColor,
+    this.badgeTextColor,
   });
 
   final IconData icon;
@@ -43,8 +44,9 @@ class Readout {
   /// missing value.
   final String? badge;
 
-  /// Accent of [badge] (border + text). Falls back to the muted tone.
+  /// Frame and text of [badge]. Each falls back to the muted tone.
   final Color? badgeColor;
+  final Color? badgeTextColor;
 }
 
 /// One [_StatTile]'s own horizontal padding, on each side.
@@ -228,7 +230,10 @@ class _StatTile extends StatelessWidget {
           ),
           if (item.badge != null) ...[
             const SizedBox(height: 6),
-            ReadoutBadgePill(text: item.badge!, accent: item.badgeColor),
+            ReadoutBadgePill(
+                text: item.badge!,
+                accent: item.badgeColor,
+                textColor: item.badgeTextColor),
           ],
         ],
       ),
@@ -248,10 +253,12 @@ class _StatTile extends StatelessWidget {
 /// that dropped the pill would be a view that changed the MEANING of a number,
 /// which is the line S-R1 draws.
 class ReadoutBadgePill extends StatelessWidget {
-  const ReadoutBadgePill({super.key, required this.text, this.accent});
+  const ReadoutBadgePill(
+      {super.key, required this.text, this.accent, this.textColor});
 
   final String text;
   final Color? accent;
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +278,7 @@ class ReadoutBadgePill extends StatelessWidget {
             fontSize: 9,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.6,
-            color: tone,
+            color: textColor ?? colors.muted,
           ),
         ),
       ),

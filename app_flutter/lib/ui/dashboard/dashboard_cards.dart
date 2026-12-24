@@ -184,6 +184,9 @@ Widget? dashboardCardFor(
             subColor: flow == PowerFlow.unknown
                 ? null
                 : powerFlowColor(context, flow),
+            subTextColor: flow == PowerFlow.unknown
+                ? null
+                : powerFlowTextColor(context, flow),
           ),
         );
       }
@@ -204,6 +207,9 @@ Widget? dashboardCardFor(
                 subColor: flow == PowerFlow.unknown
                     ? null
                     : powerFlowColor(context, flow),
+                subTextColor: flow == PowerFlow.unknown
+                    ? null
+                    : powerFlowTextColor(context, flow),
                 size: s,
               ),
             );
@@ -407,6 +413,7 @@ Widget? dashboardCardFor(
                 PowerFlow.idle || PowerFlow.unknown => l10n.packDirectionIdle,
               },
               badgeColor: powerFlowColor(context, packFlow),
+              badgeTextColor: powerFlowTextColor(context, packFlow),
             ),
           if (modules.showsSohReadout && tele.sohBucket != null)
             Readout(

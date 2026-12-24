@@ -335,7 +335,7 @@ class HistoryCustomRangeLine extends StatelessWidget {
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w700,
-          color: context.accent.accent,
+          color: context.textColors.accent,
         ),
       ),
     );

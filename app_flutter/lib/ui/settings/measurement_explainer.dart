@@ -97,7 +97,7 @@ Future<void> _show(BuildContext context, String title, List<_Para> paras) {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: p.warn ? AppSemantics.warn : colors.text,
+                    color: p.warn ? context.textColors.warn : colors.text,
                   ),
                 ),
               ),

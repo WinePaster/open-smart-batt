@@ -444,7 +444,7 @@ class _Reading extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         letterSpacing: -1,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: held ? colors.muted : context.accent.accent,
+                        color: held ? colors.muted : context.textColors.accent,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -630,24 +630,30 @@ class _QualityPill extends StatelessWidget {
     // the accent — design 0064; this switch was missing from the design's
     // classification list and is why `accent_classification_test.dart` covers
     // it explicitly.
-    final (IconData icon, Color color, String label) = switch (quality) {
+    final text = context.textColors;
+    final (IconData icon, Color color, Color textColor, String label) =
+        switch (quality) {
       SpeedSignalQuality.good => (
           Icons.gps_fixed,
           AppSemantics.good,
+          text.good,
           l10n.speedQualityGood
         ),
       SpeedSignalQuality.fair => (
           Icons.gps_not_fixed,
           AppSemantics.event,
+          text.event,
           l10n.speedQualityFair
         ),
       SpeedSignalQuality.poor => (
           Icons.gps_not_fixed,
           AppSemantics.warn,
+          text.warn,
           l10n.speedQualityPoor
         ),
       SpeedSignalQuality.none => (
           Icons.gps_off,
+          colors.muted,
           colors.muted,
           l10n.speedQualityNone
         ),
@@ -659,7 +665,8 @@ class _QualityPill extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: TextStyle(fontSize: 10, letterSpacing: 0.5, color: color),
+          style:
+              TextStyle(fontSize: 10, letterSpacing: 0.5, color: textColor),
         ),
       ],
     );
@@ -696,11 +703,11 @@ class _HeldBadge extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 0.5,
                 fontWeight: FontWeight.w600,
-                color: AppSemantics.warn,
+                color: context.textColors.warn,
               ),
             ),
           ],

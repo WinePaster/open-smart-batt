@@ -631,7 +631,7 @@ class _RootShellState extends State<RootShell> {
                     letterSpacing: 1,
                     fontWeight: FontWeight.w600,
                     color: states.contains(WidgetState.selected)
-                        ? context.accent.accent
+                        ? context.textColors.accent
                         : context.colors.muted,
                   ),
                 ),
@@ -818,7 +818,7 @@ class _RootShellState extends State<RootShell> {
           fontSize: 10,
           letterSpacing: 1,
           fontWeight: FontWeight.w600,
-          color: accent,
+          color: context.textColors.accent,
         ),
         unselectedLabelTextStyle: TextStyle(
           fontSize: 10,

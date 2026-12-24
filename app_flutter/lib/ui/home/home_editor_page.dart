@@ -1283,7 +1283,7 @@ class _SourceChip extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: 10.5,
-        color: userSet ? context.accent.accent : colors.muted,
+        color: userSet ? context.textColors.accent : colors.muted,
       ),
     );
     final chip = Container(
@@ -1545,7 +1545,7 @@ class _StyleThumb extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? context.accent.accent : colors.text,
+                color: selected ? context.textColors.accent : colors.text,
               ),
             ),
           ],

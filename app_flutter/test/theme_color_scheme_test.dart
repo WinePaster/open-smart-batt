@@ -72,6 +72,7 @@ void main() {
         final theme = build(accent: AccentTheme.violet);
         expect(theme.extension<AccentTheme>(), AccentTheme.violet);
         expect(theme.extension<AppPalette>(), isNotNull);
+        expect(theme.extension<AppTextColors>(), isNotNull);
       });
     }
   });

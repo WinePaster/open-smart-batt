@@ -583,13 +583,13 @@ class _LiveDot extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 4),
-      const Text(
+      Text(
         'LIVE',
         style: TextStyle(
           fontSize: 9,
           letterSpacing: 1,
           fontWeight: FontWeight.w700,
-          color: AppSemantics.good,
+          color: context.textColors.good,
         ),
       ),
     ],
@@ -784,7 +784,9 @@ class _BigValue extends StatelessWidget {
                 // as the gauge's own unit in `pvlt_gauge.dart`.
                 style: TextStyle(
                   fontSize: 13,
-                  color: muted ? context.colors.muted : AppSemantics.warn,
+                  color: muted
+                      ? context.colors.muted
+                      : context.textColors.warn,
                 ),
               ),
             ],

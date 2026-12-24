@@ -130,8 +130,10 @@ void _showAbout(BuildContext context) {
                   Expanded(
                     child: Text(
                       l10n.settingsAboutDialogWarning,
-                      style: const TextStyle(
-                          fontSize: 11, height: 1.5, color: AppSemantics.warn),
+                      style: TextStyle(
+                          fontSize: 11,
+                          height: 1.5,
+                          color: context.textColors.warn),
                     ),
                   ),
                 ],
@@ -143,7 +145,8 @@ void _showAbout(BuildContext context) {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: Text(l10n.commonClose, style: TextStyle(color: context.accent.accent)),
+          child: Text(l10n.commonClose,
+              style: TextStyle(color: context.textColors.accent)),
         ),
       ],
     ),

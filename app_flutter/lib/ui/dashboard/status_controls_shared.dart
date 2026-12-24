@@ -1289,7 +1289,7 @@ Future<void> _cutOff(BuildContext context, TelemetryController tele,
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(
             l10n.cutOffDialogConfirm,
-            style: const TextStyle(color: AppSemantics.danger),
+            style: TextStyle(color: context.textColors.danger),
           ),
         ),
       ],
@@ -1371,7 +1371,7 @@ Future<void> _antiTheft(BuildContext context, TelemetryController tele,
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(
             l10n.lockDialogConfirm,
-            style: const TextStyle(color: AppSemantics.danger),
+            style: TextStyle(color: context.textColors.danger),
           ),
         ),
       ],
@@ -1479,6 +1479,14 @@ class StatusBadge extends StatelessWidget {
       ControlTone.locked => AppSemantics.danger,
       ControlTone.neutral => colors.muted,
     };
+    // The value is text, so it takes the text version of the same three
+    // (design 0117); frame and icon keep [accent].
+    final valueColor = switch (tone) {
+      ControlTone.good => context.textColors.good,
+      ControlTone.warn => context.textColors.warn,
+      ControlTone.locked => context.textColors.danger,
+      ControlTone.neutral => colors.text,
+    };
     final borderColor = tone == ControlTone.neutral ? colors.line : accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
@@ -1506,7 +1514,7 @@ class StatusBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: tone == ControlTone.neutral ? colors.text : accent,
+              color: valueColor,
             ),
           ),
         ],
@@ -1554,7 +1562,7 @@ class ControlButton extends StatelessWidget {
         border = context.colors.line;
       case ControlButtonVariant.warn:
         bg = Colors.transparent;
-        fg = AppSemantics.danger;
+        fg = context.textColors.danger;
         border = AppSemantics.danger;
     }
     return Opacity(
@@ -1632,10 +1640,10 @@ class AdvisoryNote extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
               height: 1.6,
-              color: AppSemantics.warn,
+              color: context.textColors.warn,
             ),
           ),
         ),

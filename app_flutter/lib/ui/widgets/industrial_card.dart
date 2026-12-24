@@ -287,7 +287,7 @@ class CardHeading extends StatelessWidget {
             style: device == null
                 ? AppTextStyles.cardHeading(context)
                 : AppTextStyles.cardHeading(context)
-                    .copyWith(color: context.accent.accent),
+                    .copyWith(color: context.textColors.accent),
           ),
         ),
         const SizedBox(width: 7),

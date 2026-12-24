@@ -274,7 +274,7 @@ class _GReadout extends StatelessWidget {
               height: 1.1,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
-              color: emphasised ? context.accent.accent : colors.text,
+              color: emphasised ? context.textColors.accent : colors.text,
             ),
           ),
         ),

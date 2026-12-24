@@ -174,7 +174,7 @@ class _StartupFailureScreenState extends State<_StartupFailureScreen> {
                   TextButton(
                     onPressed: _busy ? null : _reset,
                     style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
+                      foregroundColor: context.textColors.danger,
                     ),
                     child: Text(l10n.startupResetDb),
                   ),

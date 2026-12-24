@@ -13,7 +13,11 @@
 /// * **accent** — [AccentTheme] (`accent_theme.dart`), decided by the USER
 ///   since design 0064, read via `context.accent`.
 ///
-/// Both of the context-driven ones are [ThemeExtension]s on the same
+/// A colour of the last two kinds that draws TEXT is read from
+/// `context.textColors` instead ([AppTextColors], `text_colors.dart`): the same
+/// hue, dark enough to read on the light theme (design 0117).
+///
+/// All of the context-driven ones are [ThemeExtension]s on the same
 /// [ThemeData], so every widget — Material and custom-painted alike — follows
 /// the effective brightness AND the chosen accent from one lookup.
 ///
@@ -31,9 +35,11 @@ import '../models/app_settings.dart' show AppTextSize;
 
 import 'accent_theme.dart';
 import 'card_style.dart';
+import 'text_colors.dart';
 
 export 'accent_theme.dart';
 export 'card_style.dart';
+export 'text_colors.dart';
 
 /// The pre-design-0064 brand palette: the DEFAULT accent set, spelled out.
 ///
@@ -154,7 +160,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     line: Color(0xFFD4DAE3),
     line2: Color(0xFFC1C9D5),
     text: Color(0xFF11151B),
-    muted: Color(0xFF66707D),
+    muted: Color(0xFF656E7B),
   );
 
   @override
@@ -375,6 +381,9 @@ class AppTheme {
   /// them all spell that out would bury the handful of call sites that
   /// genuinely choose.
   static ThemeData _build(Brightness brightness, AppPalette p, AccentTheme a) {
+    final t = brightness == Brightness.dark
+        ? AppTextColors.dark(a)
+        : AppTextColors.light(a);
     final scheme = ColorScheme(
       brightness: brightness,
       primary: a.accent,
@@ -390,13 +399,17 @@ class AppTheme {
       onSurface: p.text,
       error: AppSemantics.danger,
       onError: brightness == Brightness.dark ? p.text : Colors.white,
+      // The label of a SnackBar's button. The bar is `onSurface`, i.e. near
+      // black on the light theme, where the fallback (`onPrimary`) is near
+      // black too: 1.01:1, an invisible button (design 0117 Q2).
+      inversePrimary: brightness == Brightness.dark ? null : a.accent,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      extensions: [p, a],
+      extensions: [p, a, t],
       scaffoldBackgroundColor: p.bg,
       canvasColor: p.bg,
       dividerColor: p.line,
@@ -432,6 +445,23 @@ class AppTheme {
             borderRadius: BorderRadius.circular(radiusMd),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      // Material writes a text button, a selected list tile, today's date and
+      // (below) a focused field's label in `primary`, the raw accent. They are
+      // text, so they take the text version (design 0117 §4.3).
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: t.accent),
+      ),
+      listTileTheme: ListTileThemeData(selectedColor: t.accent),
+      datePickerTheme: DatePickerThemeData(
+        // Null for the other states leaves Material's default there: "today"
+        // when it is also the selected day keeps `onPrimary` on the fill.
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ||
+                  s.contains(WidgetState.disabled)
+              ? null
+              : t.accent,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -473,6 +503,12 @@ class AppTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(color: a.accent),
+        ),
+        floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+          (s) => s.contains(WidgetState.focused) &&
+                  !s.contains(WidgetState.error)
+              ? TextStyle(color: t.accent)
+              : const TextStyle(),
         ),
       ),
       textTheme: TextTheme(

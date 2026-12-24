@@ -275,7 +275,7 @@ class _LiveTrendChartPageState extends State<LiveTrendChartPage> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.label(context).copyWith(
                     color: _frozen
-                        ? AppSemantics.warn
+                        ? context.textColors.warn
                         : context.colors.muted,
                   ),
                 ),

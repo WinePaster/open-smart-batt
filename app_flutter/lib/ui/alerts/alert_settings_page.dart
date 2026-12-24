@@ -272,32 +272,38 @@ class _EntryBadge extends StatelessWidget {
       now: DateTime.now(),
     );
 
-    final (label, color) = switch (state) {
+    // Frame colour and text colour (design 0117).
+    final text = context.textColors;
+    final muted = context.colors.muted;
+    final (label, color, textColor) = switch (state) {
       // Amber, not grey, and not red. Grey is what 「已關閉」 wears, and the
       // whole point of this state is that the user believes it is ON — that
       // difference has to be visible. Red would read as a fault report about
       // the battery, which is the one thing this badge is not about.
       AlertWatchState.notWatching =>
-        (l10n.alertsEntryBadgeNotWatching, AppSemantics.warn),
+        (l10n.alertsEntryBadgeNotWatching, AppSemantics.warn, text.warn),
       AlertWatchState.watching =>
-        (l10n.alertsEntryBadgeWatching, AppSemantics.good),
-      AlertWatchState.muted => (l10n.alertsEntryBadgeMuted, AppSemantics.warn),
+        (l10n.alertsEntryBadgeWatching, AppSemantics.good, text.good),
+      AlertWatchState.muted =>
+        (l10n.alertsEntryBadgeMuted, AppSemantics.warn, text.warn),
       // Its own word, not 「已關閉」: the two are fixed on different screens,
       // and one label for both would send the user to the wrong one.
       AlertWatchState.globallyDisabled =>
-        (l10n.alertsEntryBadgeGlobalOff, context.colors.muted),
+        (l10n.alertsEntryBadgeGlobalOff, muted, muted),
       AlertWatchState.deviceDisabled =>
-        (l10n.alertsEntryBadgeOff, context.colors.muted),
+        (l10n.alertsEntryBadgeOff, muted, muted),
     };
-    return _Pill(label: label, color: color);
+    return _Pill(label: label, color: color, textColor: textColor);
   }
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
+  const _Pill(
+      {required this.label, required this.color, required this.textColor});
 
   final String label;
   final Color color;
+  final Color textColor;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -312,7 +318,7 @@ class _Pill extends StatelessWidget {
             fontSize: 10,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.5,
-            color: color,
+            color: textColor,
           ),
         ),
       );
@@ -731,11 +737,11 @@ class _UnrecognisedBody extends StatelessWidget {
             children: [
               Text(
                 l10n.alertsUnrecognisedTitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   height: 1.7,
                   fontWeight: FontWeight.w700,
-                  color: AppSemantics.danger,
+                  color: context.textColors.danger,
                 ),
               ),
               const SizedBox(height: 10),

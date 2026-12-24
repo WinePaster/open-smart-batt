@@ -187,7 +187,7 @@ class ThanksListPage extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: context.accent.accent,
+                                color: context.textColors.accent,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures()
                                 ],

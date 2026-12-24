@@ -88,7 +88,7 @@ class _DisclaimerDialog extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 10,
                   letterSpacing: 3,
-                  color: context.accent.accent,
+                  color: context.textColors.accent,
                 ),
               ),
               const SizedBox(height: 16),
@@ -170,10 +170,10 @@ class _DoNotRelockWarning extends StatelessWidget {
           Expanded(
             child: Text(
               AppLocalizations.of(context).disclaimerDoNotRelock,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: AppSemantics.warn,
+                color: context.textColors.warn,
               ),
             ),
           ),

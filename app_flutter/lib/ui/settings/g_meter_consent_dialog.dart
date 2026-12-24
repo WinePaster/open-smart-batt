@@ -74,7 +74,7 @@ Future<bool> showGMeterConsentDialog(BuildContext context) async {
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.gConsentEnable,
-                style: TextStyle(color: context.accent.accent)),
+                style: TextStyle(color: context.textColors.accent)),
           ),
         ],
       );

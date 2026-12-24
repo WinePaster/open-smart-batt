@@ -276,7 +276,8 @@ class _ReleaseDialogState extends State<_ReleaseDialog> {
               if (_error != null) ...[
                 const SizedBox(height: 6),
                 Text(_error!,
-                    style: const TextStyle(fontSize: 11, color: AppSemantics.danger)),
+                    style: TextStyle(
+                        fontSize: 11, color: context.textColors.danger)),
               ],
               if (release) ...[
                 const SizedBox(height: 14),
@@ -334,10 +335,10 @@ class _WarnBox extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: AppSemantics.warn,
+                color: context.textColors.warn,
               ),
             ),
           ),

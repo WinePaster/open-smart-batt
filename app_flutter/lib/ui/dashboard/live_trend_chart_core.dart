@@ -37,6 +37,7 @@ class TrendTrack {
     required this.label,
     required this.unit,
     required this.color,
+    this.textColor,
     this.decimals = 0,
     this.spanZero = false,
     this.height = 74,
@@ -47,7 +48,12 @@ class TrendTrack {
   final TrendField field;
   final String label;
   final String unit;
+
+  /// The line, its fill and its marker.
   final Color color;
+
+  /// The latest value beside the label; null means [color] (design 0117).
+  final Color? textColor;
 
   /// Decimal places for the axis and the live value.
   final int decimals;
@@ -136,6 +142,7 @@ List<TrendTrack> chartTracksFor(
           label: l10n.powerBankTrackCurrent,
           unit: 'A',
           color: context.accent.accentSecondary,
+          textColor: context.textColors.accentSecondary,
           decimals: 2,
           spanZero: true,
           // 🔵 design 0056 §9 Q1 ① (ruled 2026-08-27). This track was the LAST
@@ -165,6 +172,7 @@ List<TrendTrack> chartTracksFor(
               : l10n.powerBankTrackOutput,
           unit: 'V',
           color: context.accent.accent,
+          textColor: context.textColors.accent,
           decimals: 2,
           minSpan: 0.5,
         ),
@@ -174,6 +182,7 @@ List<TrendTrack> chartTracksFor(
           label: l10n.powerBankTrackSoc,
           unit: '%',
           color: AppSemantics.good,
+          textColor: context.textColors.good,
           minSpan: 5,
         ),
     ];
@@ -189,6 +198,7 @@ List<TrendTrack> chartTracksFor(
         label: l10n.dashboardTrackCurrent,
         unit: 'A',
         color: context.accent.accentSecondary,
+        textColor: context.textColors.accentSecondary,
         // Signed, and the axis must cross zero (2026-08-03 ruling, design 0030
         // §3.2: `abs()` was explicitly rejected — flattening the track would
         // erase the reversal that makes a cranking load recognisable, which is
@@ -213,6 +223,7 @@ List<TrendTrack> chartTracksFor(
             : l10n.dashboardTrackPvlt,
         unit: 'V',
         color: context.accent.accent,
+        textColor: context.textColors.accent,
         decimals: 2,
         minSpan: 0.5,
       ),
@@ -223,6 +234,7 @@ List<TrendTrack> chartTracksFor(
         label: l10n.capacitorTrackSvlt,
         unit: 'V',
         color: context.accent.accentSecondary,
+        textColor: context.textColors.accentSecondary,
         decimals: 2,
         minSpan: 0.5,
       ),
@@ -232,6 +244,7 @@ List<TrendTrack> chartTracksFor(
         label: l10n.dashboardTrackTemperature,
         unit: '°C',
         color: AppSemantics.good,
+        textColor: context.textColors.good,
         minSpan: 4,
       ),
   ];
@@ -290,7 +303,8 @@ class TrendTrackHeader extends StatelessWidget {
                   : '${latest.toStringAsFixed(track.decimals)} ${track.unit}',
               maxLines: 1,
               softWrap: false,
-              style: AppTextStyles.mono(context).copyWith(color: track.color),
+              style: AppTextStyles.mono(context)
+                  .copyWith(color: track.textColor ?? track.color),
             ),
           ),
         ),
