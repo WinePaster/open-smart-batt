@@ -33,6 +33,8 @@ import 'package:open_smart_batt/ui/history/device_history_tab.dart';
 import 'package:open_smart_batt/ui/history/history_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/history_screen_pieces.dart';
+
 class _FakeBle extends BleService {
   final _telemetry = StreamController<TelemetrySample>.broadcast();
 
@@ -340,6 +342,11 @@ void main() {
         expect(src.contains('historyBoundsFor('), isTrue,
             reason: '$path must ask the kernel for both ends');
         expect(src.contains('HistoryRange.today)'), isFalse,
+            reason: '$path builds a preset cut-off by hand');
+      }
+      for (final path in kHistoryScreenPieces) {
+        expect(File(path).readAsStringSync().contains('HistoryRange.today)'),
+            isFalse,
             reason: '$path builds a preset cut-off by hand');
       }
     });

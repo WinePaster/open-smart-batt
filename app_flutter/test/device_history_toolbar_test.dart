@@ -37,6 +37,8 @@ import 'package:open_smart_batt/ui/history/custom_range_sheet.dart';
 import 'package:open_smart_batt/ui/history/history_screen.dart';
 import 'package:open_smart_batt/ui/widgets/industrial.dart';
 
+import 'support/history_screen_pieces.dart';
+
 void main() {
   /// The detail row's composition, rebuilt here because the real one lives in
   /// a private method. If its gaps change, this drifts — which is the same
@@ -349,6 +351,13 @@ void main() {
           reason:
               'the calendar button was removed 2026-08-24 — a surface '
               'still mounting it would be showing two entry points',
+        );
+      }
+      for (final path in kHistoryScreenPieces) {
+        expect(
+          File(path).readAsStringSync(),
+          isNot(contains('HistoryCustomRangeButton(')),
+          reason: '$path is part of the same surface',
         );
       }
     });

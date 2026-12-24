@@ -28,6 +28,7 @@ import 'package:provider/provider.dart';
 // Database waits use a barrier, not a clock (support/db_settle.dart;
 // root repo docs/knowledges/flutter-test-db-timing.md).
 import 'support/db_settle.dart';
+import 'support/history_screen_pieces.dart';
 
 import 'package:open_smart_batt/ble/ble.dart';
 import 'package:open_smart_batt/data/data.dart';
@@ -1333,6 +1334,13 @@ void main() {
                   'does `kHistoryRowCap` — two surfaces loading different '
                   'amounts of one unit is design 0065 §6 R5 in its purest '
                   'form. Add it to `loadHistorySlice` instead.');
+        }
+      }
+      for (final path in kHistoryScreenPieces) {
+        final src = File(path).readAsStringSync();
+        for (final q in ['historyStats(', 'historyBuckets(', 'historyListBuckets(']) {
+          expect(src.contains(q), isFalse,
+              reason: '$path is part of the same surface and calls `$q`');
         }
       }
     });
