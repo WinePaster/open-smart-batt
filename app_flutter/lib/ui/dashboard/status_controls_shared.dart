@@ -1617,25 +1617,33 @@ class ControlButton extends StatelessWidget {
 ///
 /// Pass the notes in display order; empty entries are omitted by the caller's
 /// own collection-`if`, and an empty list renders nothing at all.
-List<Widget> advisoryNotes(List<String> texts) => [
-      for (var i = 0; i < texts.length; i++) ...[
+List<Widget> advisoryNotes(List<AdvisoryNote> notes) => [
+      for (var i = 0; i < notes.length; i++) ...[
         SizedBox(height: i == 0 ? 11 : 7),
-        AdvisoryNote(text: texts[i]),
+        notes[i],
       ],
     ];
 
-/// Amber advisory note (mockup `.note`).
+/// A line under a card (mockup `.note`): amber ⚠ for a state the owner should
+/// know about, grey ⓘ ([AdvisoryNote.info]) for why a button is off.
+///
+/// 🔴 The two must not look alike (2026-12-24 review, UXV-04). "Running
+/// normally, nothing to restore" is on screen whenever all is well; drawn as a
+/// warning, it teaches the reader to skip the real ones.
 class AdvisoryNote extends StatelessWidget {
-  const AdvisoryNote({super.key, required this.text});
+  const AdvisoryNote({super.key, required this.text}) : isInfo = false;
+  const AdvisoryNote.info({super.key, required this.text}) : isInfo = true;
 
   final String text;
+  final bool isInfo;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.warning_amber_rounded, size: 14, color: AppSemantics.warn),
+        Icon(isInfo ? Icons.info_outline : Icons.warning_amber_rounded,
+            size: 14, color: isInfo ? context.colors.muted : AppSemantics.warn),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
@@ -1643,7 +1651,7 @@ class AdvisoryNote extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               height: 1.6,
-              color: context.textColors.warn,
+              color: isInfo ? context.colors.muted : context.textColors.warn,
             ),
           ),
         ),

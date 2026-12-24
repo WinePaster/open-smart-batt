@@ -185,16 +185,18 @@ class CapacitorControls extends StatelessWidget {
         // the permanent paragraph coming back.
         ...advisoryNotes([
           // What is happening and what to do about it, while the unit is busy.
-          if (selfChecking) l10n.statusAdvisoryCapacitorSelfCheck,
+          if (selfChecking)
+            AdvisoryNote(text: l10n.statusAdvisoryCapacitorSelfCheck),
           if (health == CapacitorHealth.selfCheckFailed)
-            l10n.statusAdvisoryCapacitorSelfCheckFailed,
+            AdvisoryNote(text: l10n.statusAdvisoryCapacitorSelfCheckFailed),
           // Tell the owner what to DO about an unrecognised status, instead of
           // showing them a hex byte they cannot act on.
           if (health == CapacitorHealth.unknown)
-            l10n.statusAdvisoryCapacitorUnknown,
+            AdvisoryNote(text: l10n.statusAdvisoryCapacitorUnknown),
           // Threshold breach is OUR computation, so it is an advisory line —
           // it must not masquerade as the device-reported status badge above.
-          if (thresholdBreach) l10n.statusAdvisoryThresholdBreach,
+          if (thresholdBreach)
+            AdvisoryNote(text: l10n.statusAdvisoryThresholdBreach),
         ]),
       ],
     );
@@ -443,26 +445,30 @@ class BatteryControls extends StatelessWidget {
           // a reason would just move that confusion one step earlier. Only
           // shown while online: offline, everything is disabled for one obvious
           // reason and repeating it per-button is noise.
-          if (online && !canRelease) l10n.releaseDisabledNote,
+          if (online && !canRelease)
+            AdvisoryNote.info(text: l10n.releaseDisabledNote),
           // Why 斷電 is grey, when it is offered at all. The mode reason wins:
           // it is the one the owner can act on (release first).
           if (online && !cutOffModeOk && (offerCutOff || offerLock))
-            offerCutOff && offerLock
-                ? l10n.cutOffLockDisabledNote
-                : offerCutOff
-                    ? l10n.cutOffDisabledNote
-                    : l10n.lockDisabledNote,
+            AdvisoryNote.info(
+                text: offerCutOff && offerLock
+                    ? l10n.cutOffLockDisabledNote
+                    : offerCutOff
+                        ? l10n.cutOffDisabledNote
+                        : l10n.lockDisabledNote),
           if (online && cutOffModeOk && !cutOffGenOk &&
               (offerCutOff || offerLock))
-            offerCutOff && offerLock
-                ? l10n.cutOffLockGenerationNote
-                : offerCutOff
-                    ? l10n.cutOffGenerationNote
-                    : l10n.lockGenerationNote,
+            AdvisoryNote.info(
+                text: offerCutOff && offerLock
+                    ? l10n.cutOffLockGenerationNote
+                    : offerCutOff
+                        ? l10n.cutOffGenerationNote
+                        : l10n.lockGenerationNote),
           // Same treatment as the other two bodies: OUR computation from the
           // device's own thresholds, so it is an advisory line and never a
           // device-reported status badge.
-          if (thresholdBreach) l10n.statusAdvisoryThresholdBreach,
+          if (thresholdBreach)
+            AdvisoryNote(text: l10n.statusAdvisoryThresholdBreach),
         ]),
       ],
     );
@@ -591,11 +597,13 @@ class PackControls extends StatelessWidget {
         // label picker in the chip. The picker itself is unchanged and still
         // the only place a class can be chosen.
         ...advisoryNotes([
-          if (hasCutOff && online && !canRelease) l10n.releaseDisabledNote,
+          if (hasCutOff && online && !canRelease)
+            AdvisoryNote.info(text: l10n.releaseDisabledNote),
           // Threshold breach is class-agnostic (it only needs 0x2B + a
           // reading), so it survives the badge removal above as an advisory
           // line.
-          if (thresholdBreach) l10n.statusAdvisoryThresholdBreach,
+          if (thresholdBreach)
+            AdvisoryNote(text: l10n.statusAdvisoryThresholdBreach),
         ]),
       ],
     );

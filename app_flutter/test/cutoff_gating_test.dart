@@ -276,6 +276,41 @@ void main() {
       expect(find.textContaining('nothing to restore'), findsOneWidget);
     });
 
+    testWidgets('normal: the explanation does not look like a warning, a real '
+        'breach still does', (tester) async {
+      // 2026-12-24 review, UXV-04: both were the amber ⚠, so a healthy pack
+      // showed one all the time.
+      final s = await makeServices(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await s.dispose();
+      });
+      bool isInfo(String text) => tester
+          .widget<AdvisoryNote>(find.ancestor(
+              of: find.textContaining(text),
+              matching: find.byType(AdvisoryNote)))
+          .isInfo;
+
+      await pumpUnder(tester, s, const BatteryControls());
+      await goOnline(tester, ReportedStatus.normal);
+      expect(isInfo('nothing to restore'), isTrue);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+
+      await tester.runAsync(() async {
+        fakeBle.emit(TelemetrySample(
+          timestamp: DateTime.now(),
+          mode: ReportedStatus.normal,
+          deviceType: kSmartBatteryDeviceType,
+          pvlt: 17,
+        ));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+      expect(isInfo('nothing to restore'), isTrue);
+      expect(isInfo('outside the warning range'), isFalse);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    });
+
     testWidgets('cut-off active: release offered', (tester) async {
       final s = await makeServices(tester);
       addTearDown(() async {

@@ -71,10 +71,18 @@ void main() {
       });
     }
 
-    testWidgets('advisory note', (tester) async {
-      await pump(tester, (_) => const AdvisoryNote(text: 'note'));
-      expect(drawn(tester, find.text('note')), _text.warn);
+    testWidgets('advisory note: a warning is amber, an explanation grey',
+        (tester) async {
+      await pump(
+          tester,
+          (_) => const Column(children: [
+                AdvisoryNote(text: 'warning'),
+                AdvisoryNote.info(text: 'why'),
+              ]));
+      expect(drawn(tester, find.text('warning')), _text.warn);
       expect(icon(tester, Icons.warning_amber_rounded), AppSemantics.warn);
+      expect(drawn(tester, find.text('why')), AppPalette.light.muted);
+      expect(icon(tester, Icons.info_outline), AppPalette.light.muted);
     });
 
     testWidgets('a button\'s icon shares its label\'s colour, its frame does '

@@ -317,6 +317,8 @@ void main() {
             find.text(
                 'The cut-off command can only be sent while the device reports it is running normally.'),
             findsOneWidget);
+        expect(find.byIcon(Icons.warning_amber_rounded), findsNothing,
+            reason: 'an explanation, not a warning (UXV-04)');
       });
     }
 
@@ -324,6 +326,8 @@ void main() {
       await online(tester, mode: ReportedStatus.normal, dealer: '01700102');
       expect(cutOffWidget(tester).onPressed, isNull);
       expect(find.textContaining('0168 or 0169'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing,
+          reason: 'an explanation, not a warning (UXV-04)');
     });
 
     test('generation gate: 0168/0169 only, nothing on a missing code', () {
