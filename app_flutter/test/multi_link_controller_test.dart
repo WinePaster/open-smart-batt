@@ -1773,7 +1773,7 @@ void main() {
     });
 
     test('simple → personal: secondaries come back', () async {
-      final ml = await boot([bat('A'), bat('B')]);
+      final ml = await boot([bat('A'), bat('B')], adapterOn: true);
       primary.acceptConnects = true;
       await s.settings.setMode(AppMode.advanced);
       await _settle();
@@ -1834,7 +1834,8 @@ void main() {
         {AppMode mode = AppMode.advanced,
         Set<String> nearby = const {},
         bool auto = true,
-        bool switchOn = true}) async {
+        bool switchOn = true,
+        bool radio = true}) async {
       final db = await AppDatabase.open(
         path: inMemoryDatabasePath,
         factory: databaseFactoryFfi,
@@ -1852,7 +1853,7 @@ void main() {
       } else {
         await AckMarker(MultiLinkConfig.enabledMarker).clear();
       }
-      primary = _FakePrimary(adapterOn: true)
+      primary = _FakePrimary(adapterOn: radio, lateAdapter: !radio)
         ..nearby = nearby
         ..acceptConnects = true;
       s = await AppServices.create(
@@ -1904,6 +1905,89 @@ void main() {
       ml.simpleLaunchTick();
       await _settle();
       expect(primary.primaryConnects, ['A']);
+    });
+
+    // 2026-12-24 review: the window ran on while the app could not look, so
+    // an app opened, left for a minute and opened again had given up.
+    group('the window is time spent looking', () {
+      Future<void> passes(MultiLinkController ml, Duration d) async {
+        now = now.add(d);
+        ml.simpleLaunchTick();
+        await _settle();
+      }
+
+      Future<void> app(String state) async {
+        s.connection.logAppLifecycle(state);
+        await _settle();
+      }
+
+      test('it starts over when the app is opened again', () async {
+        final ml = await launch(['A'], nearby: {});
+        await passes(ml, const Duration(seconds: 10));
+        await app('paused');
+        await passes(ml, const Duration(minutes: 5));
+        await passes(ml, const Duration(minutes: 5));
+        final scans = primary.scans;
+        primary.nearby = {'A'};
+        await app('resumed');
+        expect(primary.scans, scans + 1, reason: 'it looks at once');
+        expect(primary.primaryConnects, ['A']);
+      });
+
+      test('and then runs out like the first one', () async {
+        final ml = await launch(['A'], nearby: {});
+        await app('paused');
+        await passes(ml, const Duration(minutes: 5));
+        await app('resumed');
+        await passes(ml, ml.launchWindow - const Duration(seconds: 1));
+        expect((await notes()).where((n) => n.contains('not-seen')), isEmpty);
+        await passes(ml, const Duration(seconds: 1));
+        expect(
+            await notes(),
+            contains(
+                'multilink: simple-launch not-seen id=${shortDeviceHash('A')}'));
+      });
+
+      test('with the radio off it does not run either', () async {
+        final ml = await launch(['A'], nearby: {'A'}, radio: false);
+        primary.emitAdapter(BluetoothAdapterState.off);
+        await _settle();
+        await passes(ml, const Duration(minutes: 5));
+        await passes(ml, const Duration(minutes: 5));
+        expect(primary.scans, 0);
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+        expect(primary.primaryConnects, ['A']);
+      });
+
+      test('and starts over when the radio is back', () async {
+        final ml = await launch(['A'], nearby: {}, radio: false);
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+        await passes(ml, const Duration(seconds: 10));
+        primary.emitAdapter(BluetoothAdapterState.off);
+        await _settle();
+        await passes(ml, const Duration(minutes: 5));
+        primary.nearby = {'A'};
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+        expect(primary.primaryConnects, ['A']);
+      });
+
+      test('a unit heard before the radio went off is not dialled without it',
+          () async {
+        final ml = await launch(['A'], nearby: {}, radio: false);
+        primary.emitScan({'A'});
+        await _settle();
+        primary.emitAdapter(BluetoothAdapterState.off);
+        await _settle();
+        await passes(ml, const Duration(seconds: 2));
+        expect(primary.primaryConnects, isEmpty);
+        expect(s.connection.lastErrorUnattributed, isNull);
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+        expect(primary.primaryConnects, ['A']);
+      });
     });
 
     test('自動連線 off: nothing connects', () async {

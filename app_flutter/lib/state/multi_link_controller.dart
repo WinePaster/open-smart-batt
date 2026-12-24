@@ -183,8 +183,8 @@ class MultiLinkController extends ChangeNotifier {
   final Duration personalRetryEvery;
 
   /// design 0107 §9: how often a launch in simple mode looks for the last-used
-  /// unit, and how long it keeps looking (counted from the first foreground
-  /// look) before giving up.
+  /// unit, and how long it keeps looking (with the app on screen and the radio
+  /// on) before giving up.
   final Duration launchTickEvery;
   final Duration launchWindow;
   final Duration launchScanEvery;
@@ -1311,7 +1311,15 @@ class MultiLinkController extends ChangeNotifier {
     if (_released.contains(target.id)) {
       return _endSimpleLaunch('released', target.id);
     }
-    if (_conn.inBackground) return; // the window opens in the foreground
+    // [launchWindow] is time spent looking, so it starts over when the app
+    // could not look: off screen, or with the radio off. Until 2026-12-24 it
+    // ran on. An app opened, left for more than 30 s (to switch Bluetooth on,
+    // say) and opened again gave up without a scan, and because this look was
+    // still pending the return did not get one of its own.
+    if (_conn.inBackground || !_conn.isAdapterOn) {
+      _launchSince = null;
+      return;
+    }
     final now = _now();
     final since = _launchSince ??= now;
     if (_isPresent(target.id)) {
@@ -1325,7 +1333,7 @@ class MultiLinkController extends ChangeNotifier {
     if (now.difference(since) >= launchWindow) {
       return _endSimpleLaunch('not-seen', target.id);
     }
-    if (_conn.isScanning || _conn.detailVisible || !_conn.isAdapterOn) return;
+    if (_conn.isScanning || _conn.detailVisible) return;
     // Spaced: a scan's own results notify, and back-to-back 4 s scans for
     // 30 s would keep the radio busy for nothing.
     final lastScan = _launchScanAt;
