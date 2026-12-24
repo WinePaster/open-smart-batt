@@ -327,6 +327,7 @@ void main() {
   // older rows, which are in the file, as rows from other devices.
   group('a rebound unit is not one of the "other devices"', () {
     late AppDatabase db;
+    late HistoryRepo history;
     late LogRepo logs;
 
     setUp(() async {
@@ -342,8 +343,9 @@ void main() {
       final former = (await devices.getDevice('NEW'))!.formerIds;
       expect(former, ['OLD', 'MID']);
       // The resolver `AppServices` wires, here from the same stored record.
-      logs = LogRepo(db.db)
-        ..idAliases = (id) => id == 'NEW' ? former : const <String>[];
+      List<String> aliases(String id) => id == 'NEW' ? former : const <String>[];
+      history = HistoryRepo(db.db)..idAliases = aliases;
+      logs = LogRepo(db.db)..idAliases = aliases;
 
       await logs.insertLog(LogEntry.event('o1', deviceId: 'OLD', sessionId: 1));
       await logs.insertLog(LogEntry.event('o2', deviceId: 'OLD', sessionId: 1));
@@ -404,6 +406,58 @@ void main() {
         // The rebound unit's four rows, under all three of its ids.
         '# excluded: 4 rows from other devices',
       ]);
+    });
+
+    // The CSV has its own count (`HistoryRepo.countOtherDevices`), with a time
+    // window the log's does not have.
+    final t0 = DateTime.utc(2026, 7, 29, 12);
+    Future<void> record(String? id, int minute) => history.insertSample(
+        TelemetrySample(
+            timestamp: t0.add(Duration(minutes: minute)),
+            pvlt: 13.2,
+            twfRaw: 0x00),
+        deviceId: id,
+        samples: 1);
+
+    test('a CSV with no other unit in it reports nothing left out', () async {
+      await record('OLD', 0);
+      await record('MID', 1);
+      await record('NEW', 2);
+      final out = await history.exportCsv(
+          deviceId: 'NEW', header: const ['scope: NEW']);
+      expect(out.rows, 3);
+      expect(out.text, isNot(contains('excluded')));
+    });
+
+    test('the CSV counts other units inside its time range, each row once',
+        () async {
+      for (final (i, id) in ['OLD', 'MID', 'NEW', 'BB', 'BB', null].indexed) {
+        await record(id, i);
+      }
+      final all = await history.exportCsv(
+          deviceId: 'NEW', header: const ['scope: NEW']);
+      expect(all.rows, 3);
+      expect(all.text, contains('excluded: 1 unattributed rows'));
+      expect(all.text, contains('excluded: 2 rows from other devices'));
+      // 3 exported + 1 + 2 = 6 stored.
+      expect(await history.count(), 6);
+
+      // Minutes 1 to 3: MID, NEW and the first BB.
+      final part = await history.exportCsv(
+        deviceId: 'NEW',
+        since: t0.add(const Duration(minutes: 1)),
+        until: t0.add(const Duration(minutes: 4)),
+        header: const ['scope: NEW, part'],
+      );
+      expect(part.rows, 2);
+      expect(part.text, isNot(contains('unattributed')));
+      expect(part.text, contains('excluded: 1 rows from other devices'));
+
+      // For another unit, all three ids are someone else's.
+      final other = await history.exportCsv(
+          deviceId: 'BB', header: const ['scope: BB']);
+      expect(other.rows, 2);
+      expect(other.text, contains('excluded: 3 rows from other devices'));
     });
   });
 }

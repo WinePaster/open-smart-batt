@@ -1839,12 +1839,21 @@ class HistoryRepo {
   /// evaluates to NULL, not true, so unattributed rows never match), but it is
   /// spelled out so the partition against [countUnattributed] is exact and
   /// visibly so: every excluded row lands in exactly one of the two.
+  ///
+  /// "This unit" is every id [_scope] exports it under (design 0077 path A).
+  /// Compared with the current id alone, a rebound unit's older rows — which
+  /// are in the file — were reported as rows from other devices.
   Future<int> countOtherDevices(String deviceId,
       {DateTime? since, DateTime? until}) async {
-    // A demo unit's rows are not "from another device" — the export never
-    // carries them (design 0097), so they must not be reported as dropped.
-    final where = <String>['device_id IS NOT NULL', 'device_id != ?', kNotDemoRowSql];
-    final args = <Object?>[deviceId];
+    final ids = scopeIdsFor(deviceId, idAliases);
+    final where = <String>[
+      'device_id IS NOT NULL',
+      for (final _ in ids) 'device_id != ?',
+      // A demo unit's rows are not "from another device" — the export never
+      // carries them (design 0097), so they must not be reported as dropped.
+      kNotDemoRowSql,
+    ];
+    final args = <Object?>[...ids];
     if (since != null) {
       where.add('timestamp >= ?');
       args.add(since.millisecondsSinceEpoch);

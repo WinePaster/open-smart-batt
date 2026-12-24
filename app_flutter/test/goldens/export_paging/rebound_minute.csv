@@ -2,7 +2,7 @@
 # scope: rebound
 # rows: 9  range: 2026-03-10T09:52:00.000 .. 2026-03-10T10:00:00.000  devices: 2  builds: 0.7.40+26083100, 0.7.50+26112993, 0.7.51+26120168
 # excluded: 7 unattributed rows
-# excluded: 218 rows from other devices
+# excluded: 212 rows from other devices
 timestamp,pvlt,svlt,ampere,temperature,dvol1,dvol2,dvol3,dvol4,soh,mode,twf,serial,soc,device,samples,app_build,speed,accel,g_long,g_lat,bucket_s
 2026-03-10T10:00:00.000,12.7041,14.8835,0.09250000000000005,25,null,null,null,null,90,0,0,0001234,85,rebound-unit,4,0.7.51+26120168,149.0,-0.1,null,null,60
 2026-03-10T09:59:00.000,12.63522,14.77470588235294,0.03699999999999999,25,null,null,null,null,90,2,4,0001234,69,rebound-unit,20,0.7.51+26120168,140.0,-0.1,null,null,60

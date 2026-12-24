@@ -29,9 +29,11 @@ typedef DeviceIdAliases = List<String> Function(String deviceId);
 /// The full id set to scope a query by: the current id first, then any former
 /// ones, de-duplicated and stable-ordered.
 ///
-/// Kept out of both repos so the two `_scope` helpers cannot drift — they are
-/// the only two places in the app that filter by `device_id` (design 0077
-/// §7.1 fact 5), and the whole of path A is that they agree.
+/// Kept out of both repos so the two `_scope` helpers cannot drift — the whole
+/// of path A is that they agree (design 0077 §7.1). The two counts of what a
+/// device-scoped export left out go through here as well: while they compared
+/// with the current id alone, a rebound unit's own older rows were reported as
+/// rows from other devices.
 List<String> scopeIdsFor(String deviceId, DeviceIdAliases? aliases) {
   final extra = aliases?.call(deviceId) ?? const <String>[];
   if (extra.isEmpty) return <String>[deviceId];
