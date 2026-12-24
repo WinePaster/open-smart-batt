@@ -157,7 +157,7 @@ void main() {
     }
   });
 
-  test('no text style in lib/ui is given a raw status or accent colour', () {
+  test('no text style in lib/ is given a raw status or accent colour', () {
     // The rule of `text_colors.dart`, for the direct form. A colour that
     // reaches a text style through a variable is not seen here.
     final style = RegExp(
@@ -167,7 +167,7 @@ void main() {
         r'|colorScheme\.(error|primary|secondary)\b');
     final found = <String>[];
     var styles = 0;
-    for (final f in Directory('lib/ui').listSync(recursive: true)) {
+    for (final f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
       final s = f.readAsStringSync();
       for (final m in style.allMatches(s)) {
