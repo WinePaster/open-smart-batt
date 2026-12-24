@@ -22,16 +22,23 @@ class SettingsController extends ChangeNotifier {
   /// getter/setter reach (design 0047 Phase 1); injectable so tests can
   /// exercise both platforms' dispatch on one host. Defaults to the real
   /// platform.
-  SettingsController(this._repo, {HistoryRepo? history, bool? isIOS})
+  ///
+  /// [pending] is the tracker every save is registered with, so closing the
+  /// app waits for it; see [PendingWrites].
+  SettingsController(this._repo,
+      {HistoryRepo? history, bool? isIOS, PendingWrites? pending})
       // ignore: prefer_initializing_formals
       : _history = history,
-        _isIOS = isIOS ?? Platform.isIOS;
+        _isIOS = isIOS ?? Platform.isIOS,
+        _pending = pending ?? PendingWrites();
 
   /// Optional: pruning needs it, everything else does not. Null in tests that
   /// only exercise settings.
   final HistoryRepo? _history;
 
   final SettingsRepo _repo;
+
+  final PendingWrites _pending;
 
   /// Which platform's background-monitoring field this controller serves.
   final bool _isIOS;
@@ -126,7 +133,7 @@ class SettingsController extends ChangeNotifier {
     if (next == _settings) return;
     _settings = next;
     notifyListeners();
-    await _repo.saveSettings(next);
+    await _pending.track(_repo.saveSettings(next));
   }
 
   // --- per-field setters (UI binds switches/dropdowns to these) ---
@@ -364,6 +371,6 @@ class SettingsController extends ChangeNotifier {
   Future<void> resetToDefaults() async {
     _settings = AppSettings.defaults;
     notifyListeners();
-    await _repo.resetToDefaults();
+    await _pending.track(_repo.resetToDefaults());
   }
 }

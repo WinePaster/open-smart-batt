@@ -62,6 +62,19 @@ class PendingWrites {
     unawaited(tracked);
   }
 
+  /// Register an already-started [write] and hand it on, for a method that
+  /// returns the write to its caller.
+  ///
+  /// [add] is for a future nobody else holds, so it lets a failure reach the
+  /// [Zone]. Here the returned future carries the failure instead — to whoever
+  /// awaits it, or as one unhandled error if nobody does, as before the write
+  /// was registered. With a plain [add] an error the caller had handled would
+  /// be reported again, unhandled.
+  Future<T> track<T>(Future<T> write) async {
+    add(write.then<void>((_) {}, onError: (Object _) {}));
+    return await write;
+  }
+
   /// Wait until no registered write is in flight. Returns `true` if everything
   /// finished, `false` if [timeout] elapsed first.
   ///

@@ -115,14 +115,29 @@ class VehicleController extends ChangeNotifier {
     await load();
   }
 
-  Future<void> setHomeLayout(String id, HomeLayout? layout) async {
-    await _repo.setHomeLayout(id, layout);
-    await load();
-  }
+  Future<void> setHomeLayout(String id, HomeLayout? layout) =>
+      _writeThenLoad(() => _repo.setHomeLayout(id, layout));
 
-  Future<void> reorderCars(List<String> carIds) async {
-    await _repo.reorderCars(carIds);
-    await load();
+  Future<void> reorderCars(List<String> carIds) =>
+      _writeThenLoad(() => _repo.reorderCars(carIds));
+
+  /// [write], then [load], for the edits a screen saves without waiting.
+  ///
+  /// Registered with [PendingWrites] as one piece of work: with only the write
+  /// drained, the reload would still run into the closed database.
+  ///
+  /// Two quick edits need nothing more to end as the second one. The database
+  /// runs one statement at a time in the order issued, so the writes land in
+  /// order and a reload started earlier also finishes earlier
+  /// (`unawaited_edits_test.dart`).
+  Future<void> _writeThenLoad(Future<void> Function() write) {
+    Future<void> run() async {
+      await write();
+      await load();
+    }
+
+    final done = run();
+    return _pending?.track(done) ?? done;
   }
 
   /// PQ2: the power bank just connected becomes the personal row's default.

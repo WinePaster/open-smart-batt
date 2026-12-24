@@ -308,7 +308,7 @@ class _HomeEditorPageState extends State<HomeEditorPage> {
 
   void _apply(List<HomeTile> next) {
     setState(() => _tiles = next);
-    // TODO(review INFRA-07): looks like a missing await — a database write not registered with PendingWrites, and two quick edits race.
+    // Not awaited: the controller registers the write with PendingWrites.
     unawaited(_persist());
   }
 

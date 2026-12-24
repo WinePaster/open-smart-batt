@@ -203,7 +203,11 @@ class AppServices {
       restoredSelfChecks = null;
     }
 
-    final settings = SettingsController(settingsRepo, history: historyRepo);
+    // ONE tracker shared by everything that writes without awaiting, so
+    // [dispose] can drain the lot before closing the database.
+    final pending = PendingWrites();
+    final settings = SettingsController(settingsRepo,
+        history: historyRepo, pending: pending);
     // `settings:` so a rebind's home-tile move reaches the settings
     // controller's copy too (2026-12-24 review; see [DeviceController.rebind]).
     final devices = DeviceController(deviceRepo, settings: settings);
@@ -227,9 +231,6 @@ class AppServices {
     // come from a single place or the two writers will disagree. Seed
     // the counter from storage to keep session ids monotonic across restarts.
     final session = SessionContext()..seed(await logRepo.lastSessionId());
-    // ONE tracker shared by everything that writes without awaiting, so
-    // [dispose] can drain the lot before closing the database.
-    final pending = PendingWrites();
     final vehicles =
         VehicleController(vehicleRepo, devices: devices, pending: pending);
     final connection = ConnectionController(

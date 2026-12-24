@@ -26,10 +26,13 @@ import 'package:open_smart_batt/models/models.dart';
 import 'package:open_smart_batt/state/state.dart';
 import 'package:open_smart_batt/theme/app_theme.dart';
 import 'package:open_smart_batt/ui/devices/devices_page.dart';
+import 'package:open_smart_batt/ui/home/home_editor_page.dart';
+import 'package:open_smart_batt/ui/home/home_editor_tutorial.dart';
 import 'package:open_smart_batt/ui/home/home_page.dart';
 import 'package:open_smart_batt/ui/settings/settings_screen.dart';
 import 'package:open_smart_batt/ui/vehicles/vehicle_editor_page.dart';
 import 'package:open_smart_batt/ui/vehicles/vehicle_ui.dart';
+import 'package:open_smart_batt/ui/vehicles/vehicles_page.dart';
 import 'package:open_smart_batt/ui/widgets/industrial.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -537,6 +540,59 @@ void main() {
           return const SizedBox();
         }),
       ));
+    });
+  });
+
+  // 2026-12-24 review (INFRA-07): these two screens save without waiting, so
+  // the write has to be registered for the app's shutdown to wait for it. What
+  // that buys is pinned in `unawaited_edits_test.dart`; this is the screens'
+  // side of it. No database work can finish between the gesture and the check:
+  // a widget test only gives it real time inside [settle].
+  group('edits saved without waiting are registered', () {
+    testWidgets('vehicle list: dragging a car', (tester) async {
+      final s = await boot(tester);
+      await pump(tester, s, const VehiclesPage());
+      await settle(tester);
+      expect(s.pending.isEmpty, isTrue);
+
+      final handles = find.byIcon(Icons.drag_handle);
+      final from = tester.getCenter(handles.first);
+      final row = tester.getCenter(handles.last).dy - from.dy;
+      final finger = await tester.startGesture(from);
+      for (var i = 0; i < 8; i++) {
+        await finger.moveBy(Offset(0, row * 1.1 / 8));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await finger.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // the card lands
+      expect(s.pending.isEmpty, isFalse);
+
+      await settle(tester);
+      expect([for (final c in s.vehicles.cars) c.id], [carB, carA]);
+      expect(tester.getTopLeft(find.text('Car B')).dy,
+          lessThan(tester.getTopLeft(find.text('Car A')).dy));
+      await done(tester, s);
+    });
+
+    testWidgets("home editor: a vehicle's own layout", (tester) async {
+      await tester.runAsync(kHomeEditorTutorialAck.markAcknowledged);
+      final s = await boot(tester);
+      await pump(tester, s, HomeEditorPage(vehicleId: carA));
+      await settle(tester);
+      expect(s.pending.isEmpty, isTrue);
+      expect(s.vehicles.vehicleFor(carA)!.homeLayout, isNull);
+
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pump();
+      expect(s.pending.isEmpty, isFalse);
+
+      await settle(tester);
+      expect(s.vehicles.vehicleFor(carA)!.homeLayout, isNotNull);
+      expect(s.vehicles.vehicleFor(carB)!.homeLayout, isNull);
+      expect(s.settings.homeLayout, isNull,
+          reason: 'the layout in settings belongs to nobody with a vehicle');
+      await done(tester, s);
     });
   });
 

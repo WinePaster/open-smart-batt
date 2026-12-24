@@ -79,7 +79,8 @@ class VehiclesPage extends StatelessWidget {
                           final ids = [for (final v in cars) v.id];
                           final id = ids.removeAt(from);
                           ids.insert(to, id);
-                          // TODO(review INFRA-07): looks like a missing await — a database write not registered with PendingWrites, and two quick drags race.
+                          // Not awaited: the controller registers the write
+                          // with PendingWrites.
                           unawaited(vc.reorderCars(ids));
                         },
                         children: [

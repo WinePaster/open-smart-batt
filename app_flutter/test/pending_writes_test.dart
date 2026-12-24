@@ -163,6 +163,50 @@ void main() {
     });
   });
 
+  // `track` is `add` for a write whose future the caller also gets.
+  group('PendingWrites.track', () {
+    test('drain waits for the write, and the caller gets its result', () async {
+      final pending = PendingWrites();
+      final write = Completer<int>();
+      final result = pending.track(write.future);
+      expect(pending.length, 1);
+
+      write.complete(7);
+      expect(await pending.drain(), isTrue);
+      expect(await result, 7);
+      expect(pending.isEmpty, isTrue);
+    });
+
+    test('a failure reaches the caller, and only the caller', () async {
+      final pending = PendingWrites();
+      final unhandled = <Object>[];
+      Object? caught;
+      await runZonedGuarded(() async {
+        try {
+          await pending.track(Future<void>.error(StateError('handled')));
+        } catch (e) {
+          caught = e;
+        }
+        await pending.drain();
+        await Future<void>.delayed(Duration.zero);
+      }, (e, _) => unhandled.add(e));
+      expect('$caught', contains('handled'));
+      expect(unhandled, isEmpty,
+          reason: 'with a plain `add` the same error surfaces again here');
+    });
+
+    test('a failure nobody waits for is still reported, once', () async {
+      final pending = PendingWrites();
+      final unhandled = <Object>[];
+      await runZonedGuarded(() async {
+        unawaited(pending.track(Future<void>.error(StateError('dropped'))));
+        await pending.drain();
+        await Future<void>.delayed(Duration.zero);
+      }, (e, _) => unhandled.add(e));
+      expect(unhandled, hasLength(1));
+    });
+  });
+
   group('AppServices teardown', () {
     setUpAll(sqfliteFfiInit);
 

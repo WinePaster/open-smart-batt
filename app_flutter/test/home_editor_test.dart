@@ -199,6 +199,25 @@ void main() {
     expect(HomeLayout.decode(s.settings.homeLayout)!.tiles, hasLength(1));
   });
 
+  testWidgets('an edit is registered, so closing the app waits for it',
+      (tester) async {
+    // The page saves without awaiting (2026-12-24 review, INFRA-07). The
+    // database gets no real time between the tap and the check, so the write
+    // is certainly still under way. The vehicle half of this is in
+    // `vehicle_ui_test.dart`; `unawaited_edits_test.dart` closes the app on it.
+    final s = await boot(tester);
+    addTearDown(() => teardown(tester, s));
+    await pumpEditor(tester, s);
+    await settle(tester);
+    expect(s.pending.isEmpty, isTrue);
+
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pump();
+    expect(s.pending.isEmpty, isFalse);
+    await settle(tester);
+    expect(s.pending.isEmpty, isTrue);
+  });
+
   testWidgets('T-new-2c: restore defaults writes NULL, not a snapshot',
       (tester) async {
     final s = await boot(tester, devices: 2);
