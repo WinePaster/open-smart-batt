@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same rule for Android 7 to 11 (design 0115), where one list governs both
+     the cloud backup and the phone-to-phone transfer. See
+     data_extraction_rules.xml for the reason. -->
+<full-backup-content>
+    <exclude domain="database" path="open_smart_batt.db" />
+    <exclude domain="database" path="open_smart_batt.db-journal" />
+    <exclude domain="database" path="open_smart_batt.db-wal" />
+    <exclude domain="database" path="open_smart_batt.db-shm" />
+</full-backup-content>

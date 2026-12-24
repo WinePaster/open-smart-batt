@@ -54,10 +54,17 @@
     <uses-feature android:name="android.hardware.bluetooth_le"
         android:required="true" />
 
+    <!-- System backup is on, and says what it takes (design 0115): the two rule
+         files keep the database, which outgrows the 25 MB cloud quota, out of
+         the cloud backup. Without them the whole app silently stops being
+         backed up the day the database passes the quota. -->
     <application
         android:label="OpenSmartBatt"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/full_backup_content"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

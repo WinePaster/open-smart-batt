@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What system backup may take on Android 12 and later (design 0115).
+
+     Google's cloud backup allows 25 MB per app and, once that is exceeded,
+     stops backing the app up at all, without telling anyone. The database holds
+     the history and the diagnostic log and passes 25 MB after a few hours of
+     riding, so it stays out of the cloud.
+
+     There is deliberately no <device-transfer> section: a direct phone-to-phone
+     transfer has no such quota, and without a section it carries everything.
+
+     The names must match Db.fileName; test/backup_rules_test.dart checks that. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="open_smart_batt.db" />
+        <exclude domain="database" path="open_smart_batt.db-journal" />
+        <exclude domain="database" path="open_smart_batt.db-wal" />
+        <exclude domain="database" path="open_smart_batt.db-shm" />
+    </cloud-backup>
+</data-extraction-rules>
