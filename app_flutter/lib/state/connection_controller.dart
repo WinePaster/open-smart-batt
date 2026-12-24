@@ -812,6 +812,9 @@ class ConnectionController extends ChangeNotifier {
   /// The end of a take-back that reaches nobody. See [_runTakeBackClock].
   Timer? _takeBackClock;
 
+  /// Set by [watchKeptLinks].
+  StreamSubscription<void>? _keptLinkSub;
+
   /// The window in which a restored arm may still be absorbed silently.
   Timer? _coldReconcileTimer;
 
@@ -936,17 +939,6 @@ class ConnectionController extends ChangeNotifier {
   /// ruling removed the UI, so a window that is too short costs one extra line
   /// in a diagnostic log, not a false failure card in front of a user.
   static const Duration coldReconcileGrace = Duration(seconds: 10);
-
-  /// Past this age a restored arm is logged and dropped rather than reconciled
-  /// (design 0060 §3.2).
-  ///
-  /// A REASONED value, not a measured one: the longest background window in the
-  /// FB-67 capture is 1,192.7 minutes (19.9 h), and 24 h clears it. The point is
-  /// not precision, it is that an account of something that happened yesterday
-  /// is noise rather than an account — and, with the reconciliation reduced to a
-  /// log line, this bound is mostly what stops a phone left in a drawer from
-  /// carrying one arm forward indefinitely.
-  static const Duration coldReconcileMaxAge = Duration(hours: 24);
 
   /// Consecutive failed setups before the app stops trying and says so.
   static const int maxSetupFailures = FailureLedger.maxSetupFailures;
@@ -1160,7 +1152,7 @@ class ConnectionController extends ChangeNotifier {
       _autoConnectArmedAt != null || _armWhenRadioIsOn;
 
   /// The unit this launch is taking back from a process iOS ended while it was
-  /// waiting for that unit (design 0060), or null. It is also
+  /// waiting for that unit or connected to it (design 0060), or null. It is also
   /// [connectedDeviceId] meanwhile, and [isBusy] once the radio is on.
   ///
   /// For the page of a unit, this one's included: nobody asked for this connect
@@ -3160,20 +3152,17 @@ class ConnectionController extends ChangeNotifier {
   ///  * **(c)** and only the SAME unit absorbs it. A user who cold-starts and
   ///    connects to a different device has not closed the previous hand-off.
   ///
+  /// 🔴 2026-12-24 review: HOWEVER OLD THE ROW IS. One older than 24 h used to
+  /// be dropped, as an account of yesterday nobody needed. But iOS has no such
+  /// limit. It went on waiting for the unit, connected it when the car was
+  /// started after the weekend, and held a link the app called disconnected (9
+  /// such rows in the field logs, 24.7 h to 4.9 days old).
+  ///
   /// [arm] null is the ordinary case and must stay completely free of side
   /// effects: it runs inside every `AppServices.create`, of which the suite has
   /// 37 (design 0060 §6 R4).
   void restoreArm(AutoConnectArm? arm) {
     if (arm == null) return;
-    final waited = clock.now().difference(arm.armedAt);
-    if (waited > coldReconcileMaxAge) {
-      // Logged, then dropped. An account of yesterday is not an account.
-      _event('cold-start: discarding an autoConnect armed ${waited.inSeconds}s '
-          'ago for ${shortDeviceHash(arm.deviceId)} — older than the '
-          '${coldReconcileMaxAge.inHours}h limit');
-      _clearArmRow();
-      return;
-    }
     if (!_settings.autoReconnect) {
       // Turning the setting off withdraws a hand-off, row and all, so a row
       // beside a setting that is off is one whose delete never reached disk.
@@ -3184,20 +3173,83 @@ class ConnectionController extends ChangeNotifier {
     }
     _restoredArm = arm;
     _coldReconcileTimer = Timer(coldReconcileGrace, _onColdReconcileExpired);
+    _startTakeBack(arm.deviceId);
+    if (!isAdapterOn) {
+      _event('restore: ${shortDeviceHash(arm.deviceId)} waits for the radio '
+          '(adapter=${_adapter.name})');
+    }
+  }
+
+  void _startTakeBack(String id) {
     // The target, so the ordinary machinery treats this as the unit we want:
     // without it a drop after a SUCCESSFUL adoption would find
     // `_desiredDeviceId == null` and re-arm nothing, quietly re-opening FB-67
     // for the very link restoration just gave back. It does not start a ladder
     // — that path additionally requires `reachedConnected` or an attempt count,
     // both zero here.
-    _desiredDeviceId = arm.deviceId;
-    _adoptedRestoreId = arm.deviceId;
+    _desiredDeviceId = id;
+    _adoptedRestoreId = id;
     _runTakeBackClock();
-    if (!isAdapterOn) {
-      _event('restore: ${shortDeviceHash(arm.deviceId)} waits for the radio '
-          '(adapter=${_adapter.name})');
-    }
     _takeBack();
+  }
+
+  /// Look after the links iOS kept for the process before this one, beside the
+  /// unit [restoreArm] is about. Called once, by `AppServices.create` on iOS,
+  /// when the settings, the saved units and the multi-link switch are loaded.
+  ///
+  /// 2026-12-24 review: a row is written when a link drops, so an app that iOS
+  /// ended while the link was UP left none. The phone kept the link, and the
+  /// next launch said 未連線, recorded nothing, and could not find the unit in a
+  /// scan either, because a unit that is connected does not advertise.
+  void watchKeptLinks() {
+    _keptLinkSub ??= _ble.onKeptLink.listen((_) => _takeOverKeptLinks());
+    _takeOverKeptLinks();
+  }
+
+  /// Give each of [BleService.keptLinks] to somebody here, or have the phone
+  /// let go of it: it must not hold a link the app does not show.
+  ///
+  /// Taking one over is the app connecting by itself, so with 自動重連 off they
+  /// all go. Otherwise the primary takes one if it is free, because iOS brings
+  /// only the primary's unit back later on ([_armAutoConnect]): the unit used
+  /// last, of the chosen car if there is one, and a power bank only if there is
+  /// nothing else, because it would have the phone to itself. The multi-link
+  /// controller takes the others, as far as they are wanted.
+  void _takeOverKeptLinks() {
+    if (_keptLinkSub == null || !isAdapterOn) return;
+    final kept = _ble.keptLinks.toSet()
+      ..remove(_desiredDeviceId)
+      ..removeAll(_multiLink?.heldIds ?? const <String>{});
+    if (kept.isEmpty) return;
+    final ours = [
+      if (_settings.autoReconnect)
+        for (final d in savedDevices)
+          if (kept.contains(d.id) && !d.stale) d,
+    ];
+    String? primary;
+    if (connectedDeviceId == null && !_manualDisconnect) {
+      final car = _multiLink?.activeVehicle;
+      final fits = ours.where((d) => car == null || car.contains(d.id));
+      primary = (fits
+                  .where((d) => d.productClass != ProductClass.powerBank)
+                  .firstOrNull ??
+              fits.firstOrNull)
+          ?.id;
+    }
+    if (primary != null) _startTakeBack(primary);
+    final secondary = _multiLink?.takeOver([
+          for (final d in ours)
+            if (d.id != primary) d.id,
+        ]) ??
+        const <String>{};
+    final notes = <String>[];
+    for (final id in kept) {
+      final taken = id == primary || secondary.contains(id);
+      notes.add('${shortDeviceHash(id)}='
+          '${id == primary ? 'primary' : taken ? 'secondary' : 'dropped'}');
+      if (!taken) unawaited(_ble.dropKeptLink(id));
+    }
+    _event('restore: links of the last process: ${notes.join(' ')}');
   }
 
   /// Take over the hand-off the reclaimed process registered (design 0060
@@ -3821,6 +3873,7 @@ class ConnectionController extends ChangeNotifier {
       // starts on this very edge: a connect stops a scan that is running.
       _takeBack();
       if (_armWhenRadioIsOn) _armAutoConnect();
+      _takeOverKeptLinks();
     } else if (_armWhenRadioIsOn) {
       _noteRadioError();
     }
@@ -3872,6 +3925,7 @@ class ConnectionController extends ChangeNotifier {
     unawaited(_scanSub?.cancel());
     unawaited(_scanningSub?.cancel());
     unawaited(_adapterSub?.cancel());
+    unawaited(_keptLinkSub?.cancel());
     unawaited(_telemetrySub?.cancel());
     unawaited(_monitorStopSub?.cancel());
     _monitor.dispose();

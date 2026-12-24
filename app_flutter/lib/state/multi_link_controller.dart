@@ -932,6 +932,35 @@ class MultiLinkController extends ChangeNotifier {
     ];
   }
 
+  /// The candidates there is room for, beside the primary.
+  Set<String> _wanted() {
+    final budget = maxLinks - (_conn.connectedDeviceId != null ? 1 : 0);
+    // 自動重連 off: only what is already held, or what the user just asked for
+    // (see [_autoAllowed]).
+    final auto = _autoAllowed;
+    return [
+      for (final id in _candidates())
+        if (auto || _links.containsKey(id) || _granted(id)) id
+    ].take(budget < 0 ? 0 : budget).toSet();
+  }
+
+  /// The phone already holds links to [ids], from the process before this one
+  /// ([ConnectionController.watchKeptLinks]). Starts a secondary link for
+  /// each of them that should have one, and answers which those are.
+  ///
+  /// Not left to [_reconcile]: it waits for a presence scan to end, and no scan
+  /// finds these, because a unit that is connected does not advertise.
+  Set<String> takeOver(List<String> ids) {
+    if (!_active || _stoppedByUser || _powerBankHeld) return const <String>{};
+    final now = _now();
+    for (final id in ids) {
+      _seenAt[id] = now;
+    }
+    final taken = _wanted().intersection(ids.toSet());
+    taken.forEach(_adopt);
+    return taken;
+  }
+
   void _reconcile() {
     if (_disposed) return;
     _trackPrimary();
@@ -949,14 +978,7 @@ class MultiLinkController extends ChangeNotifier {
       return;
     }
     final primary = _conn.connectedDeviceId;
-    final budget = maxLinks - (primary != null ? 1 : 0);
-    // 自動重連 off: only what is already held, or what the user just asked for
-    // (see [_autoAllowed]).
-    final auto = _autoAllowed;
-    final want = [
-      for (final id in _candidates())
-        if (auto || _links.containsKey(id) || _granted(id)) id
-    ].take(budget < 0 ? 0 : budget).toSet();
+    final want = _wanted();
     for (final id in _links.keys.toList()) {
       if (id == primary || !want.contains(id)) {
         // While a power bank is held (pause mode) the paused links stay: the
@@ -1584,6 +1606,12 @@ class MultiLinkController extends ChangeNotifier {
       await l.ble.disconnect();
     } catch (_) {
       // Teardown proceeds through dispose below either way.
+    }
+    // [takeOver] accepted it and its turn to connect never came: there was no
+    // link here to end, and the phone still has the one iOS kept. The primary
+    // takes that one, if it is what the unit is let go for.
+    if (id != _handoffTarget && l.ble.keptLinks.contains(id)) {
+      await l.ble.dropKeptLink(id);
     }
     for (final sub in l.subs) {
       await sub.cancel();

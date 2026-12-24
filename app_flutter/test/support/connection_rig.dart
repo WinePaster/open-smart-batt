@@ -10,7 +10,8 @@
 // send it with [ConnectionRig.link].
 //
 // Used by failure_bookkeeping_test.dart and link_identity_test.dart (design
-// 0118, steps C1 and C2), take_back_test.dart and radio_off_test.dart.
+// 0118, steps C1 and C2), take_back_test.dart, radio_off_test.dart and
+// kept_links_test.dart.
 import 'dart:async';
 
 import 'package:clock/clock.dart';
@@ -210,8 +211,9 @@ class ScriptedBle extends BleService {
   /// The unit whose handle the transport holds: [connectedDeviceId].
   String? held;
 
-  /// What [ensurePermissions] answers.
+  /// What [ensurePermissions] answers, once [permissionGate] is open.
   bool permission = true;
+  Completer<void>? permissionGate;
 
   /// While set, [connect] answers when it completes, or with its error.
   Completer<void>? connectGate;
@@ -223,6 +225,10 @@ class ScriptedBle extends BleService {
   Object? disconnectError;
   Object? scanError;
 
+  /// The links the phone holds although nothing here asked for them.
+  final kept = <String>{};
+  final _keptOut = StreamController<void>.broadcast();
+
   /// How often the controller took back what the phone had been asked to do by
   /// itself. Not an event: it happens after every drop nobody retries.
   int withdrawals = 0;
@@ -231,6 +237,12 @@ class ScriptedBle extends BleService {
   void emitScan(List<DiscoveredDevice> r) => _scan.add(r);
   void emitAdapter(BluetoothAdapterState s) => _adapter.add(s);
   void emitTelemetry(TelemetrySample s) => _telemetry.add(s);
+
+  /// iOS brings [id] back, which it was still waiting for.
+  void bringsBack(String id) {
+    kept.add(id);
+    _keptOut.add(null);
+  }
 
   @override
   Stream<BleLinkState> get linkState => _link.stream;
@@ -251,6 +263,7 @@ class ScriptedBle extends BleService {
 
   @override
   Future<bool> ensurePermissions() async {
+    await permissionGate?.future;
     final e = permissionError;
     if (e != null) throw e;
     return permission;
@@ -260,6 +273,7 @@ class ScriptedBle extends BleService {
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     _note('ble: connect $deviceId${autoConnect ? ' (auto)' : ''}');
+    kept.remove(deviceId);
     final gate = connectGate;
     if (gate != null) await gate.future;
     final e = connectError;
@@ -277,6 +291,16 @@ class ScriptedBle extends BleService {
   Future<void> withdrawAutoConnect() async => withdrawals++;
 
   @override
+  List<String> get keptLinks => [...kept];
+  @override
+  Stream<void> get onKeptLink => _keptOut.stream;
+  @override
+  Future<void> dropKeptLink(String id) async {
+    _note('ble: let go of $id');
+    kept.remove(id);
+  }
+
+  @override
   Future<void> startScan(
       {Duration timeout = const Duration(seconds: 15)}) async {
     final e = scanError;
@@ -292,6 +316,7 @@ class ScriptedBle extends BleService {
     await _scan.close();
     await _adapter.close();
     await _telemetry.close();
+    await _keptOut.close();
     await super.dispose();
   }
 }

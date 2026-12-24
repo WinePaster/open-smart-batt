@@ -23,11 +23,14 @@
 //   2026-12-24 review  an alert episode ends with ITS link (primary or
 //       secondary, dropped or released) and nobody else's
 //   design 0060  a unit this launch is taking back from iOS is the primary for
-//       as long as that lasts, and nobody let it go when it ends without a link
+//       as long as that lasts, and nobody let it go when it ends without a
+//       link; the links iOS kept are shared out between it and the secondaries
 import 'dart:async';
 import 'dart:io';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothAdapterState;
 import 'package:flutter_test/flutter_test.dart';
@@ -130,12 +133,32 @@ class _FakePrimary extends BleService {
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     primaryConnects.add(deviceId);
+    kept.remove(deviceId);
     final gate = connectGate;
     if (gate != null) await gate.future;
     if (!acceptConnects) return;
     connectedId = deviceId;
     emitLink(BleLinkState.connecting);
     emitLink(BleLinkState.ready);
+  }
+
+  /// What the phone holds although nothing here asked for it.
+  final kept = <String>{};
+  final dropped = <String>[];
+  @override
+  List<String> get keptLinks => [...kept];
+  @override
+  Stream<void> get onKeptLink => _keptOut.stream;
+  final _keptOut = StreamController<void>.broadcast();
+  void bringsBack(String id) {
+    kept.add(id);
+    _keptOut.add(null);
+  }
+
+  @override
+  Future<void> dropKeptLink(String id) async {
+    kept.remove(id);
+    dropped.add(id);
   }
 
   @override
@@ -158,6 +181,7 @@ class _FakePrimary extends BleService {
     await _teleOut.close();
     await _scanOut.close();
     await _scanningOut.close();
+    await _keptOut.close();
     await super.dispose();
   }
 }
@@ -191,6 +215,13 @@ class _FakeSecondary extends BleService {
   Completer<void>? disconnectGate;
   int disposes = 0;
 
+  /// There is one phone, so every service names the links the primary's does.
+  _FakePrimary? primary;
+  @override
+  List<String> get keptLinks => primary?.keptLinks ?? const [];
+  @override
+  Future<void> dropKeptLink(String id) async => primary?.dropKeptLink(id);
+
   @override
   Stream<BleLinkState> get linkState => _linkOut.stream;
   @override
@@ -206,6 +237,7 @@ class _FakeSecondary extends BleService {
     id = deviceId;
     _cancelled = false;
     log.add('connect $deviceId');
+    primary?.kept.remove(deviceId);
     final gate = connectGate;
     if (gate != null) {
       await gate.future;
@@ -2169,10 +2201,14 @@ void main() {
 
     /// Launched with a row for [id]; iOS has been asked, unless [radio] is
     /// still off, and has not answered. [saved]: most recently used first.
+    /// [kept]: the links iOS kept, with or without a row. [car]: the units of
+    /// the chosen car.
     Future<MultiLinkController> launchedWaitingFor(
-        String id, List<SavedDevice> saved,
+        String? id, List<SavedDevice> saved,
         {AppMode mode = AppMode.personal,
         Set<String> nearby = const {},
+        Set<String> kept = const {},
+        List<String>? car,
         bool radio = true}) async {
       final db = await AppDatabase.open(
         path: inMemoryDatabasePath,
@@ -2186,20 +2222,33 @@ void main() {
         await repo.upsertSavedDevice(
             d.copyWith(lastSeen: t0.subtract(Duration(hours: i))));
       }
-      await AutoConnectArmRepo(db.db).write(AutoConnectArm(
-          deviceId: id,
-          armedAt: DateTime.now().subtract(const Duration(minutes: 10))));
+      if (id != null) {
+        await AutoConnectArmRepo(db.db).write(AutoConnectArm(
+            deviceId: id,
+            armedAt: DateTime.now().subtract(const Duration(minutes: 10))));
+      }
+      if (car != null) {
+        final vehicles = VehicleRepo(db.db);
+        final id = (await vehicles.createCar('car')).id;
+        await vehicles.setDevices(id, car);
+        await vehicles.setCurrent(id);
+      }
       await AckMarker(MultiLinkConfig.enabledMarker).markAcknowledged();
       primary = _FakePrimary(lateAdapter: true)
         ..nearby = nearby
+        ..kept.addAll(kept)
         ..connectGate = Completer<void>();
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       s = await AppServices.create(
         appDatabase: db,
         ble: primary,
         multiLinkBuild: true,
-        multiLinkBleFactory: () => _FakeSecondary(log, secondaries),
+        multiLinkBleFactory: () => _FakeSecondary(log, secondaries)
+          ..connectGate = holdConnects
+          ..primary = primary,
         multiLinkClock: () => now,
       );
+      debugDefaultTargetPlatformOverride = null;
       _settleTarget = s;
       await _settle();
       if (radio) {
@@ -2284,6 +2333,141 @@ void main() {
       await _settle();
       expect(primary.scans, 1);
       expect(ml.heldIds, {'A'});
+    });
+
+    // 2026-12-24 review: a link that was UP when iOS ended the app leaves no
+    // row, and nobody took it. Which one the primary takes, and what is let go
+    // for good reason, is in kept_links_test.dart.
+    group('links iOS kept', () {
+      test('one is the primary, the others stay beside it', () async {
+        final ml = await launchedWaitingFor(null, four,
+            kept: {'C', 'B', 'A'}, nearby: {'D'});
+        expect(primary.primaryConnects, ['A']);
+        expect(ml.heldIds, {'B', 'C'});
+        expect(primary.dropped, isEmpty);
+        expect(
+            await notes(),
+            contains('restore: links of the last process: '
+                '${shortDeviceHash('C')}=secondary '
+                '${shortDeviceHash('B')}=secondary '
+                '${shortDeviceHash('A')}=primary'));
+      });
+
+      test('beside the unit that was waited for', () async {
+        final ml = await launchedWaitingFor('A', four, kept: {'B'});
+        expect(primary.primaryConnects, ['A']);
+        expect(ml.heldIds, {'B'});
+        expect(primary.dropped, isEmpty);
+      });
+
+      test('there is no room for a fourth', () async {
+        final ml = await launchedWaitingFor(null, four, kept: all);
+        expect(ml.heldIds, {'B', 'C'});
+        expect(primary.dropped, ['D']);
+        expect(await notes(), isNot(contains(contains('release'))),
+            reason: 'it was never taken');
+      });
+
+      test('a car is chosen: its units and no others', () async {
+        final ml = await launchedWaitingFor(null, four,
+            kept: all, car: ['C', 'D']);
+        expect(primary.primaryConnects, ['C']);
+        expect(ml.heldIds, {'D'});
+        expect(primary.dropped, unorderedEquals(['A', 'B']));
+      });
+
+      test('a power bank does not stay beside others', () async {
+        final ml = await launchedWaitingFor(null, [pb('PB'), ...four],
+            kept: {'PB', 'A', 'B'});
+        expect(primary.primaryConnects, ['A']);
+        expect(ml.heldIds, {'B'});
+        expect(primary.dropped, ['PB']);
+      });
+
+      test('nor others beside a power bank', () async {
+        final ml =
+            await launchedWaitingFor(null, [pb('PB'), ...four], kept: {'PB'});
+        expect(primary.primaryConnects, ['PB']);
+        primary.bringsBack('A');
+        await _settle();
+        expect(ml.heldIds, isEmpty);
+        expect(primary.dropped, ['A']);
+      });
+
+      test('nor any once the user has stopped them', () async {
+        final ml = await launchedWaitingFor('A', four, nearby: {'B'});
+        ml.onMonitorStopped();
+        await _settle();
+        primary.bringsBack('C');
+        await _settle();
+        expect(ml.heldIds, isEmpty);
+        expect(log, isNot(contains('connect C')));
+        expect(primary.dropped, ['C']);
+      });
+
+      test('simple mode: there is only the primary', () async {
+        final ml = await launchedWaitingFor(null, four,
+            mode: AppMode.advanced, kept: {'B', 'C'});
+        expect(primary.primaryConnects, ['B']);
+        expect(ml.heldIds, isEmpty);
+        expect(primary.dropped, ['C']);
+        expect(
+            await notes(), contains('multilink: simple-launch primary-up'));
+      });
+
+      test('a scan that is running is not waited for', () async {
+        final ml = await launchedWaitingFor('A', four,
+            nearby: {'C'}, radio: false);
+        primary.realisticScan = true;
+        primary.emitAdapter(BluetoothAdapterState.on);
+        await _settle();
+        expect(s.connection.isPresenceScanning, isTrue);
+        primary.bringsBack('B');
+        await _settle();
+        expect(ml.heldIds, {'B'},
+            reason: 'a scan cannot find it; what it did find waits as usual');
+        expect(primary.dropped, isEmpty);
+        primary.finishScan();
+        await _settle();
+        expect(ml.heldIds, {'B', 'C'});
+        expect(log, ['connect B', 'connect C']);
+      });
+
+      // They are connected one after the other, a few seconds each.
+      test('let go before its turn, the phone lets go of it too', () async {
+        holdConnects = Completer<void>();
+        final ml =
+            await launchedWaitingFor(null, four, kept: {'A', 'B', 'C'});
+        expect(ml.heldIds, {'B', 'C'});
+        expect(log, ['connect B'], reason: 'C waits for it');
+        await s.settings.setMode(AppMode.advanced);
+        await _settle();
+        expect(ml.heldIds, isEmpty);
+        expect(primary.dropped, ['C'], reason: 'B had a link here to end');
+        expect(primary.kept, isEmpty);
+      });
+
+      test('but not if the user opens it: then the primary takes it', () async {
+        holdConnects = Completer<void>();
+        final ml =
+            await launchedWaitingFor(null, four, kept: {'A', 'B', 'C'});
+        primary.connectGate = null;
+        await s.connection.connect('C');
+        await _settle();
+        expect(ml.heldIds, isNot(contains('C')));
+        expect(primary.primaryConnects, ['A', 'C']);
+        expect(primary.dropped, isEmpty);
+      });
+
+      test('a unit that has a link here already is none of them', () async {
+        final ml = await launchedWaitingFor(null, four, nearby: {'B'});
+        expect(ml.heldIds, {'B'});
+        primary.bringsBack('B');
+        await _settle();
+        expect(primary.primaryConnects, isEmpty);
+        expect(primary.dropped, isEmpty);
+        expect(log, ['connect B']);
+      });
     });
 
     test('simple mode: the launch looks for the last-used unit after it',

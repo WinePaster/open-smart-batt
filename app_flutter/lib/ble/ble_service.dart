@@ -356,6 +356,10 @@ class BleService {
   /// to call `disconnect()` on.
   String? _autoConnectId;
 
+  /// Every unit this process has asked the phone to connect, on whichever
+  /// [BleService]: multi-link has one of its own for each unit.
+  static final Set<String> _askedFor = <String>{};
+
   /// Reported by [currentSample] before any link has ever existed. Held rather
   /// than built per call so repeated reads keep returning the same instance,
   /// as a service-lifetime decoder used to.
@@ -994,6 +998,7 @@ class BleService {
     // one unit — it is `disconnect()` below, not the epoch, that decides how
     // many links survive.
     _invalidateAllLinks();
+    _askedFor.add(deviceId);
     await _leaveCurrent(next: deviceId);
     await stopScan();
 
@@ -1748,6 +1753,33 @@ class BleService {
       await _disconnectDevice(BluetoothDevice.fromId(id), beforeReady: true);
     } catch (_) {
       // The plugin has forgotten the unit by then, whatever the phone answers.
+    }
+  }
+
+  /// The units the phone is connected to although nothing in this process has
+  /// asked for them (iOS).
+  ///
+  /// When iOS ends the app it keeps the app's links, goes on with the connects
+  /// that were pending, and gives them all to the next launch
+  /// ([enableStateRestoration]). The plugin reports them, but only [connect]
+  /// listens for that, so until it is called such a link carries nothing.
+  List<String> get keptLinks => [
+        for (final d in FlutterBluePlus.connectedDevices)
+          if (!_askedFor.contains(d.remoteId.str)) d.remoteId.str,
+      ];
+
+  /// One event each time [keptLinks] has become longer.
+  Stream<void> get onKeptLink =>
+      FlutterBluePlus.events.onConnectionStateChanged.where((e) =>
+          e.connectionState == BluetoothConnectionState.connected &&
+          !_askedFor.contains(e.device.remoteId.str));
+
+  /// Have the phone let go of [id], one of [keptLinks].
+  Future<void> dropKeptLink(String id) async {
+    try {
+      await _disconnectDevice(BluetoothDevice.fromId(id), beforeReady: true);
+    } catch (_) {
+      // Gone by itself, or the radio is: either way it is no link any more.
     }
   }
 

@@ -10,6 +10,9 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import '../ble/ble.dart';
 import '../config/app_config.dart';
 import '../config/multi_link_config.dart';
@@ -359,6 +362,11 @@ class AppServices {
         await multiLink.enableForNewInstall();
       }
       await multiLink.load();
+    }
+    // The links iOS kept when it ended the last process. After multi-link has
+    // loaded: it takes its share of them.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      connection.watchKeptLinks();
     }
 
     // 🔴 The G meter's ONLY input. It holds no persistence of its own (see

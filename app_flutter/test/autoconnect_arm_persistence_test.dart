@@ -640,41 +640,34 @@ void main() {
       });
     });
 
-    test('5 — older than 24 h: logged and dropped, with no window at all', () {
-      fakeAsync((async) {
-        final h = _Harness();
-        h.conn.restoreArm(
-            _armedAgo(ConnectionController.coldReconcileMaxAge +
-                const Duration(hours: 1)));
-
-        // Immediately, not after the window: there is nothing to wait for.
-        expect(h.coldLines, hasLength(1));
-        expect(h.coldLines.single, contains('discarding'));
-        expect(h.coldLines.single, contains('24h limit'));
-        expect(h.arms.row, isNull);
-
-        // And the unit turning up later does not resurrect it.
-        h.bringUp(async, 'AA');
-        async.elapse(ConnectionController.coldReconcileGrace * 2);
-        expect(h.coldLines, hasLength(1));
-        h.dispose();
-      });
-    });
-
-    test('5b — 19.9 h (the longest background window on record) still counts',
-        () {
-      // The boundary from the other side. FB-67's longest measured background
-      // window is 1,192.7 minutes; 24 h was chosen to clear it, and a test that
-      // only pinned the discard would let someone "tidy" the limit down to an
-      // hour without noticing what it excluded.
-      fakeAsync((async) {
-        final h = _Harness();
-        h.conn.restoreArm(_armedAgo(const Duration(minutes: 1192, seconds: 42)));
-        expect(h.coldLines, isEmpty);
-        async.elapse(ConnectionController.coldReconcileGrace);
-        expect(h.coldLines.single, contains('did not converge'));
-        h.dispose();
-      });
+    test('5 — however long ago it was: iOS waits without a limit', () {
+      // Until 2026-12-24 a row older than 24 h was dropped. The unit then came
+      // back on the phone and not in the app. 4.9 days is the oldest row in the
+      // field logs.
+      for (final age in const [
+        Duration(minutes: 1192, seconds: 42),
+        Duration(hours: 24, minutes: 42),
+        Duration(hours: 117, minutes: 36),
+      ]) {
+        fakeAsync((async) {
+          final h = _Harness();
+          h.conn.restoreArm(_armedAgo(age));
+          expect(h.coldLines, isEmpty);
+          expect(h.conn.takingBackId, 'AA');
+          h.bringUp(async, 'AA');
+          expect(h.coldLines.single,
+              contains('armed ${age.inSeconds}s ago for'));
+          expect(h.coldLines.single, contains('converged'));
+          h.dispose();
+        });
+        fakeAsync((async) {
+          final h = _Harness();
+          h.conn.restoreArm(_armedAgo(age));
+          async.elapse(ConnectionController.coldReconcileGrace);
+          expect(h.coldLines.single, contains('did not converge'));
+          h.dispose();
+        });
+      }
     });
 
     test('6 — an arm from an OLDER build is reconciled, and says so', () {
@@ -828,22 +821,6 @@ void main() {
         expect(h.ble.connectCalls, 0);
         expect(restoreLines(h), isEmpty);
         expect(h.conn.connectedDeviceId, isNull);
-        h.dispose();
-      });
-    });
-
-    test('an arm older than 24 h is not adopted either', () {
-      // The stale branch returns before the window and before the adoption, so
-      // a phone that spent two days in a drawer does not wake up chasing a unit
-      // it lost contact with on Tuesday.
-      fakeAsync((async) {
-        final h = _Harness();
-        h.conn.restoreArm(_armedAgo(
-            ConnectionController.coldReconcileMaxAge +
-                const Duration(minutes: 1)));
-        async.flushMicrotasks();
-        expect(h.ble.connectCalls, 0);
-        expect(restoreLines(h), isEmpty);
         h.dispose();
       });
     });
