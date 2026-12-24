@@ -31,8 +31,8 @@
 /// Every chip is at least 40×40 dp and every one of them is measured by
 /// `declared_model_test.dart`. Not a style preference: 2026-08-13's report
 /// (「請問是否可以直接更改名稱？」) was about a control that worked perfectly and
-/// was 14×14 dp, and `devices_page.dart` records that as the SECOND time. A form
-/// made of twenty small targets is the third time waiting to happen.
+/// was 14×14 dp, and `devices_page_widgets.dart` records that as the SECOND
+/// time. A form made of twenty small targets is the third time waiting to happen.
 library;
 
 import 'package:flutter/material.dart';
@@ -44,9 +44,9 @@ import '../util/wide_layout.dart';
 
 /// Minimum side of every tappable thing in this dialog, in dp.
 ///
-/// Material asks for 48 and HIG for 44; 40 is the floor `devices_page.dart`
-/// settled on for a control that has to share a row, and this form reuses it so
-/// there is ONE number to move if it is ever raised.
+/// Material asks for 48 and HIG for 44; 40 is the floor
+/// `devices_page_widgets.dart` settled on for a control that has to share a
+/// row, and this form reuses it so there is ONE number to move if it is ever raised.
 const double kDeclaredTapTarget = 40;
 
 /// Show the declaration form for one saved unit.
@@ -732,7 +732,8 @@ class _TapTarget extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: Container(
-        // 🔴 No `alignment:` — see `devices_page.dart`'s `_RowAction`: a
+        // 🔴 No `alignment:` — see `_RowAction` in
+        // `devices_page_widgets.dart`: a
         // [Container] with one wraps its child in an [Align] that expands to the
         // incoming constraints, which inside a [Wrap] would make every chip the
         // full width of the dialog.

@@ -42,9 +42,9 @@ class HomePage extends StatelessWidget {
   });
 
   /// Switch to the devices tab. Routed through the shell rather than pushed
-  /// here: the shell owns tab state through a single entry point (`main.dart`'s
-  /// `_setTab`), and a second writer is what let the GNSS gate stay open behind
-  /// the Settings page once already.
+  /// here: the shell owns tab state through a single entry point
+  /// (`root_shell.dart`'s `_setTab`), and a second writer is what let the GNSS
+  /// gate stay open behind the Settings page once already.
   final VoidCallback? onOpenDevices;
 
   /// Open one unit's page.

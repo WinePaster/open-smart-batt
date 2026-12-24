@@ -122,7 +122,8 @@ class AppConfig {
   /// null here: telling a Play install to go to Play is noise.
   ///
   /// iOS needs no such variant: the on-launch check and the Settings row are
-  /// both already Android-only (`main.dart`, `settings_screen.dart`).
+  /// both already Android-only (`root_shell.dart`,
+  /// `settings_about_card.dart`).
   static const AppConfig openPlay = AppConfig(
     appName: 'OpenSmartBatt',
     edition: AppEdition.community,

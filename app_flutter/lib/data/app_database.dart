@@ -459,7 +459,7 @@ class Db {
   /// `seq - COUNT(*)` cannot tell rotation from a user's own `clearLog`, and
   /// v24 only papered over the case where the log happened to be EMPTY at
   /// upgrade time. It is not: `bootstrap()` writes the cold-start and restore
-  /// lines on every launch (`lib/main.dart`), and `ConnectionController._event`
+  /// lines on every launch (`lib/app/bootstrap.dart`), and `ConnectionController._event`
   /// writes on every link transition — none of them gated by `raw_packet_log`.
   /// So "cleared, then opened the app once, then upgraded" leaves a non-empty
   /// table, v24 changes nothing, and every export is headed `rotated: dropped=N`

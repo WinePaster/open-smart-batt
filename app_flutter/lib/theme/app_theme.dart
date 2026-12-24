@@ -269,7 +269,7 @@ class AppTheme {
   static const EdgeInsets cardPadding = EdgeInsets.all(15);
 
   /// The app's own text-size bump for [AppTextSize.large], applied on top of
-  /// the OS setting in `main.dart`. It has been 1.15 since the first build;
+  /// the OS setting in `app.dart`. It has been 1.15 since the first build;
   /// naming it means the gauge sizing below can tell "the user enlarged their
   /// system font" apart from "the app renders 15 % larger", which a bare
   /// literal could not.
@@ -484,7 +484,7 @@ class AppTheme {
   }
 }
 
-/// Publishes the app-side text factor that `main.dart` multiplied into the
+/// Publishes the app-side text factor that `app.dart` multiplied into the
 /// ambient [MediaQuery] text scaler, so [AppTheme.userTextScale] can divide
 /// out exactly that factor and nothing else.
 ///

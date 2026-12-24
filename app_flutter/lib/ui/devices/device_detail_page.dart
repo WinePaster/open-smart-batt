@@ -696,7 +696,7 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
 
   /// The only writer of [_tabIndex].
   ///
-  /// 🔑 Centralised for the reason `main.dart`'s `_setTab` is (commit
+  /// 🔑 Centralised for the reason `root_shell.dart`'s `_setTab` is (commit
   /// `430330e`): two call sites assigning the index directly is how one of them
   /// ends up skipping the bookkeeping beside it — here, the mount latch and the
   /// epoch. There is one caller today; the rule is for the second one.

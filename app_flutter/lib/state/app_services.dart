@@ -2,7 +2,7 @@
 ///
 /// Opens the app database, constructs the repositories + the BLE service, and
 /// wires the four [ChangeNotifier] controllers. Created once at startup (see
-/// `main.dart`) and provided to the widget tree via `MultiProvider`.
+/// `bootstrap.dart`) and provided to the widget tree via `MultiProvider`.
 ///
 /// Owns the lifecycle of everything IO-bound: call [dispose] on app teardown to
 /// release the controllers' stream subscriptions, the BLE link and the DB.
@@ -347,7 +347,8 @@ class AppServices {
       connection.bindMultiLink(multiLink);
       // design 0113: a new install starts with the switch on (the database
       // was just created); an upgrade keeps what the user had. Only for the
-      // database opened HERE — production never injects one (`main.dart`),
+      // database opened HERE — production never injects one
+      // (`bootstrap.dart`),
       // and a caller that does owns its own setup, the switch included.
       if (appDatabase == null && db.createdFresh) {
         await multiLink.enableForNewInstall();

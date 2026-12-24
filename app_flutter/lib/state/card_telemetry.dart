@@ -13,7 +13,7 @@
 /// shipped the same caller-side defect at least four times — see
 /// `display_module.dart`'s note ("a hardcoded list lets the next member slip
 /// past; that has happened four times"), design 0042 §3.9, design 0045 Q3 and
-/// `main.dart`'s tab-flag comment. The failure mode of a flag is also the worse
+/// `root_shell.dart`'s tab-flag comment. The failure mode of a flag is also the worse
 /// one: forget to CLEAR it and the real dashboard starts drawing plausible fake
 /// voltages, which is FB-43 with none of FB-43's tells (the numbers look right).
 ///

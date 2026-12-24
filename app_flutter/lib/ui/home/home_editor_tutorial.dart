@@ -65,7 +65,8 @@ Future<void> showHomeEditorTutorial(BuildContext context) async {
   Future<void>? write;
   await showDialog<void>(
     context: context,
-    // Same scrim as the startup disclaimer (`main.dart`), not the bottom
+    // Same scrim as the startup disclaimer
+    // (`community_disclaimer.dart`), not the bottom
     // sheet's lighter one — this is a dialog, and two dialogs in one app
     // dimming the screen by different amounts is noticeable.
     barrierColor: const Color(0xD904060A),

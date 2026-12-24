@@ -521,7 +521,7 @@ class MultiLinkController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The localized reading-line template, from the UI (see `main.dart`).
+  /// The localized reading-line template, from the UI (see `root_shell.dart`).
   void setBodyFormat(MultiLinkBodyFormat f) => _bodyFormat = f;
 
   /// D7: the notification's reading line, or null when no secondary is up

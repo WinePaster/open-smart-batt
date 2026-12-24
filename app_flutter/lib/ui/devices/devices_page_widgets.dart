@@ -124,7 +124,7 @@ class _Header extends StatelessWidget {
           // the debug stripes ONLY in a debug build — in release it is a silent
           // clip, which is how it survived to 2026-08-14 unnoticed (measured at
           // 37 px on a 320 pt surface). Widths here are not hypothetical:
-          // `main.dart` multiplies the system text scale by
+          // `app.dart` multiplies the system text scale by
           // `AppTheme.baseTextScale = 1.15` (the default Large text size) and
           // does NOT cap it, so a user at 2.0 renders this at 2.3×, and
           // `Select device` / `Rescan` are wider than the Chinese strings.
@@ -460,7 +460,7 @@ class _DeviceRow extends StatelessWidget {
               // answering is most likely a mis-tap of exactly that one.
               //
               // 🔴 A [Wrap], not a [Row] — changed 2026-08-17 when design 0066
-              // added a THIRD action ("型號") between the two. `main.dart`
+              // added a THIRD action ("型號") between the two. `app.dart`
               // MULTIPLIES the system text scale by `AppTheme.baseTextScale`
               // (under the default Large text size) and never clamps it, and
               // three words do not fit a 320 pt card the way two did. A `Row` of three loose [Flexible]s caps each at a

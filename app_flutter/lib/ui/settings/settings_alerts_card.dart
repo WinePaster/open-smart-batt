@@ -43,7 +43,7 @@ class _AlertsCardState extends State<_AlertsCard> {
     //
     // ⚠️ This is not the only refresh. The 「前往設定」 button sends the user out
     // of the app, and what they do there is invisible from here — so the app
-    // root re-reads the status on every resume (`main.dart`). Without that, a
+    // root re-reads the status on every resume (`app.dart`). Without that, a
     // user who granted the permission from the system settings would come back
     // to a row still saying they had refused.
     if (context.read<SettingsController>().settings.alertsEnabled) {

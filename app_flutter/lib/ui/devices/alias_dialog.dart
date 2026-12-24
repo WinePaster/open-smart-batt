@@ -39,9 +39,9 @@ Future<String?> showAliasDialog(
     // dismiss a keyboard is a reflex. On a 375 pt-wide phone — the reporter's
     // iPhone X — there is barely anywhere else to put that tap.
     //
-    // The app's other two dialogs already pass false (`main.dart:660`,
-    // `capture_wizard.dart:47`); this one being open was an omission, not a
-    // decision. Closing it costs nothing: 儲存 and 跳過 are both one tap away,
+    // The app's other two dialogs already pass false
+    // (`community_disclaimer.dart`, `capture_wizard.dart`); this one being open
+    // was an omission, not a decision. Closing it costs nothing: 儲存 and 跳過 are both one tap away,
     // and on Android the back button still cancels — an explicit gesture, not
     // a stray one.
     barrierDismissible: false,

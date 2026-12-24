@@ -147,7 +147,7 @@ class _BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: [
         // 🔵 **FB-108 (2026-09-02) — the glyph travels with the word**, the
         // same correction the history chart's own full-screen entry took in
-        // the same batch (`history_screen.dart`).
+        // the same batch (`history_trend_card.dart`).
         //
         // 🔴 This button has been reported once already: 2026-08-15, from the
         // field, verbatim 「但看不到」 — and the answer then was to make it

@@ -68,10 +68,10 @@ class SettingsController extends ChangeNotifier {
   AppThemeMode get themeMode => _settings.themeMode;
 
   /// Large (today's rendering, the default) or Small (the OS size alone).
-  /// `main.dart` reads it to pick the app-side text factor.
+  /// `app.dart` reads it to pick the app-side text factor.
   AppTextSize get textSize => _settings.textSize;
 
-  /// 「允許橫式畫面」 (design 0105 Q2 = B). `main.dart` forwards it to
+  /// 「允許橫式畫面」 (design 0105 Q2 = B). `app.dart` forwards it to
   /// `OrientationPolicy`.
   bool get allowLandscape => _settings.allowLandscape;
 

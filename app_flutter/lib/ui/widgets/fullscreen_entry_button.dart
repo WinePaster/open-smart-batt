@@ -10,7 +10,7 @@
 ///  * [Icons.fullscreen], the same glyph the home tab uses;
 ///  * at least 40x40 of tap target on both axes — FB-70's actual bill.
 ///
-/// ⚠️ `history_screen.dart` keeps its own copy, deliberately and for now: that
+/// ⚠️ `history_trend_card.dart` keeps its own copy, deliberately and for now: that
 /// one also MEASURES itself (`_expandButtonWidth`) because its width is the left
 /// half of the footnote row's symmetry, and pulling that responsibility in here
 /// would make this widget answer a question only that row asks. What must not

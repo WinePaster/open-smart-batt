@@ -131,7 +131,7 @@ class DevicesPage extends StatefulWidget {
   /// pushed [DeviceDetailPage] this page opens, because switching the tab
   /// underneath a route the user is still looking at is indistinguishable from
   /// the control being dead. Do not replace it with a bare tab switch — see
-  /// `main.dart`'s `_openSettingsFromDetail`.
+  /// `root_shell.dart`'s `_openSettingsFromDetail`.
   final VoidCallback? onOpenSettings;
 
   @override

@@ -135,9 +135,9 @@ class _SpeedCardState extends State<SpeedCard>
   /// budget getting the benefit for free.
   ///
   /// 🔴 Built eagerly in [initState] and disposed in [dispose]. `late final … =
-  /// createTicker(…)` would be evaluated on first USE, and `devices_page.dart`
-  /// has already paid for that mistake once: if the first use is inside
-  /// `dispose()` the ticker is created against a deactivated element.
+  /// createTicker(…)` would be evaluated on first USE, and
+  /// `devices_page_widgets.dart` has already paid for that mistake once: if the
+  /// first use is inside `dispose()` the ticker is created against a deactivated element.
   late final Ticker _ticker;
 
   /// The string [build] last rendered, and the only thing a frame is allowed to

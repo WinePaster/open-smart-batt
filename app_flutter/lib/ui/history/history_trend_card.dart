@@ -543,7 +543,8 @@ class _HistoryTrendCardState extends State<HistoryTrendCard> {
   ///     noticed — design 0089 Q3 retired the neighbouring ⇅ for exactly that.
   ///  2. **The wrong glyph.** `open_in_full` is a diagonal "expand / open
   ///     elsewhere" arrow; full screen is the four-corner one, and this app's
-  ///     OWN home-tab button already uses `Icons.fullscreen` (`main.dart`).
+  ///     OWN home-tab button already uses `Icons.fullscreen`
+  ///     (`shell_chrome.dart`).
   ///     One concept must not have two symbols inside one app.
   ///  3. **The weakest thing on the card.** 16 px of `muted` beside a 10 px
   ///     `muted` footnote, while it is the ONLY route to the landscape page

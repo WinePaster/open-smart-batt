@@ -157,7 +157,7 @@ Future<void> bootstrap({
 /// Turn on CoreBluetooth state restoration and say what happened, without ever
 /// being able to stop the app from starting (design 0060 §3.8 / §6).
 ///
-/// 🔴 The `try` is the point. `main.dart:59-71` reserves `StartupFailureApp` for
+/// 🔴 The `try` is the point. [bootstrap] reserves `StartupFailureApp` for
 /// the database failing to open — the one failure that takes the diagnostic log
 /// down with it — and a BLE OPTION not being settable is nothing of the kind: on
 /// a desktop host, in a test, or on any platform without the plugin, the call

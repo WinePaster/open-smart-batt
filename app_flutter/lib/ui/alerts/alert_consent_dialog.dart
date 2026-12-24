@@ -64,7 +64,7 @@ Future<bool> showAlertsConsentDialog(BuildContext context) async {
               Text(l10n.alertsConsentIntro, style: bodyStyle),
               const SizedBox(height: 10),
               // 🔴 FB-105 — the two per-platform lines are GONE from this list.
-              // Same reason as the Settings card (see settings_screen.dart):
+              // Same reason as the Settings card (see settings_alerts_card.dart):
               // they explained our implementation, not the user's decision, and
               // the iOS one made a reporter believe detection was intermittent.
               // This dialog is a one-time gate before asking for notification
