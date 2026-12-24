@@ -20,6 +20,7 @@ import 'package:open_smart_batt/l10n/app_localizations.dart';
 import '../../demo/demo.dart';
 import '../../state/state.dart';
 import '../../theme/app_theme.dart';
+import '../util/export_actions.dart';
 import '../util/export_header.dart';
 import '../util/export_scope.dart';
 import '../util/export_share.dart';
@@ -53,13 +54,7 @@ Future<void> reportProblem(
   );
   if (decision == null || !context.mounted) return;
   if (decision.enableLogging) {
-    // FB-32 §3.2: enabling CANCELS. The rows do not exist yet, so carrying on
-    // would hand over an equally empty log while implying the gap was fixed.
-    await settings.setRawPacketLog(true);
-    messenger.showSnackBar(SnackBar(
-      duration: const Duration(milliseconds: 3200),
-      content: Text(l10n.rawLogEnabledSnack),
-    ));
+    await turnOnRawPacketLog(settings, messenger, l10n);
     return;
   }
   // design 0100 Q4: no "this connection only" — the CSV has no such slice, and
@@ -172,6 +167,7 @@ class _ReportDialogState extends State<_ReportDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final muted = TextStyle(color: context.colors.muted, height: 1.5);
+    final log = rawLogNotice(l10n, rawFrames: widget.rawFrames);
     return AlertDialog(
       title: Text(l10n.reportDialogTitle),
       content: SingleChildScrollView(
@@ -189,19 +185,12 @@ class _ReportDialogState extends State<_ReportDialog> {
                 key: const ValueKey('report-identifiers'), style: muted),
             const SizedBox(height: 12),
             Text(
-              widget.rawFrames
-                  ? l10n.rawLogContentsDialogTitle
-                  : l10n.rawLogOffDialogTitle,
+              log.title,
               key: const ValueKey('report-raw-title'),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
-            Text(
-              widget.rawFrames
-                  ? l10n.rawLogContentsDialogBody
-                  : l10n.rawLogOffDialogBody,
-              style: muted,
-            ),
+            Text(log.body, style: muted),
             const SizedBox(height: 14),
             TextField(
               key: const ValueKey('report-note'),

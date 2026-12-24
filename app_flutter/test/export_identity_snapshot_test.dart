@@ -412,9 +412,11 @@ void main() {
       'lib/ui/history/device_history_tab.dart',
       // design 0100: the Settings buttons and the report bundle ask; the
       // writing is done by `export_writers.dart`.
-      // 📦 design 0118: the buttons are on two cards, each now in its own
-      // file. This list only forbids things, so a card left out of it would
-      // go unchecked without anything turning red.
+      // 📦 design 0118: the two buttons' exports are in `export_actions.dart`.
+      // The cards that hold the buttons stay on the list: it only forbids
+      // things, so an export that grew back on a card would otherwise go
+      // unchecked without anything turning red.
+      'lib/ui/util/export_actions.dart',
       'lib/ui/settings/settings_data_card.dart',
       'lib/ui/settings/settings_diagnostics_card.dart',
       'lib/ui/settings/report_problem.dart',

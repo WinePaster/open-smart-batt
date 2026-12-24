@@ -83,50 +83,12 @@ class _DataCardState extends State<_DataCard> {
 
   Future<void> _exportAll() async {
     if (_busy) return;
-    // Pick the unit BEFORE showing the spinner — the sheet is the user's
-    // decision point, not work.
-    // design 0061 T4c: this button HAS a history CSV to describe, so it offers
-    // the detail choice. No `since` — "export all data" means all of it, and
-    // the size estimate is scoped the same way the file is.
-    final target = await chooseExportScope(
+    await exportAllData(
       context,
-      offerSession: false,
-      offerGranularity: true,
+      onBusy: (b) {
+        if (mounted) setState(() => _busy = b);
+      },
     );
-    if (target == null || !mounted) return;
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    // Every phone-side fact the file states, read before the first await
-    // (design 0100 moved the writer to `export_writers.dart`, shared with the
-    // report bundle). The layout comes from the target — FB-68.
-    final capture = ExportCapture.of(context, target);
-    // iPad popover anchor (D.7): capture before any await invalidates context.
-    final origin = sharePositionFromContext(context);
-    try {
-      final filename = allDataCsvFileName(target);
-      final file = await exportTempFile(filename);
-      final rows = await writeAllDataCsv(capture, file);
-      // Row count, not text emptiness: the preamble means the file is never
-      // empty, so the older `!csv.contains('\n')` test would always pass and
-      // hand the user a header-only file with no warning.
-      if (rows == 0) {
-        await file.delete().catchError((_) => file);
-        messenger.showSnackBar(SnackBar(duration: const Duration(milliseconds: 1600), content: Text(l10n.commonNoRecordsToExport)));
-        return;
-      }
-      await shareExportFile(
-        file: file,
-        filename: filename,
-        mimeType: 'text/csv',
-        subject: l10n.settingsExportSubjectAllData(capture.appName),
-        sharePositionOrigin: origin,
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(duration: const Duration(milliseconds: 1600), content: Text(l10n.commonExportFailed('$e'))));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _clear() async {
