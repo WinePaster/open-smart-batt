@@ -205,8 +205,14 @@ ConnectionFailureCopy connectionFailureCopy({
     );
   }
   if (gaveUp) {
+    // The radio went off under an iOS link. Nothing has ended: the app asks for
+    // the unit again once Bluetooth is on, so the give-up title is not true,
+    // and neither is the advice, which says that it will not try again.
+    final awaitsRadio = autoConnectArmed && radioCodes.contains(lastError);
     return ConnectionFailureCopy(
-      title: l10n.disconnectedGaveUpTitle,
+      title: awaitsRadio
+          ? l10n.disconnectedAutoConnecting
+          : l10n.disconnectedGaveUpTitle,
       // One title, three reasons — because the remedy is what differs, and the
       // remedy is the only part worth reading. `device_unreachable` is the one
       // FB-53 split out of `device_stale`: "walk over to it" and "scan again"
@@ -244,6 +250,7 @@ ConnectionFailureCopy connectionFailureCopy({
         // and powered" is the wrong instruction, and "scan for it below" is
         // only half of the remedy.
         'wrong_device' => l10n.disconnectedWrongDeviceHint,
+        _ when awaitsRadio => null,
         // FB-119: before the radio test only because the two sets are
         // disjoint — a radio code never reaches this arm.
         final String code when blackBox && blackBoxAsleepCodes.contains(code) =>
@@ -321,6 +328,7 @@ ConnectionBadge connectionBadgeFor({
   required bool isOnline,
   required bool working,
   required bool setupStalled,
+  required bool autoConnectArmed,
   required String? lastError,
 }) {
   if (!isCurrentDevice) return ConnectionBadge.offline;
@@ -329,7 +337,10 @@ ConnectionBadge connectionBadgeFor({
   if (setupStalled || lastError == 'gatt_setup_stalled') {
     return ConnectionBadge.notAnswering;
   }
-  if (gaveUpCodes.contains(lastError)) return ConnectionBadge.failed;
+  if (gaveUpCodes.contains(lastError) &&
+      !(autoConnectArmed && radioCodes.contains(lastError))) {
+    return ConnectionBadge.failed;
+  }
   return ConnectionBadge.offline;
 }
 

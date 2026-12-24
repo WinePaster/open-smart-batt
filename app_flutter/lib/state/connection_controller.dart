@@ -201,12 +201,13 @@ class ConnectionController extends ChangeNotifier {
       _endTakeBack();
       return;
     }
-    if (armed) {
-      // Armed ⇒ not `connected` (that event stands the watchdog down), so
-      // this cancels only the pending OS connect, never a live link.
-      _cancelAutoConnectWatchdog();
-      unawaited(_ble.disconnect().catchError((Object _) {}));
-    }
+    // Armed ⇒ not `connected`, so this cancels only what the OS was asked to
+    // do. `retrying` alone is no such promise: leaving one unit for another
+    // starts that wait too, and the other one can be live before it is over.
+    _cancelAutoConnectWatchdog();
+    unawaited(armed
+        ? _ble.disconnect().catchError((Object _) {})
+        : _ble.withdrawAutoConnect());
     notifyListeners();
   }
 
@@ -772,6 +773,17 @@ class ConnectionController extends ChangeNotifier {
   /// its closure; the resume checkpoint has no closure to read it from.
   String? _autoConnectArmedId;
 
+  /// The radio was not on when the hand-off was to be armed. It is armed when
+  /// the radio is back ([_onAdapterState]).
+  ///
+  /// 2026-12-24 review: the backoff ladder ran instead, five attempts in a
+  /// minute that the missing radio refused as well. Turned back on after that,
+  /// the phone reconnected the unit by itself, because the plugin asks for it
+  /// again on that edge, while the app had given up and read nothing. Every
+  /// hand-off refused in the field logs (23, 2026-08-07 … 10-25) was refused
+  /// for the radio: switched off 9 times, reset by iOS itself 14 times.
+  bool _armWhenRadioIsOn = false;
+
   /// Set while a LATE verdict is being held back — see [autoConnectThawGrace].
   Timer? _autoConnectGraceTimer;
 
@@ -1121,7 +1133,8 @@ class ConnectionController extends ChangeNotifier {
   /// [maxReconnectAttempts].
   int get reconnectAttempts => _reconnectAttempts;
 
-  /// True while an armed iOS autoConnect hand-off is still outstanding.
+  /// True while an iOS autoConnect hand-off is still outstanding: armed, or
+  /// waiting for the radio to be armed.
   ///
   /// This is the gap [isBusy] and [isRetrying] BOTH miss, and it is the widest
   /// one on this screen. The hand-off is the OS's, not ours: the link really is
@@ -1143,7 +1156,8 @@ class ConnectionController extends ChangeNotifier {
   /// ticker and would sit there frozen without one — a wrong number is worse
   /// than none. The copy states the DEADLINE ([autoConnectWatchdog]) instead,
   /// which is the part the user is actually missing.
-  bool get isAutoConnectArmed => _autoConnectArmedAt != null;
+  bool get isAutoConnectArmed =>
+      _autoConnectArmedAt != null || _armWhenRadioIsOn;
 
   /// The unit this launch is taking back from a process iOS ended while it was
   /// waiting for that unit (design 0060), or null. It is also
@@ -1893,6 +1907,7 @@ class ConnectionController extends ChangeNotifier {
     final ml = _multiLink;
     if (ml != null) await ml.beforePrimaryConnect(deviceId);
     _reconnectTimer?.cancel();
+    final awaited = isAutoConnectArmed && _desiredDeviceId == deviceId;
     // FB-53: a manual connect supersedes an armed autoConnect and its deadline
     // — the user has just restated, by hand, what they want to be connected to.
     _cancelAutoConnectWatchdog();
@@ -1945,6 +1960,14 @@ class ConnectionController extends ChangeNotifier {
             deviceId: deviceId, requestedId: _linkIdentity.requestedDeviceId);
       }
       _event('connect aborted: $code', deviceId: deviceId);
+      // What the phone was still asked for goes with the unit it was for; with
+      // the radio off that is never a live link.
+      unawaited(isBusy
+          ? _ble.disconnect().catchError((Object _) {})
+          : _ble.withdrawAutoConnect());
+      // Asking again for the very unit that is being waited for does not end
+      // the wait.
+      _armWhenRadioIsOn = awaited;
       notifyListeners();
       return;
     }
@@ -2809,6 +2832,11 @@ class ConnectionController extends ChangeNotifier {
           _scheduleReconnect();
         }
       }
+      // Nobody here is going to ask for the unit again, so neither may the
+      // phone: it would hold a link the app calls disconnected.
+      if (!isAutoConnectArmed && !isRetrying && _adoptedRestoreId == null) {
+        unawaited(_ble.withdrawAutoConnect());
+      }
     }
     _updateWakelock();
     _updateMonitor();
@@ -2874,33 +2902,52 @@ class ConnectionController extends ChangeNotifier {
   /// gets no recovery attempt at all after a drop, on the strength of an error
   /// raised before any attempt was made.
   ///
+  /// Not when the radio is what is missing: the ladder has nothing to go up
+  /// without it, so the hand-off waits for the radio ([_armWhenRadioIsOn]).
+  ///
   /// The watchdog goes first, unconditionally: it is a deadline on a pending
   /// connect, and there is no pending connect. Leaving it armed would fire
   /// `autoconnect_timeout` three minutes into a ladder that has long since
   /// finished, and drop whatever link the ladder had by then established.
   void _onArmAutoConnectFailed(String id, Object error) {
     _cancelAutoConnectWatchdog();
-    // Classify before anything else can overwrite it. A radio that went down
-    // between the drop and this call explains everything and the ladder is
-    // about to fail five times for that one reason; naming it now means the
-    // give-up card at the end of the ladder has something true to show.
-    final reason =
-        connectFailureError(adapter: _adapter, isIOS: Platform.isIOS, error: error);
-    // FB-86: `id` is the unit the arm was for, and this method's own guard
-    // below re-reads it against `_desiredDeviceId` for the same reason.
-    if (reason != null) _setError(reason, deviceId: id);
-    _event('auto-reconnect: autoConnect could not be armed '
-        '(${reason ?? 'cancelled'}) — falling back to the backoff ladder: $error');
     // The same guards the call site applies, re-read: this runs a microtask
     // later and the user may have moved on.
-    if (!_manualDisconnect &&
+    final wanted = !_manualDisconnect &&
         _settings.autoReconnect &&
         !_failures.stalled &&
         !_autoConnectGaveUp &&
-        _desiredDeviceId == id) {
-      _scheduleReconnect();
+        _desiredDeviceId == id;
+    if (wanted && !isAdapterOn) {
+      _armWhenRadioIsOn = true;
+      // An error only if the user has to do something about it. When iOS
+      // restarts its Bluetooth service (`turningOn`) the radio is back in
+      // seconds, and this used to be filed as the unit's own (`device_stale`).
+      final reason = _noteRadioError();
+      _event('auto-reconnect: autoConnect could not be armed '
+          '(${reason ?? _adapter.name}) — waiting for the radio');
+      notifyListeners();
+      return;
     }
+    // FB-86: `id` is the unit the arm was for, and the guard above re-reads it
+    // against `_desiredDeviceId` for the same reason.
+    final reason =
+        connectFailureError(adapter: _adapter, isIOS: Platform.isIOS, error: error);
+    if (reason != null) _setError(reason, deviceId: id);
+    _event('auto-reconnect: autoConnect could not be armed '
+        '(${reason ?? 'cancelled'}) — falling back to the backoff ladder: $error');
+    if (wanted) _scheduleReconnect();
     notifyListeners();
+  }
+
+  /// What the user has to do before the radio can be used again, filed as the
+  /// error of the unit that waits for it. Null if there is nothing to do.
+  String? _noteRadioError() {
+    if (!adapterBlocksConnect(_adapter)) return null;
+    final reason =
+        connectFailureError(adapter: _adapter, isIOS: Platform.isIOS);
+    if (reason != null) _setError(reason, deviceId: _desiredDeviceId);
+    return reason;
   }
 
   /// Expose the iOS hand-off to tests.
@@ -3081,6 +3128,7 @@ class ConnectionController extends ChangeNotifier {
         _adoptedRestoreId != null;
     _autoConnectArmedAt = null;
     _autoConnectArmedId = null;
+    _armWhenRadioIsOn = false;
     _adoptedRestoreId = null;
     if (mayHaveRow) _clearArmRow();
   }
@@ -3772,6 +3820,9 @@ class ConnectionController extends ChangeNotifier {
       // Before the scan below and before the listeners, whose presence scan
       // starts on this very edge: a connect stops a scan that is running.
       _takeBack();
+      if (_armWhenRadioIsOn) _armAutoConnect();
+    } else if (_armWhenRadioIsOn) {
+      _noteRadioError();
     }
     // D.2: when the radio / permission resolves to ON after having been
     // not-yet-on (iOS `.unknown`/`.unauthorized`/`.notDetermined` → `.on`, or

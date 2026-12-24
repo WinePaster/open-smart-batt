@@ -226,8 +226,14 @@ class _StateConn extends ConnectionController {
   @override
   bool get isSetupStalledUnattributed => stalledLatch;
 
-  void state({String? error, bool stalled = false}) {
+  bool armed = false;
+
+  @override
+  bool get isAutoConnectArmed => armed;
+
+  void state({String? error, bool stalled = false, bool armed = false}) {
     this.error = error;
+    this.armed = armed;
     stalledLatch = stalled;
     notifyListeners();
   }
@@ -1442,6 +1448,28 @@ void main() {
         expect(chip.color, raw.withValues(alpha: 0.09), reason: '$word: wash');
       }
     });
+
+    // 2026-12-24: the radio went off under the link, and the app goes on once
+    // it is back. Both kinds of row: a saved unit, and one that is not.
+    for (final (id, tab) in [('DEV-A', 'Saved'), ('DEV-NEW', 'Scan')]) {
+      testWidgets('waiting for Bluetooth is no failure ($tab)', (tester) async {
+        final s = await pumpWithState(tester);
+        addTearDown(() {
+          conn.dispose();
+          return teardown(tester, s);
+        });
+        ble.connectedId = id;
+        conn.state(error: 'bluetooth_off');
+        await settle(tester);
+        if (tab == 'Scan') await openScanTab(tester);
+        expect(find.text('Connection failed'), findsOneWidget,
+            reason: 'a connect that was refused');
+        conn.state(error: 'bluetooth_off', armed: true);
+        await settle(tester);
+        expect(find.text('Connection failed'), findsNothing);
+        expect(find.text('Not connected'), findsOneWidget);
+      });
+    }
 
     /// badge word -> the FULL sentence its page must carry. The empty string is
     /// the connected case, whose "full report" is the dashboard itself.

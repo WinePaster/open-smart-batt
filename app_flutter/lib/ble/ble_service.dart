@@ -346,6 +346,16 @@ class BleService {
   /// the last values after a drop, not go blank.
   _LinkState? _current;
 
+  /// The unit the phone was asked to bring back by itself ([connect] with
+  /// `autoConnect`), until that is taken back.
+  ///
+  /// The plugin remembers such a unit until `disconnect()` is called on it, not
+  /// until it is connected. It asks the phone again after every drop, and each
+  /// time the radio comes on, also when the request itself was refused. So it
+  /// can outlive the link it was made for, and by then no handle is left here
+  /// to call `disconnect()` on.
+  String? _autoConnectId;
+
   /// Reported by [currentSample] before any link has ever existed. Held rather
   /// than built per call so repeated reads keep returning the same instance,
   /// as a service-lifetime decoder used to.
@@ -984,7 +994,7 @@ class BleService {
     // one unit — it is `disconnect()` below, not the epoch, that decides how
     // many links survive.
     _invalidateAllLinks();
-    await disconnect();
+    await _leaveCurrent(next: deviceId);
     await stopScan();
 
     // design 0097: a demo id never reaches the plugin. Branching here, after
@@ -1047,6 +1057,7 @@ class BleService {
       // only for re-connecting a link that was previously healthy (a dropped,
       // known-good device), never for a first connect to a possibly-stale id.
       link.retryingConnect = false;
+      _autoConnectId = deviceId;
       try {
         await device.connect(mtu: null, autoConnect: true);
       } catch (e) {
@@ -1684,7 +1695,10 @@ class BleService {
   }
 
   /// Disconnect the current device and reset state.
-  Future<void> disconnect() async {
+  Future<void> disconnect() => _leaveCurrent();
+
+  /// [disconnect], on the way to [next] if there is one.
+  Future<void> _leaveCurrent({String? next}) async {
     // FB-39: bump before the early return too. A disconnect requested while a
     // setup is mid-await must invalidate it even when the plugin handle has
     // already been cleared — that is exactly the window the guard exists for,
@@ -1692,7 +1706,17 @@ class BleService {
     _invalidateAllLinks();
     final link = _current;
     final device = link?.device;
-    if (link == null || (device == null && link.peer == null)) return;
+    if (link == null || (device == null && link.peer == null)) {
+      // Not for [next], which is about to be asked for again: taken back, the
+      // phone would stop waiting for it in between.
+      //
+      // Not awaited either. The plugin keeps the order anyway, and this can
+      // wait up to 10 s for another unit's connect. Meanwhile the screen would
+      // show nothing of the tap that brought us here, and a second tap would
+      // overtake it.
+      if (_autoConnectId != next) unawaited(withdrawAutoConnect());
+      return;
+    }
     // 2026-12-24 review (BLE-02): a link that has not reached `ready` is
     // cancelled, not queued. Read before the state below overwrites it.
     final beforeReady = link.settingUp ||
@@ -1701,12 +1725,30 @@ class BleService {
     _setState(BleLinkState.disconnecting);
     try {
       if (device != null) {
+        _autoConnectId = null; // the call below takes that back as well
         await _disconnectDevice(device, beforeReady: beforeReady);
       }
     } catch (_) {
       // Ignore: teardown still proceeds via the connectionState callback.
     }
     await _teardown(link, emitDisconnected: true);
+  }
+
+  /// Take back what the phone was asked to do by itself ([_autoConnectId]),
+  /// once the link it was asked for is gone. A link that is up, or being made,
+  /// is [disconnect]'s to end.
+  ///
+  /// 2026-12-24 review: nothing did this. The phone went on reconnecting a unit
+  /// the app had given up on, and held a link that nobody here was reading.
+  Future<void> withdrawAutoConnect() async {
+    final id = _autoConnectId;
+    if (id == null || connectedDeviceId == id) return;
+    _autoConnectId = null;
+    try {
+      await _disconnectDevice(BluetoothDevice.fromId(id), beforeReady: true);
+    } catch (_) {
+      // The plugin has forgotten the unit by then, whatever the phone answers.
+    }
   }
 
   /// The platform call [disconnect] makes (2026-12-24 review, BLE-02).

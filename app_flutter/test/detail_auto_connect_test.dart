@@ -440,15 +440,93 @@ void main() {
     expect(conn.connectToSavedCalls, 0);
   });
 
-  testWidgets('A9: armed or retrying counts as in flight', (tester) async {
+  testWidgets('A9: retrying counts as in flight', (tester) async {
+    await boot(tester, configure: (c) => c.retrying = true);
+    expect(conn.connectToSavedCalls, 0);
+  });
+
+  testWidgets('A9b: so does the phone waiting for this very unit', (
+    tester,
+  ) async {
     await boot(
       tester,
       configure: (c) => c
         ..armed = true
-        ..retrying = true,
+        ..current = 'DEV-A',
     );
     expect(conn.connectToSavedCalls, 0);
+    expect(conn.skips.single, contains('armed'));
   });
+
+  // A page opened beside a live link does not connect (A2), and stays ready to.
+  // The phone gets that link back by itself, often within a second.
+  testWidgets('A9c: a link that drops while this page is open is waited for '
+      'first', (tester) async {
+    await boot(
+      tester,
+      configure: (c) => c
+        ..online = true
+        ..current = 'DEV-B',
+    );
+    for (final asked in [false, true]) {
+      conn
+        ..online = false
+        ..armed = true
+        ..busy = asked
+        ..bump();
+      await tester.pump();
+      await tester.pump();
+      expect(conn.connectToSavedCalls, 0);
+    }
+  });
+
+  // 2026-12-24 review. A dropped link is waited for until Bluetooth is back,
+  // and then for up to three minutes (iOS). The page of another unit stayed
+  // unconnected for all that time, and said nothing about it.
+  testWidgets('A9d: opened while Bluetooth was off, it connects when '
+      'Bluetooth is back, although another unit is waited for', (tester) async {
+    await boot(
+      tester,
+      configure: (c) => c
+        ..armed = true
+        ..current = 'DEV-B'
+        ..adapterOn = false
+        ..error = 'bluetooth_off',
+    );
+    expect(conn.connectToSavedCalls, 0);
+
+    conn
+      ..adapterOn = true
+      ..error = null
+      ..busy = true // the phone is asked for DEV-B on the same edge
+      ..bump();
+    await tester.pump();
+    await tester.pump();
+    expect(conn.connectToSavedCalls, 1);
+    expect(conn.lastTargetId, 'DEV-A');
+  });
+
+  for (final (what, unit, armed) in const [
+    ('this very unit is what is waited for', 'DEV-A', true),
+    ('the user has another one connecting', 'DEV-B', false),
+  ]) {
+    testWidgets('A9e: …but not if $what', (tester) async {
+      await boot(
+        tester,
+        configure: (c) => c
+          ..armed = armed
+          ..current = unit
+          ..adapterOn = false,
+      );
+      conn
+        ..adapterOn = true
+        ..busy = true
+        ..bump();
+      await tester.pump();
+      await tester.pump();
+      expect(conn.connectToSavedCalls, 0);
+    });
+  }
 
   testWidgets('A10: at most one attempt per page, however often it rebuilds', (
     tester,

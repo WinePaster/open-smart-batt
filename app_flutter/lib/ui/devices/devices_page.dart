@@ -877,6 +877,7 @@ class _DevicesPageState extends State<DevicesPage>
           isOnline: secondary || conn.isOnline,
           working: working || _connectingId == d.id,
           setupStalled: conn.isSetupStalledFor(d.id),
+          autoConnectArmed: conn.isAutoConnectArmed,
           // FB-86: this row's OWN error, not whatever the controller last
           // recorded. `isCurrentDevice` above already returns 未連線 for
           // a row that is not the current unit, so nothing on screen
@@ -1029,6 +1030,7 @@ class _DevicesPageState extends State<DevicesPage>
               isOnline: conn.isOnline,
               working: working || _connectingId == pinnedId,
               setupStalled: conn.isSetupStalledFor(pinnedId),
+              autoConnectArmed: conn.isAutoConnectArmed,
               lastError: conn.lastErrorFor(pinnedId),
             ),
             onOpenDetail: () => unawaited(_openDetail(pinnedId,

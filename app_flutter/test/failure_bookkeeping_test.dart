@@ -624,6 +624,7 @@ void main() {
 
     test('the OS would not take it: why, and we retry instead', () {
       withRig((rig) {
+        rig.adapter(BluetoothAdapterState.on);
         rig.connect('A');
         rig.ble.connectError = gattError;
         rig.during(rig.conn.armAutoConnect);

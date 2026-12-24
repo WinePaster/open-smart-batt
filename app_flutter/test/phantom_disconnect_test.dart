@@ -137,7 +137,7 @@ class _FakeBle extends BleService {
 
   @override
   Stream<BluetoothAdapterState> get adapterState =>
-      const Stream<BluetoothAdapterState>.empty();
+      Stream<BluetoothAdapterState>.value(BluetoothAdapterState.on);
 
   @override
   Stream<bool> get scanning => const Stream<bool>.empty();
@@ -572,9 +572,11 @@ void main() {
       // `_reconnectAttempts` still 0 because the hand-off path never touches
       // the ladder. Nothing scheduled, nothing logged, and the only thing left
       // with an opinion was a watchdog on a connect that was never registered.
+      //
+      // Refused because the radio is off is another case: radio_off_test.dart.
       final h = _Harness();
       addTearDown(h.dispose);
-      h.ble.autoConnectError = StateError('CBCentralManager is not powered on');
+      h.ble.autoConnectError = StateError('invalid remoteId');
       await h.conn.connect('AA');
       final before = h.ble.connectCalls;
       h.conn.armAutoConnect();

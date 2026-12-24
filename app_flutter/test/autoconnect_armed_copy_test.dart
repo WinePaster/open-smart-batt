@@ -127,6 +127,27 @@ void main() {
       expect(both.title, en.disconnectedGaveUpTitle);
     });
 
+    // 2026-12-24: the radio went off under the link. The app asks for the unit
+    // again once Bluetooth is on, so this is not a verdict.
+    test('but a radio that is off is no verdict: what is missing, and no '
+        'give-up', () {
+      final off = _copy(en, lastError: 'bluetooth_off', autoConnectArmed: true);
+      expect(off.title, en.disconnectedAutoConnecting);
+      expect(off.body, en.devicesConnectFailedBluetoothOff);
+      expect(off.hasAdvice, isFalse,
+          reason: 'the advice card says it will not try again');
+
+      final denied = _copy(en,
+          lastError: 'bluetooth_unauthorized', autoConnectArmed: true);
+      expect(denied.title, en.disconnectedAutoConnecting);
+      expect(denied.body, en.devicesConnectFailedBluetoothUnauthorized);
+
+      final alone = _copy(en, lastError: 'bluetooth_off');
+      expect(alone.title, en.disconnectedGaveUpTitle,
+          reason: 'nothing is waiting: a connect that was refused');
+      expect(alone.hasAdvice, isTrue);
+    });
+
     test('the stalled latch still outranks everything', () {
       final stalled = _copy(en, setupStalled: true, setupFailures: 3);
       final both = _copy(en,
@@ -134,6 +155,30 @@ void main() {
 
       expect(both.title, stalled.title);
       expect(both.title, en.disconnectedStalledTitle);
+    });
+  });
+
+  group('the word on the row agrees with the page', () {
+    ConnectionBadge badge({String? lastError, bool armed = false}) =>
+        connectionBadgeFor(
+          isCurrentDevice: true,
+          isOnline: false,
+          working: false,
+          setupStalled: false,
+          autoConnectArmed: armed,
+          lastError: lastError,
+        );
+
+    test('waiting, with or without the radio, is not a failure', () {
+      expect(badge(armed: true), ConnectionBadge.offline);
+      expect(badge(armed: true, lastError: 'bluetooth_off'),
+          ConnectionBadge.offline);
+    });
+
+    test('a refused connect is one, and so is the end of the wait', () {
+      expect(badge(lastError: 'bluetooth_off'), ConnectionBadge.failed);
+      expect(badge(armed: true, lastError: 'autoconnect_timeout'),
+          ConnectionBadge.failed);
     });
   });
 }

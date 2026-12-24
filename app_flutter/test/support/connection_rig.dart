@@ -10,7 +10,7 @@
 // send it with [ConnectionRig.link].
 //
 // Used by failure_bookkeeping_test.dart and link_identity_test.dart (design
-// 0118, steps C1 and C2).
+// 0118, steps C1 and C2), take_back_test.dart and radio_off_test.dart.
 import 'dart:async';
 
 import 'package:clock/clock.dart';
@@ -223,6 +223,10 @@ class ScriptedBle extends BleService {
   Object? disconnectError;
   Object? scanError;
 
+  /// How often the controller took back what the phone had been asked to do by
+  /// itself. Not an event: it happens after every drop nobody retries.
+  int withdrawals = 0;
+
   void emitLink(BleLinkState s) => _link.add(s);
   void emitScan(List<DiscoveredDevice> r) => _scan.add(r);
   void emitAdapter(BluetoothAdapterState s) => _adapter.add(s);
@@ -268,6 +272,9 @@ class ScriptedBle extends BleService {
     final e = disconnectError;
     if (e != null) throw e;
   }
+
+  @override
+  Future<void> withdrawAutoConnect() async => withdrawals++;
 
   @override
   Future<void> startScan(
