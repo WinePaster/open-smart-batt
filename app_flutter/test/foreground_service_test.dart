@@ -269,7 +269,7 @@ void main() {
   // connected in 0.7 s.
   group('the service holds through an auto-reconnect (2026.11.12/005)', () {
     Future<(AppServices, _StubBle, _FakeMonitor)> onlineThenDropped(
-        {bool holds = true}) async {
+        {bool holds = true, TelemetrySample? reading}) async {
       final ble = _StubBle();
       final monitor = _FakeMonitor(holdsThroughReconnect: holds);
       final s = await makeServices(ble, monitor);
@@ -288,6 +288,11 @@ void main() {
       ble.emitLink(BleLinkState.ready);
       await settle();
       expect(s.connection.monitorRunning, isTrue);
+      if (reading != null) {
+        ble.emitTelemetry(reading);
+        await settle();
+        expect(monitor.posted.last.body, isNot(contains('(')));
+      }
       // A radio drop of a healthy link: the ladder takes over.
       ble.emitLink(BleLinkState.disconnected);
       await settle();
@@ -316,6 +321,21 @@ void main() {
       ble.emitTelemetry(sampleAt(pvlt: 13.2));
       await settle();
       expect(monitor.posted.last.title, 'monitoring');
+    });
+
+    // With Bluetooth off the service is held for minutes.
+    test('the last reading says when it was, until there is a link again',
+        () async {
+      final (_, ble, monitor) =
+          await onlineThenDropped(reading: sampleAt(pvlt: 13.2));
+      expect(monitor.posted.last.title, 'connecting');
+      expect(monitor.posted.last.body,
+          matches(RegExp(r'^13\.20 V.* \(\d\d:\d\d\)$')));
+      ble.emitLink(BleLinkState.connected);
+      ble.emitLink(BleLinkState.ready);
+      await settle();
+      expect(monitor.posted.last.body, startsWith('13.20 V'));
+      expect(monitor.posted.last.body, isNot(contains('(')));
     });
 
     test('"stop" while reconnecting stops the reconnect too', () async {

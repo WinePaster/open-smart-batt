@@ -313,9 +313,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   /// made while looking at this page.
   int? _disconnectsAtOpen;
 
-  /// Whether Bluetooth was on when this page first had a controller. Null until
-  /// then.
-  bool? _radioAtOpen;
+  /// Whether a unit has been live since this page was opened, on the link a
+  /// connect from here would take.
+  bool _linkSeen = false;
 
   /// Which skip reasons this page instance has already written (FB-82).
   ///
@@ -468,17 +468,17 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
     // nobody has named, and design 0055 gives unsaved ones an explicit
     // connect-then-name flow that must stay user-driven.
     final saved = context.read<DeviceController>().deviceFor(widget.deviceId);
-    // This page was opened while Bluetooth was off, and ANOTHER unit is waited
-    // for (iOS). Since 2026-12-24 the phone is asked for that one the moment
-    // Bluetooth is back, which would leave this page unconnected without a
-    // word, for up to three minutes if that unit is not there. This page is
-    // what the user asked for last, so it goes first.
+    // ANOTHER unit is being asked for because Bluetooth is back. That would
+    // leave this page unconnected without a word, for up to three minutes on an
+    // iPhone and six on Android if that unit is not there. This page is what the
+    // user asked for last, so it goes first.
     //
-    // Only then. A page opened beside a LIVE link waits as well ([isOnline]),
-    // and it must not take over because that link drops for a second.
-    final radioAtOpen = _radioAtOpen ??= conn.isAdapterOn;
-    final goesFirst = !radioAtOpen &&
-        conn.isAutoConnectArmed &&
+    // Unless a unit has been live meanwhile. A page opened beside a LIVE link
+    // waits as well ([isOnline]), and it must not take over because that link
+    // drops for a second.
+    if (conn.isOnline) _linkSeen = true;
+    final goesFirst = !_linkSeen &&
+        conn.givesWay &&
         conn.connectedDeviceId != widget.deviceId;
     final blocker = autoConnectBlocker(
       isSaved: saved != null,
@@ -495,7 +495,7 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       // "connecting" through the rest of that wait and then through a connect
       // of its own: 18 s until it said the unit is not there.
       isBusy: conn.isBusy && conn.takingBackId == null && !goesFirst,
-      isRetrying: conn.isRetrying,
+      isRetrying: conn.isRetrying && !goesFirst,
       isAutoConnectArmed: conn.isAutoConnectArmed && !goesFirst,
       // 🔴 FB-86, AND THE WHOLE OF IT. This line used to read the controller's
       // single error field with no attribution at all, three hundred lines above

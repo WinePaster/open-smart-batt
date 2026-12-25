@@ -64,7 +64,7 @@ class ConnectionRig {
         settings: settings,
         devices: devices,
         logs: _LogSink(events.add),
-        monitor: _ForegroundService(events.add),
+        monitor: _service,
         autoConnectArm: remembersHandOff ? row : null);
     conn.addListener(() {
       events.add('notify');
@@ -78,6 +78,7 @@ class ConnectionRig {
   late final SettingsController settings;
   late final ConnectionController conn;
   late final row = ScriptedArmRepo(events.add);
+  late final _service = _ForegroundService(events.add);
 
   /// Everything that happened, oldest first: `notify`, `ble: …`, `record: …`,
   /// `service: …`, and every diagnostic line with the unit it was filed under,
@@ -188,6 +189,12 @@ class ConnectionRig {
 
   void setAutoReconnect(bool on) {
     unawaited(settings.setAutoReconnect(on));
+    settle();
+  }
+
+  /// The user taps "stop" on the notification of the foreground service.
+  void stopsMonitoring() {
+    _service._stopRequested.add(null);
     settle();
   }
 
@@ -397,13 +404,14 @@ class _ForegroundService implements MonitorService {
   _ForegroundService(this._note);
 
   final void Function(String) _note;
+  final _stopRequested = StreamController<void>.broadcast();
 
   @override
   bool get holdsThroughReconnect => true;
   @override
   bool get pacesKeepAliveInBackground => false;
   @override
-  Stream<void> get onStopRequested => const Stream<void>.empty();
+  Stream<void> get onStopRequested => _stopRequested.stream;
 
   @override
   Future<void> start(MonitorNotification notification) async =>
@@ -413,7 +421,7 @@ class _ForegroundService implements MonitorService {
   @override
   Future<void> stop() async => _note('service: stop');
   @override
-  void dispose() {}
+  void dispose() => unawaited(_stopRequested.close());
 }
 
 class _LogSink implements LogRepo {

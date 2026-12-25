@@ -1,4 +1,4 @@
-// The radio goes off under a link, and comes back (iOS).
+// The radio goes off under a link, and comes back.
 //
 // 2026-12-24 review. iOS refuses a connect while the radio is off, so the
 // hand-off a dropped link gets ([ConnectionController.armAutoConnect]) was
@@ -8,6 +8,10 @@
 //
 // `armAutoConnect` is called by hand: its platform gate is false on a test
 // host. What the plugin and the phone do with it is phone_keeps_link_test.dart.
+//
+// 2026-12-25: on Android there is no hand-off, so those five attempts were all
+// there was, and a unit did not come back once Bluetooth had been off for more
+// than a minute. See the group about it at the end.
 import 'dart:async' show Completer;
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -242,6 +246,17 @@ void main() {
       });
     });
 
+    test('nor when it does so while iOS restarts its Bluetooth service', () {
+      withRig((rig) {
+        live(rig);
+        loses(rig, as: resetting);
+        expect(calls(rig, () => rig.connect('A')), isEmpty);
+        expect(rig.events, contains(contains('connect aborted: turningOn')));
+        expect(rig.conn.lastErrorFor('A'), isNull);
+        expect(regains(rig), ['ble: connect A (auto)']);
+      });
+    });
+
     test('nor when the radio went off only after iOS had been asked', () {
       withRig((rig) {
         live(rig);
@@ -378,6 +393,376 @@ void main() {
         expect(rig.conn.takingBackId, 'A');
         expect(rig.ble.withdrawals, 0);
       }, remembersHandOff: true);
+    });
+  });
+
+  // A page that is opened meanwhile goes first: detail_auto_connect_test.dart.
+  group('a unit is asked for again because the radio is back', () {
+    void asked(String what,
+        {required void Function(ConnectionRig rig) drops,
+        required void Function(ConnectionRig rig) over}) {
+      test('until $what', () {
+        withRig((rig) {
+          live(rig);
+          expect(rig.conn.givesWay, isFalse);
+          drops(rig);
+          expect(rig.conn.givesWay, isFalse, reason: 'not yet');
+          regains(rig);
+          expect(rig.conn.givesWay, isTrue);
+          over(rig);
+          expect(rig.conn.givesWay, isFalse);
+          // From here on a lost link is only that.
+          live(rig, id: rig.conn.connectedDeviceId ?? 'A');
+          rig.link(const [BleLinkState.disconnected]);
+          expect(rig.conn.isRetrying, isTrue);
+          expect(rig.conn.givesWay, isFalse);
+        });
+      });
+    }
+
+    void android(ConnectionRig rig) {
+      rig.adapter(off);
+      rig.link(const [BleLinkState.disconnected]);
+    }
+
+    asked('it answers',
+        drops: android,
+        over: (rig) {
+          final gate = rig.ble.connectGate = Completer<void>();
+          rig.async.elapse(const Duration(seconds: 2));
+          expect(rig.conn.isRetrying, isFalse);
+          expect(rig.conn.givesWay, isTrue, reason: 'being tried');
+          rig.link(const [BleLinkState.connecting]);
+          expect(rig.conn.givesWay, isTrue);
+          rig.link(const [BleLinkState.connected]);
+          expect(rig.conn.givesWay, isFalse);
+          rig.ble.connectGate = null;
+          gate.complete();
+          rig.settle();
+        });
+    asked('all attempts have failed',
+        drops: android,
+        over: (rig) {
+          rig.ble.connectError = timedOut;
+          for (var i = 0; i < ConnectionController.maxReconnectAttempts; i++) {
+            expect(rig.conn.givesWay, isTrue);
+            rig.async.elapse(reconnectBackoff(i));
+            rig.link(const [
+              BleLinkState.connecting,
+              BleLinkState.disconnected,
+            ]);
+          }
+          rig.ble.connectError = null;
+        });
+    asked('the iPhone has waited for it long enough',
+        drops: loses,
+        over: (rig) => rig.async.elapse(
+            ConnectionController.autoConnectWatchdog +
+                const Duration(minutes: 1)));
+    asked('the user opens another one',
+        drops: android, over: (rig) => rig.connect('B'));
+    asked('the user lets it go',
+        drops: android, over: (rig) {
+          rig.conn.disconnect();
+          rig.settle();
+        });
+  });
+
+  // Android: the attempts are the app's own, 2, 4, 8, 16 and 30 s apart.
+  group('the attempts wait for the radio as well', () {
+    const turningOff = BluetoothAdapterState.turningOff;
+    const turningOn = BluetoothAdapterState.turningOn;
+
+    /// The user switches Bluetooth off under a link. Android says so first, and
+    /// then drops the link.
+    void switchedOff(ConnectionRig rig) {
+      live(rig);
+      rig.adapter(turningOff);
+      rig.link(const [BleLinkState.disconnected]);
+      rig.adapter(off);
+    }
+
+    /// The attempt that is due next is made, and does not reach the unit.
+    void attempt(ConnectionRig rig) {
+      rig.ble.connectError = timedOut;
+      rig.async.elapse(reconnectBackoff(rig.conn.reconnectAttempts - 1));
+      rig.link(const [BleLinkState.connecting, BleLinkState.disconnected]);
+    }
+
+    List<String> waits(ConnectionRig rig, Duration d) =>
+        calls(rig, () => rig.async.elapse(d));
+
+    test('none is made without it, and none is used up', () {
+      withRig((rig) {
+        live(rig);
+        rig.adapter(turningOff);
+        rig.link(const [BleLinkState.disconnected]);
+        expect(lines(rig).last,
+            contains('waiting for the radio (bluetooth_off)'));
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off',
+            reason: 'for the second until it is off as well');
+        rig.adapter(off);
+        expect(rig.conn.isRetrying, isFalse);
+        expect(rig.conn.isAutoConnectArmed, isTrue, reason: 'still wanted');
+        expect(rig.conn.connectedDeviceId, 'A');
+        expect(waits(rig, const Duration(hours: 3)), isEmpty);
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+        expect(lines(rig), hasLength(1));
+
+        rig.adapter(turningOn);
+        expect(waits(rig, const Duration(seconds: 3)), isEmpty);
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+        rig.adapter(on);
+        expect(rig.conn.lastErrorFor('A'), isNull);
+        expect(rig.conn.reconnectAttempts, 1);
+        expect(waits(rig, const Duration(seconds: 2)), ['ble: connect A']);
+        rig.link(const [
+          BleLinkState.connecting,
+          BleLinkState.connected,
+          BleLinkState.ready,
+        ]);
+        expect(rig.conn.isAutoConnectArmed, isFalse);
+        expect(waits(rig, const Duration(hours: 1)), isEmpty);
+      });
+    });
+
+    test('also when the link went before the phone said why', () {
+      withRig((rig) {
+        live(rig);
+        rig.link(const [BleLinkState.disconnected]);
+        expect(rig.conn.isRetrying, isTrue);
+        rig.adapter(off);
+        expect(rig.conn.isRetrying, isFalse);
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+        expect(waits(rig, const Duration(minutes: 5)), isEmpty);
+        rig.adapter(on);
+        expect(waits(rig, const Duration(seconds: 2)), ['ble: connect A']);
+      });
+    });
+
+    test('a phone that does not know its radio yet is not without one', () {
+      withRig((rig) {
+        live(rig);
+        rig.link(const [BleLinkState.disconnected]);
+        rig.adapter(BluetoothAdapterState.unknown);
+        expect(rig.conn.reconnectAttempts, 1);
+        expect(waits(rig, const Duration(seconds: 2)), ['ble: connect A']);
+      });
+    });
+
+    test('an attempt the radio cut short does not count: five are left', () {
+      withRig((rig) {
+        live(rig);
+        rig.link(const [BleLinkState.disconnected]);
+        attempt(rig);
+        attempt(rig);
+        expect(rig.conn.reconnectAttempts, 3);
+        final gate = rig.ble.connectGate = Completer<void>();
+        rig.async.elapse(const Duration(seconds: 8));
+        rig.link(const [BleLinkState.connecting]);
+        rig.adapter(off);
+        rig.link(const [BleLinkState.disconnected]);
+        gate.completeError(needsRadio);
+        rig.settle();
+        rig.ble.connectGate = null;
+        expect(rig.conn.isRetrying, isFalse);
+        expect(lines(rig), [contains('waiting for the radio')]);
+        expect(waits(rig, const Duration(minutes: 5)), isEmpty);
+
+        rig.adapter(on);
+        for (var i = 1; i <= ConnectionController.maxReconnectAttempts; i++) {
+          expect(rig.conn.reconnectAttempts, i);
+          attempt(rig);
+        }
+        expect(rig.conn.lastErrorFor('A'), 'reconnect_exhausted');
+        rig.adapter(off);
+        rig.adapter(on);
+        expect(waits(rig, const Duration(minutes: 5)), isEmpty,
+            reason: 'given up on with the radio on: that is for the user');
+      });
+    });
+
+    test('a unit that was never reached is not waited for', () {
+      withRig((rig) {
+        rig.adapter(on);
+        rig.connect('A');
+        rig.link(const [BleLinkState.connecting]);
+        rig.adapter(off);
+        rig.link(const [BleLinkState.disconnected]);
+        expect(rig.conn.isAutoConnectArmed, isFalse);
+        rig.adapter(on);
+        expect(waits(rig, const Duration(minutes: 5)), isEmpty);
+      });
+    });
+
+    test('the wait ends with what the user does', () {
+      for (final body in <void Function(ConnectionRig)>[
+        (rig) => rig.conn.disconnect(),
+        (rig) => rig.setAutoReconnect(false),
+        (rig) => rig.connect('B'),
+      ]) {
+        withRig((rig) {
+          switchedOff(rig);
+          body(rig);
+          rig.settle();
+          expect(rig.conn.isAutoConnectArmed, isFalse);
+          rig.adapter(on);
+          expect(waits(rig, const Duration(minutes: 5)), isEmpty);
+        });
+      }
+    });
+
+    test('but not when the user asks for the same unit again', () {
+      withRig((rig) {
+        switchedOff(rig);
+        rig.connect('A');
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+        rig.adapter(on);
+        expect(waits(rig, const Duration(seconds: 2)), ['ble: connect A']);
+      });
+    });
+
+    // Bluetooth takes a second or two to go on or off. A connect is refused
+    // for that long as well, and it used to end the wait.
+    for (final state in const [turningOff, turningOn]) {
+      test('nor if Bluetooth is only on its way (${state.name})', () {
+        withRig((rig) {
+          live(rig);
+          rig.adapter(turningOff);
+          rig.link(const [BleLinkState.disconnected]);
+          if (state == turningOn) {
+            rig.adapter(off);
+            rig.adapter(turningOn);
+          }
+          expect(calls(rig, () => rig.connect('A')), isEmpty);
+          expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+          if (state == turningOff) rig.adapter(off);
+          rig.adapter(on);
+          expect(waits(rig, const Duration(seconds: 2)), ['ble: connect A']);
+        });
+      });
+    }
+
+    test('with nothing waited for, that is for the phone to refuse', () {
+      withRig((rig) {
+        rig.adapter(turningOn);
+        expect(calls(rig, () => rig.connect('A')), ['ble: connect A']);
+      });
+    });
+
+    // The page has words for a wait without an error, but they are about iOS.
+    test('Bluetooth switched off and on during an attempt is off until it is on',
+        () {
+      withRig((rig) {
+        live(rig);
+        rig.link(const [BleLinkState.disconnected]);
+        final gate = rig.ble.connectGate = Completer<void>();
+        rig.async.elapse(const Duration(seconds: 2));
+        rig.link(const [BleLinkState.connecting]);
+        rig.adapter(turningOff);
+        rig.adapter(off);
+        rig.adapter(turningOn);
+        rig.link(const [BleLinkState.disconnected]);
+        gate.completeError(needsRadio);
+        rig.settle();
+        expect(rig.conn.isAutoConnectArmed, isTrue);
+        expect(rig.conn.lastErrorFor('A'), 'bluetooth_off');
+      });
+    });
+
+    // Without the service Android freezes an app in the background, and the
+    // radio coming on wakes nobody.
+    group('and the foreground service with them', () {
+      List<String> service(ConnectionRig rig, void Function() body) =>
+          [for (final e in rig.during(body)) if (e.startsWith('service: ')) e];
+      const hold = ConnectionController.radioHold;
+      const second = Duration(seconds: 1);
+
+      test('for ten minutes', () {
+        withRig((rig) {
+          expect(service(rig, () => live(rig)), ['service: start']);
+          expect(
+              service(rig, () {
+                rig.adapter(turningOff);
+                rig.link(const [BleLinkState.disconnected]);
+                rig.adapter(off);
+                rig.async.elapse(hold - second);
+              }),
+              isEmpty);
+          expect(service(rig, () => rig.async.elapse(second)),
+              ['service: stop']);
+          expect(rig.conn.isAutoConnectArmed, isTrue, reason: 'still wanted');
+          expect(
+              service(rig, () {
+                rig.adapter(on);
+                rig.async.elapse(const Duration(seconds: 2));
+                rig.link(const [BleLinkState.connecting]);
+              }),
+              ['service: start']);
+        });
+      });
+
+      test('without a gap when the radio is back before that', () {
+        withRig((rig) {
+          switchedOff(rig);
+          expect(
+              service(rig, () {
+                rig.async.elapse(hold - second);
+                rig.adapter(on);
+                rig.async.elapse(const Duration(seconds: 2));
+                rig.link(const [
+                  BleLinkState.connecting,
+                  BleLinkState.connected,
+                  BleLinkState.ready,
+                ]);
+                rig.async.elapse(hold);
+              }),
+              isEmpty);
+        });
+      });
+
+      test('and it ends with the wait', () {
+        for (final body in <void Function(ConnectionRig)>[
+          (rig) => rig.conn.disconnect(),
+          (rig) => rig.setAutoReconnect(false),
+          (rig) => rig.connect('B'), // refused: Bluetooth is off
+          (rig) {
+            rig.ble.permission = false;
+            rig.connect('A');
+          },
+        ]) {
+          withRig((rig) {
+            switchedOff(rig);
+            expect(service(rig, () => body(rig)), ['service: stop']);
+          });
+        }
+        withRig((rig) {
+          switchedOff(rig);
+          expect(service(rig, () => rig.connect('A')), isEmpty,
+              reason: 'asked for again: it is still waited for');
+        });
+      });
+
+      // The hold is about the unit that was lost, not about the next one.
+      test('nor is it held for a unit that was never reached', () {
+        withRig((rig) {
+          switchedOff(rig);
+          rig.adapter(on);
+          rig.connect('B');
+          expect(service(rig, () => rig.link(const [BleLinkState.connecting])),
+              ['service: stop']);
+        });
+      });
+
+      test('until the user taps stop, which ends the wait as well', () {
+        withRig((rig) {
+          switchedOff(rig);
+          rig.stopsMonitoring();
+          expect(rig.conn.isAutoConnectArmed, isFalse);
+          rig.adapter(on);
+          expect(waits(rig, const Duration(minutes: 5)), isEmpty);
+        });
+      });
     });
   });
 }

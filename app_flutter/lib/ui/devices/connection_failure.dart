@@ -205,9 +205,9 @@ ConnectionFailureCopy connectionFailureCopy({
     );
   }
   if (gaveUp) {
-    // The radio went off under an iOS link. Nothing has ended: the app asks for
-    // the unit again once Bluetooth is on, so the give-up title is not true,
-    // and neither is the advice, which says that it will not try again.
+    // The radio went off under a link. Nothing has ended: the app asks for the
+    // unit again once Bluetooth is on, so the give-up title is not true, and
+    // neither is the advice, which says that it will not try again.
     final awaitsRadio = autoConnectArmed && radioCodes.contains(lastError);
     return ConnectionFailureCopy(
       title: awaitsRadio

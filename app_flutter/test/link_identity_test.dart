@@ -108,6 +108,7 @@ void main() {
     test('is another unit\'s: a line, the error, the drop, and one notify', () {
       withRig(saved: [_record('SAVED', mac: _macA)], (rig) {
         rig.connect('NEW', requestedId: 'SAVED');
+        rig.link(const [BleLinkState.connecting, BleLinkState.connected]);
 
         late List<String> events;
         final seen = rig.atEachNotify(

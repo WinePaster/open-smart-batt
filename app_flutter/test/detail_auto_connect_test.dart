@@ -147,6 +147,11 @@ class _CountingConn extends ConnectionController {
   @override
   bool get isAutoConnectArmed => armed;
 
+  bool yields = false;
+
+  @override
+  bool get givesWay => yields;
+
   /// Whose stall it is (FB-86, second half) — stated for the same reason
   /// [errorDeviceId] is: the gate now asks per unit, so a test that leaves this
   /// null is asserting about a latch belonging to nobody.
@@ -472,6 +477,7 @@ void main() {
       conn
         ..online = false
         ..armed = true
+        ..yields = true // Bluetooth was off for a moment
         ..busy = asked
         ..bump();
       await tester.pump();
@@ -481,29 +487,86 @@ void main() {
   });
 
   // 2026-12-24 review. A dropped link is waited for until Bluetooth is back,
-  // and then for up to three minutes (iOS). The page of another unit stayed
+  // and then for up to three minutes. The page of another unit stayed
   // unconnected for all that time, and said nothing about it.
-  testWidgets('A9d: opened while Bluetooth was off, it connects when '
-      'Bluetooth is back, although another unit is waited for', (tester) async {
+  for (final (phone, onTheSameEdge) in <(String, void Function(_CountingConn))>[
+    ('the iPhone is asked for DEV-B', (c) => c.busy = true),
+    ('Android is about to be', (c) => c
+      ..armed = false
+      ..retrying = true),
+  ]) {
+    testWidgets('A9d: opened while Bluetooth was off, it connects when '
+        'Bluetooth is back, although $phone', (tester) async {
+      await boot(
+        tester,
+        configure: (c) => c
+          ..armed = true
+          ..current = 'DEV-B'
+          ..adapterOn = false
+          ..error = 'bluetooth_off',
+      );
+      expect(conn.connectToSavedCalls, 0);
+
+      onTheSameEdge(conn);
+      conn
+        ..yields = true
+        ..adapterOn = true
+        ..error = null
+        ..bump();
+      await tester.pump();
+      await tester.pump();
+      expect(conn.connectToSavedCalls, 1);
+      expect(conn.lastTargetId, 'DEV-A');
+    });
+  }
+
+  for (final (state, asking) in <(String, void Function(_CountingConn))>[
+    ('waited for by the iPhone', (c) => c
+      ..armed = true
+      ..busy = true),
+    ('due for its next attempt', (c) => c.retrying = true),
+    ('being tried', (c) => c.busy = true),
+  ]) {
+    testWidgets('A9f: the same if it is opened later, while DEV-B is $state',
+        (tester) async {
+      await boot(
+        tester,
+        configure: (c) => asking(c
+          ..yields = true
+          ..current = 'DEV-B'),
+      );
+      expect(conn.connectToSavedCalls, 1);
+      expect(conn.lastTargetId, 'DEV-A');
+    });
+  }
+
+  testWidgets('A9f: …or before, while DEV-B was being tried in vain', (
+    tester,
+  ) async {
     await boot(
       tester,
       configure: (c) => c
-        ..armed = true
-        ..current = 'DEV-B'
-        ..adapterOn = false
-        ..error = 'bluetooth_off',
+        ..retrying = true
+        ..current = 'DEV-B',
     );
     expect(conn.connectToSavedCalls, 0);
-
     conn
-      ..adapterOn = true
-      ..error = null
-      ..busy = true // the phone is asked for DEV-B on the same edge
+      ..yields = true
       ..bump();
     await tester.pump();
     await tester.pump();
     expect(conn.connectToSavedCalls, 1);
-    expect(conn.lastTargetId, 'DEV-A');
+  });
+
+  testWidgets('A9g: …but not if this very unit is asked for', (tester) async {
+    await boot(
+      tester,
+      configure: (c) => c
+        ..yields = true
+        ..busy = true
+        ..current = 'DEV-A',
+    );
+    expect(conn.connectToSavedCalls, 0);
   });
 
   for (final (what, unit, armed) in const [

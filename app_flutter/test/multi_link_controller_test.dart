@@ -326,6 +326,8 @@ class _FakeMonitor implements MonitorService {
   @override
   Stream<void> get onStopRequested => _stop.stream;
 
+  void requestStop() => _stop.add(null);
+
   @override
   bool get pacesKeepAliveInBackground => false;
 
@@ -1475,6 +1477,32 @@ void main() {
       await _settle();
       expect(ml.heldIds, isEmpty);
       expect(s.connection.monitorRunning, isFalse);
+    });
+
+    // The primary is let go before the others are.
+    test('"stop" while the primary is retried does not start it again',
+        () async {
+      final monitor = _FakeMonitor();
+      final ml =
+          await boot([bat('A'), bat('B')], primaryId: 'A', monitor: monitor);
+      await s.connection.connect('A');
+      await links([
+        BleLinkState.connecting,
+        BleLinkState.connected,
+        BleLinkState.ready,
+        BleLinkState.disconnected,
+      ]);
+      expect(s.connection.isRetrying, isTrue);
+      expect(ml.onlineIds, {'B'});
+      expect(s.connection.monitorRunning, isTrue);
+
+      monitor.calls.clear();
+      monitor.requestStop();
+      await _settle();
+      expect(s.connection.isRetrying, isFalse);
+      expect(ml.heldIds, isEmpty);
+      expect(s.connection.monitorRunning, isFalse);
+      expect(monitor.calls, isEmpty, reason: 'it is gone already');
     });
 
     test('a platform that does not hold (iOS shape) stops on the drop',
