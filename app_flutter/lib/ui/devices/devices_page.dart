@@ -881,7 +881,9 @@ class _DevicesPageState extends State<DevicesPage>
         // One word of status, and it is a link. See the library comment:
         // a badge that only changes colour is the FB-53 failure again.
         badge: connectionBadgeFor(
-          isCurrentDevice: connectedId == d.id || secondary,
+          isCurrentDevice: connectedId == d.id ||
+              conn.releasedIdleId == d.id ||
+              secondary,
           isOnline: secondary || conn.isOnline,
           working: working || _connectingId == d.id,
           setupStalled: conn.isSetupStalledFor(d.id),

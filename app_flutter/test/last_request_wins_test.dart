@@ -116,6 +116,21 @@ void main() {
       });
     });
 
+    // detail_auto_connect_test.dart has the page.
+    test('gives way to a page that is opened for another unit', () {
+      withRig((rig) {
+        final gate = rig.ble.connectGate = Completer<void>();
+        rig.connect('A');
+        expect(rig.conn.givesWay, isFalse);
+        rig.letGo();
+        rig.connect('A', autoTrigger: 'test');
+        expect(rig.conn.givesWay, isTrue);
+        gate.complete();
+        rig.settle();
+        expect(rig.conn.givesWay, isFalse);
+      });
+    });
+
     // The unit before can also go by itself while it is being let go of, which
     // takes as long as another unit holds the phone up. That is a lost link.
     test('nor does the next attempt to get a unit back', () {

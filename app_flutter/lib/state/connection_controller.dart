@@ -1178,12 +1178,14 @@ class ConnectionController extends ChangeNotifier {
   bool get isAutoConnectArmed =>
       _autoConnectArmedAt != null || _whenRadioIsOn != null;
 
-  /// A page that is opened for another unit goes first. The radio is back, and
-  /// a unit that was lost without it is being asked for again: until it answers,
-  /// or nothing is tried any more.
+  /// A page that is opened for another unit goes first. The app is asking for
+  /// this one by itself, like the power bank of the personal group. Or the radio
+  /// is back, and a unit that was lost without it is being asked for again:
+  /// until it answers, or nothing is tried any more.
   bool get givesWay =>
+      _asking?.byHand == false ||
       _askingAfterRadio &&
-      (isRetrying || _attemptUnderWay || _autoConnectArmedAt != null);
+          (isRetrying || _attemptUnderWay || _autoConnectArmedAt != null);
   bool _askingAfterRadio = false;
 
   /// The unit this launch is taking back from a process iOS ended while it was
@@ -1198,6 +1200,38 @@ class ConnectionController extends ChangeNotifier {
   /// the user lets one go. For whoever reads "the target is gone" as that.
   String? get takeBackGivenUpId => _takeBackGivenUpId;
   String? _takeBackGivenUpId;
+
+  /// The unit last asked for, if nothing is happening about it any more: it has
+  /// no link, nothing is being tried, and nothing is waited for.
+  ///
+  /// It stays [connectedDeviceId], for its page: that says what came of it and
+  /// offers to try again. Once nobody looks at the page it is only in the way,
+  /// see [MultiLinkController.presenceTick].
+  String? get idleTarget => _link == BleLinkState.disconnected &&
+          _asking == null &&
+          !isRetrying &&
+          !_attemptUnderWay &&
+          !isAutoConnectArmed &&
+          takingBackId == null
+      ? _desiredDeviceId
+      : null;
+
+  /// Leave [idleTarget] to the multi-link controller, which looks after every
+  /// unit that is not on this link. Nobody has let go of it.
+  void releaseIdleTarget() {
+    final id = idleTarget;
+    if (id == null) return;
+    _releasedIdleId = id;
+    _desiredDeviceId = null;
+    _seedClass = ProductClass.unknown; // no target ⇒ nothing to route for
+    notifyListeners();
+  }
+
+  /// The last unit [releaseIdleTarget] was called for, until it comes up or a
+  /// unit is asked for again. The list of units goes on saying what came of it,
+  /// as it does for [connectedDeviceId].
+  String? get releasedIdleId => _releasedIdleId;
+  String? _releasedIdleId;
 
   /// Deduped, RSSI-sorted scan results (vendor-service filtered).
   List<DiscoveredDevice> get scanResults => _scanResults;
@@ -1370,6 +1404,16 @@ class ConnectionController extends ChangeNotifier {
   /// not want to hear about it again.
   void forgetDevice(String deviceId) {
     if (_failures.forget(deviceId)) notifyListeners();
+  }
+
+  /// [deviceId] has come up on a link of the multi-link controller's. What had
+  /// failed before is over, as it is when this link reports `ready`.
+  ///
+  /// Not that another unit had answered for it: nobody compares the address on
+  /// those links, so nothing says otherwise now.
+  void noteReadyElsewhere(String deviceId) {
+    if (_releasedIdleId == deviceId) _releasedIdleId = null;
+    if (lastErrorFor(deviceId) != 'wrong_device') forgetDevice(deviceId);
   }
 
   /// Saved devices for the quick-select list (delegates to [DeviceController]).
@@ -2104,6 +2148,7 @@ class ConnectionController extends ChangeNotifier {
   void _aimAt(String deviceId, {ProductClass? seedClass, String? requestedId}) {
     _failures.beginRun(deviceId, requestedId: requestedId);
     _desiredDeviceId = deviceId;
+    _releasedIdleId = null;
     _linkIdentity.expectUnit(deviceId, requestedId: requestedId);
     // FB-43: seed routing NOW, not at `ready`. The pack/power-bank layout is
     // chosen while the link is still coming up, and on a stale iOS NSUUID that

@@ -204,10 +204,12 @@ class MultiLinkController extends ChangeNotifier {
   /// or no car exists).
   String? _lastVehicleId;
 
-  /// The primary this controller is letting go of for a vehicle switch. Its
-  /// A → null is NOT the user letting go, so [_trackPrimary] must not put it in
-  /// [_released] — otherwise picking that group again could never reconnect it.
-  String? _vehicleDropped;
+  /// The primary this controller is letting go of, for a vehicle switch or
+  /// because it is not there ([_freeIdlePrimary]). Its A → null is NOT the user
+  /// letting go, so [_trackPrimary] must not put it in [_released] — otherwise
+  /// picking that group again, or the unit coming back, could never reconnect
+  /// it.
+  String? _droppedByUs;
 
   /// The primary was a unit this launch was taking back from iOS, and the wait
   /// for it has ended ([_trackPrimary]). Spent by [_onPrimaryChanged].
@@ -222,8 +224,8 @@ class MultiLinkController extends ChangeNotifier {
   final Map<String, DateTime> _seenAt = <String, DateTime>{};
 
   /// The unit the primary link is being asked for, and since when it has not
-  /// answered. Kept until it answers, another unit is asked for, or the radio
-  /// goes off: nobody can answer without it. See [_isNotAnswering].
+  /// answered. Kept until it answers, it is let go, another unit is asked for,
+  /// or the radio goes off: nobody can answer without it. See [_isNotAnswering].
   ({String id, DateTime since})? _asking;
 
   /// Per primary: the units that have been live on a secondary link while it
@@ -793,9 +795,9 @@ class MultiLinkController extends ChangeNotifier {
     // and A becomes eligible as a secondary; [beforePrimaryConnect] has said
     // whether it is in range.
     if (gone != null && p == null) {
-      // …unless WE let it go for a vehicle switch (design 0106 §4.1).
-      if (gone == _vehicleDropped) {
-        _vehicleDropped = null;
+      // …unless WE let it go (design 0106 §4.1, [_freeIdlePrimary]).
+      if (gone == _droppedByUs) {
+        _droppedByUs = null;
       } else if (gone == _conn.takeBackGivenUpId) {
         // …or this launch was taking it back from iOS and stopped waiting
         // (design 0060). Nobody let it go.
@@ -859,11 +861,9 @@ class MultiLinkController extends ChangeNotifier {
     }
     if (online && !_primaryWasOnline) _bringBackCompanions(p);
     _primaryWasOnline = online;
-    if (link == BleLinkState.connected || !_conn.isAdapterOn) {
+    if (p == null || link == BleLinkState.connected || !_conn.isAdapterOn) {
       _asking = null;
-    } else if (p != null &&
-        link == BleLinkState.connecting &&
-        _asking?.id != p) {
+    } else if (link == BleLinkState.connecting && _asking?.id != p) {
       _asking = (id: p, since: now);
     }
   }
@@ -1129,6 +1129,7 @@ class MultiLinkController extends ChangeNotifier {
       l.lastSampleAt = l.readyAt;
       l.samples = 0;
       l.stalled = false;
+      _conn.noteReadyElsewhere(l.id);
       // A link that comes up while a power bank holds the primary joins the
       // pause straight away.
       if (_powerBankHeld && powerBankOthers == PowerBankOthersMode.pause) {
@@ -1231,6 +1232,7 @@ class MultiLinkController extends ChangeNotifier {
   @visibleForTesting
   void presenceTick() {
     if (_disposed || !_active || _stoppedByUser) return;
+    _freeIdlePrimary();
     _reconcile();
     if (_powerBankHeld) return;
     final vehicle = activeVehicle;
@@ -1265,6 +1267,33 @@ class MultiLinkController extends ChangeNotifier {
     _lastScanSkip = '';
     _lastPresenceScanAt = now;
     unawaited(_conn.startPresenceScan(timeout: presenceScanTimeout));
+  }
+
+  /// The unit the user opened did not answer, or did not come back, and its page
+  /// is closed: look after it from here on, like after the units nobody opened.
+  ///
+  /// It stayed the primary's until 2026-12-25, although nothing was being done
+  /// about it. So it was the one unit that did not connect by itself when it was
+  /// back in range; the user had to open it again. Meanwhile it also took a slot
+  /// from another unit and, being a power bank, kept all others off the phone.
+  ///
+  /// Not one whose setup stalls: that is tried again by itself already, once per
+  /// visit ([FailureLedger.stallRetryTarget]), and more often would hold up the
+  /// other links.
+  void _freeIdlePrimary() {
+    final id = _conn.idleTarget;
+    if (id == null || !_autoAllowed || _conn.detailVisible) return;
+    if (!_conn.isAdapterOn) return; // that is why, not the unit
+    if (_devices.deviceFor(id) == null) return; // nor would it come back
+    if (_conn.isSetupStalledFor(id)) return;
+    // As in [beforePrimaryConnect]: it has to be heard again first.
+    if (_isNotAnswering(id)) _seenAt.remove(id);
+    _droppedByUs = id;
+    _tele.logExtraPacket(BlePacketEvent(LogDirection.event, const [],
+        note: 'multilink: release-primary id=${shortDeviceHash(id)} '
+            'reason=no-link',
+        deviceId: id));
+    _conn.releaseIdleTarget();
   }
 
   /// Log a presence scan the radio would not allow — once per reason, so the
@@ -1462,11 +1491,11 @@ class MultiLinkController extends ChangeNotifier {
   }
 
   /// Let the primary go because of a vehicle switch: logged as such and kept
-  /// OUT of [_released] (see [_vehicleDropped]). Not if the user has just
+  /// OUT of [_released] (see [_droppedByUs]). Not if the user has just
   /// tapped another unit, which replaces it anyway.
   Future<void> _dropPrimaryForVehicle(String id) async {
     if (_conn.isLeaving(id)) return;
-    _vehicleDropped = id;
+    _droppedByUs = id;
     _tele.logExtraPacket(BlePacketEvent(LogDirection.event, const [],
         note: 'multilink: release-primary id=${shortDeviceHash(id)} '
             'reason=vehicle-switch',

@@ -48,6 +48,7 @@ import 'package:open_smart_batt/ui/util/export_header.dart';
 import 'package:open_smart_batt/ui/util/report_bundle.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/connection_rig.dart' show timedOut;
 import 'support/db_settle.dart';
 
 /// The primary link: driven by hand, never touches a radio.
@@ -896,6 +897,210 @@ void main() {
     });
   });
 
+  // 2026-12-25: opened while it was away, a unit stayed the primary's when its
+  // page was closed, although nothing was being done about it. The other units
+  // connect by themselves when they are back. That one had to be opened again.
+  // When it counts as idle: idle_target_test.dart.
+  group('the unit last opened is not there', () {
+    /// The user opens [id]'s page, the unit does not answer, and unless
+    /// [stays] the page is closed again.
+    Future<void> visits(MultiLinkController ml, String id,
+        {bool stays = false}) async {
+      s.connection.setDetailVisible(true);
+      final answer = primary.connectGate = Completer<void>();
+      final asked = s.connection.connect(id).catchError((Object _) {});
+      await links([BleLinkState.connecting]);
+      now = now.add(const Duration(seconds: 10));
+      await links([BleLinkState.disconnected]);
+      answer.completeError(timedOut);
+      await asked;
+      primary.connectGate = null;
+      if (stays) return;
+      s.connection.setDetailVisible(false);
+      ml.onDetailClosed(id);
+      await _settle();
+    }
+
+    /// A minute later the app looks again, and [heard] answers its scan.
+    Future<void> looks(MultiLinkController ml,
+        [Set<String> heard = const {}]) async {
+      now = now.add(MultiLinkConfig.presenceScanEvery);
+      primary.nearby = heard;
+      ml.presenceTick();
+      await _settle();
+    }
+
+    String? primaryUnit() => s.connection.connectedDeviceId;
+
+    test('it connects by itself when it is back', () async {
+      final ml =
+          await boot([bat('A'), bat('B')], nearby: {'A'}, adapterOn: true);
+      await visits(ml, 'B');
+      await looks(ml);
+      expect(primaryUnit(), isNull);
+      expect(log, isNot(contains('connect B')), reason: 'it is still away');
+      expect(s.connection.lastErrorFor('B'), 'device_unreachable');
+      await looks(ml, {'B'});
+      expect(ml.onlineIds, {'A', 'B'});
+      expect(s.connection.lastErrorFor('B'), isNull);
+      await s.pending.drain();
+      expect([for (final e in await s.logRepo.queryLog()) e.note],
+          contains('multilink: release-primary id=${shortDeviceHash('B')} '
+              'reason=no-link'));
+    });
+
+    // Everything else that connects waits while a connect is under way, so one
+    // to a unit that has just failed to answer is not made on old evidence.
+    test('it has to be heard first, however lately it was live', () async {
+      final ml = await boot([bat('A'), bat('B')], adapterOn: true);
+      expect(ml.onlineIds, {'A', 'B'});
+      await visits(ml, 'B');
+      log.clear();
+      await looks(ml);
+      expect(primaryUnit(), isNull);
+      expect(log, isNot(contains('connect B')));
+      await looks(ml, {'B'});
+      expect(ml.onlineIds, {'A', 'B'});
+    });
+
+    // What was heard since the last time is no answer to this one.
+    test('that goes for each time it is opened', () async {
+      final ml = await boot([bat('B')], nearby: {}, adapterOn: true);
+      await visits(ml, 'B');
+      await looks(ml);
+      await looks(ml, {'B'});
+      expect(ml.onlineIds, {'B'});
+      sec('B').drop();
+      await _settle();
+      await visits(ml, 'B');
+      log.clear();
+      await looks(ml);
+      expect(primaryUnit(), isNull);
+      expect(log, isNot(contains('connect B')));
+    });
+
+    test('heard since it did not answer: at once', () async {
+      final ml = await boot([bat('B')], nearby: {}, adapterOn: true);
+      await visits(ml, 'B');
+      primary.emitScan({'B'});
+      await _settle();
+      final scans = primary.scans;
+      ml.presenceTick();
+      await _settle();
+      expect(ml.onlineIds, {'B'});
+      expect(primary.scans, scans);
+    });
+
+    test('the page of a unit is left alone while it is open', () async {
+      final ml = await boot([bat('B')], nearby: {}, adapterOn: true);
+      await visits(ml, 'B', stays: true);
+      await looks(ml, {'B'});
+      expect(primaryUnit(), 'B');
+      s.connection.setDetailVisible(false);
+      await looks(ml, {'B'});
+      expect(ml.onlineIds, {'B'});
+    });
+
+    test('with 自動重連 off it is left alone as well', () async {
+      final ml = await boot([bat('B')],
+          nearby: {}, adapterOn: true, autoReconnect: false);
+      await visits(ml, 'B');
+      await looks(ml, {'B'});
+      expect(primaryUnit(), 'B');
+      expect(ml.heldIds, isEmpty);
+    });
+
+    test('and with the switch off, and in simple mode', () async {
+      final ml =
+          await boot([bat('B')], nearby: {}, adapterOn: true, enable: false);
+      await visits(ml, 'B');
+      await looks(ml, {'B'});
+      expect(primaryUnit(), 'B');
+      await s.settings.setMode(AppMode.advanced);
+      await ml.setEnabled(true);
+      await looks(ml, {'B'});
+      expect(primaryUnit(), 'B');
+      expect(ml.heldIds, isEmpty);
+    });
+
+    test('not while the radio is off: that says nothing about it', () async {
+      final ml = await boot([bat('B')], nearby: {}, lateAdapter: true);
+      primary.emitAdapter(BluetoothAdapterState.on);
+      await visits(ml, 'B');
+      primary.emitAdapter(BluetoothAdapterState.off);
+      await _settle();
+      await looks(ml);
+      expect(primaryUnit(), 'B');
+      primary.nearby = {'B'};
+      now = now.add(MultiLinkConfig.presenceScanEvery);
+      primary.emitAdapter(BluetoothAdapterState.on);
+      await _settle();
+      expect(ml.onlineIds, {'B'}, reason: 'without waiting for the next look');
+    });
+
+    // Not saved: there is nobody else to look after it. A stalled setup is
+    // tried again once per visit, by the primary (FB-113).
+    test('nor one nobody saved, nor one whose setup stalls', () async {
+      final ml = await boot([bat('B')], nearby: {}, adapterOn: true);
+      await visits(ml, 'NEW');
+      await looks(ml);
+      expect(primaryUnit(), 'NEW');
+
+      await s.connection.connect('B');
+      for (var i = 0; i < ConnectionController.maxSetupFailures; i++) {
+        await links([
+          BleLinkState.connecting,
+          BleLinkState.connected,
+          BleLinkState.disconnected,
+        ]);
+      }
+      expect(s.connection.isSetupStalledFor('B'), isTrue);
+      expect(s.connection.idleTarget, 'B');
+      await looks(ml, {'B'});
+      expect(primaryUnit(), 'B');
+    });
+
+    test('it takes no slot from another unit', () async {
+      final ml = await boot([bat('A'), bat('B'), bat('C'), bat('D')],
+          nearby: {'A', 'B', 'C'}, adapterOn: true);
+      await visits(ml, 'D');
+      expect(ml.heldIds, hasLength(2), reason: 'D has the third slot');
+      ml.presenceTick();
+      await _settle();
+      expect(ml.onlineIds, {'A', 'B', 'C'});
+    });
+
+    test('a power bank does not keep the others off either', () async {
+      final ml =
+          await boot([bat('A'), pb('PB')], nearby: {}, adapterOn: true);
+      await visits(ml, 'PB');
+      await looks(ml);
+      expect(primaryUnit(), isNull);
+      await looks(ml, {'A'});
+      expect(ml.onlineIds, {'A'});
+      expect(sec('A').paused, isFalse);
+    });
+
+    // Being left to this controller is not being let go of, and it says nothing
+    // about the next time.
+    test('a later 中斷 still means it', () async {
+      final ml = await boot([bat('B')], nearby: {}, adapterOn: true);
+      await visits(ml, 'B');
+      await looks(ml);
+      await looks(ml, {'B'});
+      expect(ml.onlineIds, {'B'});
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true;
+      await s.connection.connect('B');
+      await _settle();
+      expect(s.connection.isOnline, isTrue);
+      await s.connection.disconnect();
+      await looks(ml, {'B'});
+      expect(ml.heldIds, isEmpty);
+    });
+  });
+
   test('D1: a power bank as primary pauses the others; they resume after',
       () async {
     final ml = await boot([bat('A'), bat('B'), pb('PB')]);
@@ -1709,6 +1914,58 @@ void main() {
       expect(s.connection.connectedDeviceId, 'e');
       expect(vehicles.personal?.lastPowerBankId, 'e',
           reason: 'PQ2: the one connected becomes the default');
+    });
+
+    test('personal: one that is heard but does not answer leaves room for the '
+        'next power bank', () async {
+      final ml = await bootCars();
+      await s.devices.save(pb('f'));
+      await vehicles.setDevices(VehicleRepo.personalId, ['e', 'f']);
+      primary.nearby = {'e', 'f'};
+      var answer = primary.connectGate = Completer<void>();
+      await vehicles.select(VehicleRepo.personalId);
+      await _settle();
+      for (var round = 0; round < 3; round++) {
+        if (primary.primaryConnects.last != 'e') break;
+        await links([BleLinkState.connecting]);
+        now = now.add(const Duration(seconds: 10));
+        await links([BleLinkState.disconnected]);
+        final unanswered = answer;
+        answer = primary.connectGate = Completer<void>();
+        unanswered.completeError(timedOut);
+        await _settle();
+        // The scan hears both, and the look after it connects one of them.
+        now = now.add(MultiLinkConfig.presenceScanEvery);
+        ml.presenceTick();
+        await _settle();
+        ml.presenceTick();
+        await _settle();
+      }
+      expect(primary.primaryConnects, ['e', 'e', 'f']);
+    });
+
+    test('personal: a power bank that did not answer is tried again', () async {
+      final ml = await bootCars();
+      final answer = primary.connectGate = Completer<void>();
+      await vehicles.select(VehicleRepo.personalId);
+      await links([BleLinkState.connecting, BleLinkState.disconnected]);
+      answer.completeError(timedOut);
+      await _settle();
+      expect(primary.primaryConnects, ['e']);
+
+      primary.connectGate = null;
+      now = now.add(ml.personalRetryEvery);
+      ml.presenceTick();
+      await _settle();
+      expect(primary.primaryConnects, ['e'], reason: 'not heard since');
+      now = now.add(MultiLinkConfig.presenceScanEvery);
+      primary.nearby = {'e'};
+      ml.presenceTick();
+      await _settle();
+      ml.presenceTick();
+      await _settle();
+      expect(primary.primaryConnects, ['e', 'e']);
+      expect(s.connection.isOnlineFor('e'), isTrue);
     });
 
     test('personal → A: e let go (not as the user\'s release), a and b back',

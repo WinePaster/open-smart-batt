@@ -468,10 +468,11 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
     // nobody has named, and design 0055 gives unsaved ones an explicit
     // connect-then-name flow that must stay user-driven.
     final saved = context.read<DeviceController>().deviceFor(widget.deviceId);
-    // ANOTHER unit is being asked for because Bluetooth is back. That would
-    // leave this page unconnected without a word, for up to three minutes on an
-    // iPhone and six on Android if that unit is not there. This page is what the
-    // user asked for last, so it goes first.
+    // ANOTHER unit is being asked for, and not by the user: the app does so by
+    // itself, or because Bluetooth is back. That would leave this page
+    // unconnected without a word, for up to three minutes on an iPhone and six
+    // on Android if that unit is not there. This page is what the user asked for
+    // last, so it goes first.
     //
     // Unless a unit has been live meanwhile. A page opened beside a LIVE link
     // waits as well ([isOnline]), and it must not take over because that link

@@ -11,7 +11,7 @@
 //
 // Used by failure_bookkeeping_test.dart and link_identity_test.dart (design
 // 0118, steps C1 and C2), take_back_test.dart, radio_off_test.dart,
-// kept_links_test.dart and last_request_wins_test.dart.
+// kept_links_test.dart, last_request_wins_test.dart and idle_target_test.dart.
 import 'dart:async';
 
 import 'package:clock/clock.dart';

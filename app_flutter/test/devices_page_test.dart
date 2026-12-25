@@ -1551,6 +1551,32 @@ void main() {
       });
     }
 
+    // 2026-12-25: with several units, one that did not answer is soon left to
+    // the multi-link controller. It has not stopped having failed.
+    testWidgets('a unit that did not answer keeps its word once it is left to '
+        'the others', (tester) async {
+      final s = await pumpWithState(tester);
+      addTearDown(() {
+        conn.dispose();
+        return teardown(tester, s);
+      });
+      ble.permitted = false; // asked for, and no link comes of it
+      unawaited(conn.connect('DEV-A'));
+      conn
+        ..errorDeviceId = 'DEV-A'
+        ..state(error: 'device_unreachable');
+      await settle(tester);
+      expect(find.text('Connection failed'), findsOneWidget);
+      conn.releaseIdleTarget();
+      await settle(tester);
+      expect(conn.connectedDeviceId, isNull);
+      expect(find.text('Connection failed'), findsOneWidget);
+      conn.noteReadyElsewhere('DEV-A');
+      conn.state();
+      await settle(tester);
+      expect(find.text('Connection failed'), findsNothing);
+    });
+
     /// badge word -> the FULL sentence its page must carry. The empty string is
     /// the connected case, whose "full report" is the dashboard itself.
     const cases = <String, String>{
