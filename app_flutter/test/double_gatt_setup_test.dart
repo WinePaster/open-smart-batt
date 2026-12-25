@@ -50,6 +50,12 @@
 // making a second in-flight `connect()` a no-op — would have been wrong for the
 // case where the second call names a DIFFERENT unit.
 //
+// 🔵 2026-12-25: the older of two such connects now ends before it creates a
+// link at all, because the newer one says what is wanted. So `_dropAllLinks` has
+// no live link of another connect to tear down any more. G2 asserts what it
+// always did; the last tests of G3 are about the case that was left open, two
+// connects that name DIFFERENT units.
+//
 // WHAT IS PINNED HERE NOW.
 //
 //   G1  the guards that always held: a second `connected` on a link already
@@ -637,11 +643,12 @@ void main() {
     /// only ever looks at `_current`, and at the moment call 2 ran there was no
     /// link at all.
     ///
-    /// What changed is that last step. Call 2 now displaces call 1's link
-    /// through `_installLink`/`_dropAllLinks`, which TEARS IT DOWN — cancelling
-    /// its `connectionState` and notify subscriptions, stopping its keep-alive
-    /// — instead of merely dropping it from the map. One `_links` entry, as
-    /// always, and now one live link to go with it.
+    /// What changed is that last step. Call 2 first came to displace call 1's
+    /// link through `_installLink`/`_dropAllLinks`, which TEARS IT DOWN —
+    /// cancelling its `connectionState` and notify subscriptions, stopping its
+    /// keep-alive — instead of merely dropping it from the map. Since 2026-12-25
+    /// call 1 does not get as far as a link. One `_links` entry, as always, and
+    /// one live link to go with it.
     Future<_Rig> twoInFlightConnects() async {
       final rig = _Rig(radio);
       final first = rig.ble.connect(_Rig.deviceId);
@@ -806,28 +813,14 @@ void main() {
       radio.reportConnected(_Rig.deviceId);
       await rig.settle();
 
-      // ONE setup completes on the new connection, where it used to be two.
-      //
-      // ⚠️ `discoverCalls` is deliberately NOT the measure here, and the reason
-      // is worth writing down. In this scenario the platform still considers
-      // itself connected (the old link never reported a drop), so the value
-      // flutter_blue_plus replays into each brand-new `connectionState`
-      // subscription is `connected` — and that replay starts a GATT setup
-      // BEFORE the losing link is displaced. Its `discoverServices` call is
-      // therefore already on the wire and cannot be recalled; what the fix
-      // guarantees is that the loser abandons at the epoch checkpoint that
-      // follows discovery, so it never dumps the table, never enables
-      // notifications, never subscribes and never arms a keep-alive. The three
-      // counts below are the three places that abandonment is visible.
-      expect(radio.discoverCalls, 3,
-          reason: 'the old link, plus one discovery per link on the new '
-              'connection — the loser had already asked before it was '
-              'displaced, and the epoch check is what discards the answer');
+      // ONE setup on the new connection, where it used to be two. Until
+      // 2026-12-25 the losing call still got as far as a discovery of its own
+      // here (3 in all), whose answer the epoch check threw away.
+      expect(radio.discoverCalls, 2, reason: 'the old link, then the new one');
       expect(rig.countNotes('GATT dump:'), 2,
           reason: 'the old link once, then ONE completed setup — this was the '
               'field symptom, and it is the assertion that was 3 before');
-      expect(radio.notifyEnables, 2,
-          reason: 'the abandoned setup never reaches its CCCD write');
+      expect(radio.notifyEnables, 2);
       expect(rig.ble.currentState, BleLinkState.ready);
       final before = rig.rxEvents;
       radio.notify(_Rig.deviceId, const [0xB8, 0x09]);
@@ -996,9 +989,10 @@ void main() {
         () async {
       // The `_teardown` half of the fix, on its own. Two taps while an old link
       // is still being released: both connects read the SAME current link and
-      // both ask `disconnect()` to tear it down, but the second teardown only
-      // resumes after the first connect has installed its own link. It used
-      // to publish `disconnected` anyway — over a link that was `connecting`.
+      // both tear it down. The second teardown used to resume after the first
+      // connect had installed its own link, and to publish `disconnected` over
+      // it while it was `connecting`. (Since 2026-12-25 the first connect gives
+      // way instead of installing one.)
       final rig = _Rig(radio);
       final states = <BleLinkState>[];
       final statesSub = rig.ble.linkState.listen(states.add);
@@ -1025,6 +1019,63 @@ void main() {
       expect(rig.ble.connectedDeviceId, _Rig.deviceId);
       await statesSub.cancel();
       radio.reportDisconnected('unit-old');
+      await rig.shutdown();
+    });
+
+    // 2026-12-25. Both used to be asked for, and the phone was never told that
+    // the first was not wanted any more: the app could not end that link, or
+    // even see it, until it was closed.
+    for (final linked in [true, false]) {
+      test('two units tapped one after the other: the first is never asked for '
+          '(${linked ? 'while a link is being let go' : 'with no link before'})',
+          () async {
+        final rig = _Rig(radio);
+        if (linked) {
+          await rig.ble.connect('unit-old');
+          radio.reportConnected('unit-old');
+          await rig.settle();
+          radio.connectRequests.clear();
+          radio.disconnectGate = Completer<void>();
+        }
+        final states = <BleLinkState>[];
+        final statesSub = rig.ble.linkState.listen(states.add);
+        final first = rig.ble.connect('unit-b');
+        final second = rig.ble.connect(_Rig.deviceId);
+        if (linked) {
+          await rig.settle();
+          expect(radio.connectRequests, isEmpty);
+          radio.disconnectGate!.complete();
+        }
+        await first; // ends like one that was refused: nothing went wrong
+        await second;
+        await rig.settle();
+        expect(radio.connectRequests, [_Rig.deviceId]);
+        expect(states.where((s) => s == BleLinkState.connecting), hasLength(1),
+            reason: 'the screen is told of one connect');
+        radio.reportConnected(_Rig.deviceId);
+        await rig.settle();
+        expect(rig.ble.currentState, BleLinkState.ready);
+        expect(rig.ble.connectedDeviceId, _Rig.deviceId);
+        await statesSub.cancel();
+        if (linked) radio.reportDisconnected('unit-old');
+        await rig.shutdown();
+      });
+    }
+
+    test('a disconnect() on top of a tap: the unit is never asked for',
+        () async {
+      final rig = _Rig(radio);
+      final attempt = rig.ble.connect(_Rig.deviceId);
+      await rig.ble.disconnect();
+      await attempt;
+      await rig.settle();
+      expect(radio.connectRequests, isEmpty);
+      expect(rig.ble.currentState, BleLinkState.disconnected);
+      expect(rig.ble.connectedDeviceId, isNull);
+
+      // And the next one is a connect like any other.
+      await rig.ble.connect(_Rig.deviceId);
+      expect(radio.connectRequests, [_Rig.deviceId]);
       await rig.shutdown();
     });
   });

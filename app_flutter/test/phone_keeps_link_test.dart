@@ -156,6 +156,22 @@ void main() {
       expect(ios.connected, {'C3'});
     });
 
+    // 2026-12-25: the phone went on holding the first, which the app called not
+    // connected, until the app was closed.
+    test('of two units tapped one after the other it holds the last', () async {
+      ios.inRange.addAll({'D1', 'D2', 'D3'});
+      await ble.connect('D1');
+      expect(await comes(() => link == BleLinkState.ready), isTrue);
+      ios.calls.clear();
+      final first = ble.connect('D2');
+      await Future<void>.delayed(Duration.zero);
+      await Future.wait([first, ble.connect('D3')]);
+      expect(await comes(() => link == BleLinkState.ready), isTrue);
+      await quiet();
+      expect(ios.connected, {'D3'});
+      expect(ios.calls, isNot(contains('connect D2')));
+    });
+
     test('and a disconnect after it ends that one', () async {
       await lost('C4');
       ios.inRange.add('C5');
@@ -226,15 +242,28 @@ void main() {
         ios.restore(up: {id});
         ios.setRadio(on);
         await quiet();
-        final done = ble.connect(id, autoConnect: auto);
+        await ble.connect(id, autoConnect: auto);
         expect(ble.keptLinks, isEmpty, reason: 'from here on it is asked for');
-        await done;
         expect(await comes(() => ble.currentState == BleLinkState.ready), isTrue,
             reason: id);
         await ble.disconnect();
         await quiet();
         expect(ios.connected, isEmpty);
       }
+    });
+
+    test('but not one that was called off before it got there', () async {
+      ios.restore(up: {'R6'});
+      ios.setRadio(on);
+      ios.inRange.add('R7');
+      await quiet();
+      for (final next in [() => ble.connect('R7'), ble.disconnect]) {
+        final done = ble.connect('R6');
+        await next();
+        await done;
+        expect(ble.keptLinks, ['R6'], reason: 'somebody still has to see to it');
+      }
+      await ble.dropKeptLink('R6');
     });
 
     test('a connect that was pending is known once it has come through',

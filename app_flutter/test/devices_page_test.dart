@@ -125,8 +125,14 @@ class _FakeBle extends BleService {
 
   bool permitted = true;
 
+  /// While set, a connect waits here for the answer.
+  Completer<void>? permissionGate;
+
   @override
-  Future<bool> ensurePermissions() async => permitted;
+  Future<bool> ensurePermissions() async {
+    await permissionGate?.future;
+    return permitted;
+  }
 
   /// Call counters. `isScanning` is stubbed false here, so "is the radio on"
   /// cannot be read off it — these are the hard evidence a scan-lifecycle test
@@ -817,6 +823,80 @@ void main() {
               'has moved on, the screen must not move for them. A page that '
               'shoves itself in front of whatever they went to do is the same '
               'harm FB `2026.08.02/004` reported, aimed somewhere else');
+    });
+
+    // 2026-12-25: the second tap calls the first connect off. Its row still has
+    // the error of an earlier attempt then, which used to be taken for the
+    // result of this one: "failed", and the page of the second unit never came.
+    testWidgets('C3: another row is tapped: its page opens, and nothing is said '
+        'about the first', (tester) async {
+      final s = await makeServices(tester);
+      await tester.runAsync(
+          () => s.devices.saveNew('DEV-B', 'Cap #2', name: 'RCE-SCAP_II'));
+      conn = _StateConn(ble, settings: s.settings)
+        ..errorDeviceId = 'DEV-A'
+        ..error = 'device_unreachable';
+      addTearDown(() {
+        conn.dispose();
+        return teardown(tester, s);
+      });
+      await pumpStated(tester, s);
+      await settle(tester);
+
+      Finder connectOn(String alias) => find.descendant(
+          of: find.ancestor(
+              of: find.text(alias),
+              matching: find.byWidgetPredicate(
+                  (w) => w.runtimeType.toString() == '_DeviceRow')),
+          matching: find.text('Connect'));
+      final gate = ble.permissionGate = Completer<void>();
+      await tester.tap(connectOn('Cap #1'));
+      await tester.pump();
+      await tester.tap(connectOn('Cap #2'));
+      await tester.pump();
+      gate.complete();
+      await settleRoute(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+      expect(ble.connectedId, 'DEV-B');
+      expect(
+          tester.widget<DeviceDetailPage>(find.byType(DeviceDetailPage)).deviceId,
+          'DEV-B');
+    });
+
+    testWidgets('C3: the same with two units nobody has saved', (tester) async {
+      final s = await makeServices(tester);
+      conn = _StateConn(ble, settings: s.settings)
+        ..errorDeviceId = 'NEW-1'
+        ..error = 'device_unreachable';
+      addTearDown(() {
+        conn.dispose();
+        return teardown(tester, s);
+      });
+      await pumpStated(tester, s);
+      await settle(tester);
+      await tester.runAsync(() async {
+        ble._scanOut.add([
+          for (final (i, id) in ['NEW-1', 'NEW-2'].indexed)
+            DiscoveredDevice(
+                id: id, name: 'RCE-$id', rssi: -55 - i, isVendor: true),
+        ]);
+      });
+      await settleTracked(tester);
+      await openScanTab(tester);
+
+      final gate = ble.permissionGate = Completer<void>();
+      await tester.tap(find.text('Connect').first);
+      await tester.pump();
+      await tester.tap(find.text('Connect').last);
+      await tester.pump();
+      gate.complete();
+      await settle(tester);
+
+      expect(ble.connectedId, 'NEW-2');
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(TextField), findsOneWidget,
+          reason: 'it asks for the name of the second');
     });
 
     // ⚠️ NAME CHANGED 2026-08-21 with the ruling below. It was 「…and the
@@ -1828,6 +1908,37 @@ void main() {
             'scan the delete kicks off');
   });
 
+  // 2026-12-25: a disconnect calls off a connect that is under way.
+  testWidgets('…but not the connect to another unit that replaces it',
+      (tester) async {
+    final s = await makeServices(tester);
+    addTearDown(() => teardown(tester, s));
+    await tester.runAsync(
+        () => s.devices.saveNew('DEV-B', 'Cap #2', name: 'RCE-SCAP_II'));
+    await pumpPage(tester, s);
+    await settle(tester);
+    await tester.runAsync(() => s.connection.connect('DEV-A'));
+    await settle(tester);
+    expect(ble.connectedId, 'DEV-A');
+
+    final gate = ble.permissionGate = Completer<void>();
+    unawaited(s.connection.connect('DEV-B'));
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.ancestor(
+            of: find.text('Cap #1'),
+            matching: find.byWidgetPredicate(
+                (w) => w.runtimeType.toString() == '_DeviceRow')),
+        matching: find.byIcon(Icons.delete_outline)));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+    await settle(tester);
+    expect(s.devices.isSaved('DEV-A'), isFalse);
+    gate.complete();
+    await settle(tester);
+    expect(ble.connectedId, 'DEV-B');
+  });
+
   // ---------------------------------------------------------------------------
   // 2026-12-24 review (DEVHIST-14): the remove confirmation named an unnamed
   // unit by its raw id — a MAC address on Android — while the row it was
@@ -2091,6 +2202,71 @@ void main() {
       await answerNamePrompt(tester, s, 'Save alias');
       await settle(tester);
       expect(s.devices.deviceFor('DEV-NEW')?.alias, 'Car #9');
+    });
+
+    // 2026-12-25. The next tap, or 中斷, can call a connect off before it has
+    // got to its unit. It ends without an error then, and there is nothing to
+    // give a name to.
+    for (final (what, then, dialogs) in <(
+      String,
+      Future<void> Function(WidgetTester, AppServices),
+      int
+    )>[
+      (
+        'tapped twice it asks once',
+        (tester, s) => tester.tap(find.byType(OutlinedButton).last),
+        1
+      ),
+      (
+        'called off it does not ask',
+        (tester, s) => tester.runAsync(s.connection.disconnect),
+        0
+      ),
+      (
+        'nor when another unit is wanted by now',
+        (tester, s) async {
+          unawaited(s.connection.connect('DEV-A'));
+          await tester.pump();
+        },
+        0
+      ),
+    ]) {
+      testWidgets('T55-4: $what', (tester) async {
+        final s = await makeServices(tester);
+        addTearDown(() => teardown(tester, s));
+        await pumpPage(tester, s);
+        await settle(tester);
+        await seeNearby(tester);
+        await tapRow(tester, 'RCE-CarBatt');
+
+        final gate = ble.permissionGate = Completer<void>();
+        await tester.tap(find.byType(OutlinedButton).last);
+        await then(tester, s);
+        gate.complete();
+        await settle(tester);
+
+        expect(find.byType(TextField), findsNWidgets(dialogs));
+        expect(ble.connects, what.startsWith('called') ? 0 : 1);
+      });
+    }
+
+    testWidgets('T55-4: refused at first, it asks after the next tap',
+        (tester) async {
+      final s = await makeServices(tester);
+      addTearDown(() => teardown(tester, s));
+      await pumpPage(tester, s);
+      await settle(tester);
+      await seeNearby(tester);
+      await tapRow(tester, 'RCE-CarBatt');
+      ble.permitted = false;
+      await tester.tap(find.byType(OutlinedButton).last);
+      await settle(tester);
+      expect(find.byType(TextField), findsNothing);
+      ble.permitted = true;
+      await tester.ensureVisible(find.text('Try again'));
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets('T55-5: connected-but-unnamed has a way out', (tester) async {

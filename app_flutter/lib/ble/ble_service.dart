@@ -360,6 +360,10 @@ class BleService {
   /// [BleService]: multi-link has one of its own for each unit.
   static final Set<String> _askedFor = <String>{};
 
+  /// How many times this service has been asked for a [connect] or a
+  /// [disconnect]. A connect that is not the last of them any more gives way.
+  int _asks = 0;
+
   /// Reported by [currentSample] before any link has ever existed. Held rather
   /// than built per call so repeated reads keep returning the same instance,
   /// as a service-lifetime decoder used to.
@@ -985,6 +989,10 @@ class BleService {
   /// Connect to [deviceId], discover the GATT characteristics, enable notify,
   /// and begin streaming telemetry + keep-alives. Tears down any prior link
   /// first. Emits [BleLinkState] transitions on [linkState].
+  ///
+  /// The last request wins. A connect that is overtaken by another one, or by a
+  /// [disconnect], before it has got to its unit returns without having touched
+  /// it. That is no failure, and it leaves the state to whoever overtook it.
   Future<void> connect(String deviceId,
       {Duration? timeout, bool autoConnect = false}) async {
     // FB-39: open a new epoch BEFORE anything else, so a setup already awaiting
@@ -998,9 +1006,17 @@ class BleService {
     // one unit — it is `disconnect()` below, not the epoch, that decides how
     // many links survive.
     _invalidateAllLinks();
-    _askedFor.add(deviceId);
+    final ask = ++_asks;
     await _leaveCurrent(next: deviceId);
     await stopScan();
+    // 2026-12-25: this used to go on whatever had been asked for meanwhile, and
+    // the two awaits above take as long as the phone needs to let go of the
+    // unit before. Two units tapped one after the other were then both asked
+    // for. The first link was replaced here without the phone being told
+    // ([_installLink]), so the phone held a unit that the app called not
+    // connected until the app was closed.
+    if (ask != _asks) return;
+    _askedFor.add(deviceId);
 
     // design 0097: a demo id never reaches the plugin. Branching here, after
     // the shared teardown above, keeps "connecting replaces the previous link"
@@ -1269,14 +1285,12 @@ class BleService {
   /// handle. It also does not disable notifications on the peripheral, and must
   /// not — the new link wants them left on.
   ///
-  /// What that leaves open is stated rather than hidden: if the displaced link
-  /// belonged to a DIFFERENT unit and its `device.connect()` was still in
-  /// flight, nothing here releases that peripheral. Releasing it is
-  /// [disconnect]'s job, which [connect] awaits before it gets here; the race
-  /// that can slip a link past it is the same one this method closes on the
-  /// Dart side, and closing the Dart side is what the ruling asked for. (The
-  /// displaced attempt is at least not DIALLED AGAIN: since the 2026-12-24
-  /// review [connect] checks for displacement before each retry.)
+  /// Nor does it have to: a displaced link to a DIFFERENT unit has been let go
+  /// by [_leaveCurrent], which [connect] awaits before it gets here. Until
+  /// 2026-12-25 one could slip past that, installed by a [connect] that had been
+  /// overtaken during its own wait, and the phone kept that unit. Such a connect
+  /// gives way now, so the link that is displaced is always one that was there
+  /// before the newest request was made.
   void _installLink(_LinkState link) {
     // Deliberately not awaited: this method must not yield (see the ⚠️ in
     // [connect]), and everything order-sensitive in [_dropAllLinks] has already
@@ -1699,8 +1713,12 @@ class BleService {
     }
   }
 
-  /// Disconnect the current device and reset state.
-  Future<void> disconnect() => _leaveCurrent();
+  /// Disconnect the current device and reset state. A [connect] that has not
+  /// got to its unit yet is called off.
+  Future<void> disconnect() {
+    _asks++;
+    return _leaveCurrent();
+  }
 
   /// [disconnect], on the way to [next] if there is one.
   Future<void> _leaveCurrent({String? next}) async {

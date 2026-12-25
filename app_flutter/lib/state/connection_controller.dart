@@ -1886,7 +1886,66 @@ class ConnectionController extends ChangeNotifier {
   ///    said what they want; the stall gate refuses to fire while that flag is
   ///    set (see [_fireStallRetry]), and clearing it here would let a later
   ///    automatic path undo the user's own decision.
+  ///
+  /// The last request wins: another connect, or a [disconnect], calls this one
+  /// off. It ends then, and leaves no error for the screens, because it has not
+  /// failed. Only the app's own connects do not call off one the user asked for;
+  /// they are left out.
   Future<void> connect(String deviceId,
+      {Duration? timeout,
+      ProductClass? seedClass,
+      String? requestedId,
+      String? autoTrigger}) async {
+    final byHand = autoTrigger == null;
+    if (!byHand && (_asking?.byHand ?? false)) {
+      _event('connect to ${shortDeviceHash(deviceId)} (auto: $autoTrigger) '
+          'left out: the user is connecting', deviceId: deviceId);
+      return;
+    }
+    await _ask(deviceId, byHand: byHand, (ask) => _connect(deviceId, ask,
+        timeout: timeout,
+        seedClass: seedClass,
+        requestedId: requestedId,
+        autoTrigger: autoTrigger));
+  }
+
+  /// How often a [connect] or a [disconnect] has been asked for.
+  int _asks = 0;
+
+  /// The newest [connect], while it is under way.
+  ({String id, bool byHand})? _asking;
+
+  /// Runs [body], which gets the unit [id] connected, as the newest request.
+  Future<void> _ask(String id, Future<void> Function(int ask) body,
+      {bool byHand = true}) async {
+    final ask = ++_asks;
+    _asking = (id: id, byHand: byHand);
+    try {
+      await body(ask);
+    } finally {
+      if (ask == _asks) {
+        _asking = null;
+        // One that was called off may have been about to take over a link that
+        // iOS kept.
+        _takeOverKeptLinks();
+      }
+    }
+  }
+
+  /// Whether request [ask], for [id], has been called off by a newer one.
+  bool _calledOff(int ask, String id) {
+    if (ask == _asks) return false;
+    _event('connect to ${shortDeviceHash(id)} called off: something else was '
+        'asked for', deviceId: id);
+    return true;
+  }
+
+  /// Whether a [connect] to a unit other than [id] is under way, from the tap
+  /// on. It lets go of [id] by itself, so the app must not call [disconnect] for
+  /// that: it would call off the connect as well.
+  bool isLeaving(String? id) => _asking != null && _asking?.id != id;
+
+  Future<void> _connect(String deviceId, int ask,
       {Duration? timeout,
       ProductClass? seedClass,
       String? requestedId,
@@ -1898,6 +1957,7 @@ class ConnectionController extends ChangeNotifier {
     // in a normal build, so nothing here awaits.
     final ml = _multiLink;
     if (ml != null) await ml.beforePrimaryConnect(deviceId);
+    if (_calledOff(ask, deviceId)) return;
     _reconnectTimer?.cancel();
     final awaited = isAutoConnectArmed && _desiredDeviceId == deviceId;
     // FB-53: a manual connect supersedes an armed autoConnect and its deadline
@@ -1926,6 +1986,7 @@ class ConnectionController extends ChangeNotifier {
     // declined the permission must still be able to see the app work.
     final isDemo = isDemoDeviceId(deviceId);
     final ok = isDemo || await _ble.ensurePermissions();
+    if (_calledOff(ask, deviceId)) return;
     if (!ok) {
       _setError('permission_denied',
           deviceId: deviceId, requestedId: _linkIdentity.requestedDeviceId);
@@ -1969,6 +2030,7 @@ class ConnectionController extends ChangeNotifier {
     if (!isDemo) _failures.clearRadioError();
     try {
       await _ble.connect(deviceId, timeout: timeout);
+      _calledOff(ask, deviceId); // says so; there is nothing left to do here
     } catch (e) {
       // FB-53: classify on the way out. This used to store `e.toString()`, and
       // a raw exception string is a value no screen has a branch for — so the
@@ -2030,10 +2092,13 @@ class ConnectionController extends ChangeNotifier {
     final target = _desiredDeviceId ?? _ble.connectedDeviceId;
     if (target == null) return;
     final seed = _seedClass == ProductClass.unknown ? null : _seedClass;
-    // Straight through disconnect(), which clears _desiredDeviceId and the
-    // seed; re-supply both rather than reaching around it.
-    await disconnect();
-    await connect(target, seedClass: seed);
+    // Straight through [_letGo], which clears _desiredDeviceId and the seed;
+    // re-supply both rather than reaching around it.
+    await _ask(target, (ask) async {
+      await _letGo();
+      if (_calledOff(ask, target)) return;
+      await _connect(target, ask, seedClass: seed);
+    });
   }
 
   /// The exact message the darwin plugin returns when iOS does not recognise a
@@ -2191,8 +2256,21 @@ class ConnectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// User-initiated disconnect (suppresses auto-reconnect).
+  /// User-initiated disconnect (suppresses auto-reconnect). It also calls off a
+  /// [connect] that is under way.
   Future<void> disconnect() async {
+    _asks++;
+    final callsOff = _asking != null;
+    _asking = null;
+    _multiLink?.onPrimaryLetGo();
+    final gone = _letGo();
+    // A connect that had no link yet leaves no link event to say so.
+    if (callsOff) notifyListeners();
+    await gone;
+    if (callsOff) _takeOverKeptLinks(); // as in [_ask]
+  }
+
+  Future<void> _letGo() async {
     _manualDisconnect = true;
     _manualDisconnects++;
     _desiredDeviceId = null;
@@ -3455,6 +3533,7 @@ class ConnectionController extends ChangeNotifier {
       if (_manualDisconnect ||
           !_settings.autoReconnect ||
           _desiredDeviceId != id ||
+          _asking != null || // as in [connect]: that one goes first
           _link != BleLinkState.disconnected) {
         return;
       }
@@ -3656,7 +3735,9 @@ class ConnectionController extends ChangeNotifier {
     // whatever [_lastSeenDeviceId] names, and "last seen now" is a claim about
     // a machine we have just shown was not there.
     _lastSeenDeviceId = null;
-    unawaited(disconnect().catchError((Object _) {}));
+    if (!isLeaving(_desiredDeviceId)) {
+      unawaited(disconnect().catchError((Object _) {}));
+    }
     notifyListeners();
   }
 
@@ -3926,6 +4007,7 @@ class ConnectionController extends ChangeNotifier {
     unawaited(_scanningSub?.cancel());
     unawaited(_adapterSub?.cancel());
     unawaited(_keptLinkSub?.cancel());
+    _keptLinkSub = null; // nor for a connect that ends only now
     unawaited(_telemetrySub?.cancel());
     unawaited(_monitorStopSub?.cancel());
     _monitor.dispose();

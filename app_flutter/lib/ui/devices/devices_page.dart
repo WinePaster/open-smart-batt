@@ -353,6 +353,10 @@ class _DevicesPageState extends State<DevicesPage>
       // not an error condition of ours), so the completion is only treated as
       // success when the controller has no complaint to make.
       if (!mounted) return;
+      // C3: another row was tapped meanwhile, and its connect has called this
+      // one off. The error this unit may still have is from before, and the
+      // spinner and the wait below are the other row's.
+      if (_connectingId != null && _connectingId != d.id) return;
       // C4: this unit's error, not the last error there was. The snackbar below
       // still reads it unattributed on purpose (see [_showError]) — that is
       // about the ATTEMPT, which after a rebind was filed under an id this
@@ -434,6 +438,7 @@ class _DevicesPageState extends State<DevicesPage>
     try {
       await conn.connect(d.id);
       if (!mounted) return;
+      if (_connectingId != null && _connectingId != d.id) return; // C3, as there
       // Same as _connectSaved: a refused connect returns instead of throwing,
       // and C4 makes the test per-unit.
       if (conn.lastErrorFor(d.id) != null) {
@@ -634,7 +639,10 @@ class _DevicesPageState extends State<DevicesPage>
     // a link that is between retries; `disconnect()` clears that target and
     // sets `_manualDisconnect`, so auto-reconnect cannot pull it straight back
     // up under a record that no longer exists.
-    if (conn.connectedDeviceId == d.id) {
+    //
+    // Not if the user has tapped another unit since: its connect lets go of this
+    // one, and `disconnect()` would call that connect off.
+    if (conn.connectedDeviceId == d.id && !conn.isLeaving(d.id)) {
       await conn.disconnect();
     }
     // FB-87 ②: and tell the controller the record is going, or its error and

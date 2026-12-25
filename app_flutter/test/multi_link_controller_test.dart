@@ -123,8 +123,10 @@ class _FakePrimary extends BleService {
   bool acceptConnects = false;
   final List<String> primaryConnects = <String>[];
 
-  /// While set, [connect] answers when it completes, or with its error.
+  /// While set, [connect] answers when it completes, or with its error. One
+  /// that is overtaken meanwhile does not land, as in the real service.
   Completer<void>? connectGate;
+  int _asks = 0;
 
   @override
   Future<bool> ensurePermissions() async => true;
@@ -134,9 +136,10 @@ class _FakePrimary extends BleService {
       {Duration? timeout, bool autoConnect = false}) async {
     primaryConnects.add(deviceId);
     kept.remove(deviceId);
+    final ask = ++_asks;
     final gate = connectGate;
     if (gate != null) await gate.future;
-    if (!acceptConnects) return;
+    if (!acceptConnects || ask != _asks) return;
     connectedId = deviceId;
     emitLink(BleLinkState.connecting);
     emitLink(BleLinkState.ready);
@@ -163,6 +166,7 @@ class _FakePrimary extends BleService {
 
   @override
   Future<void> disconnect() async {
+    _asks++;
     if (!realisticDisconnect || connectedId == null) return;
     emitLink(BleLinkState.disconnecting);
     await Future<void>.delayed(Duration.zero);
@@ -713,6 +717,181 @@ void main() {
     primary.emitLink(BleLinkState.ready);
     await _settle();
     expect(ml.heldIds, {'B'}, reason: 'B is no longer the hand-off target');
+  });
+
+  // 2026-12-25: a page is closed some 0.3 s after the user has left it, and by
+  // then the next unit may have been tapped.
+  group('the next unit is tapped while the last one is being let go', () {
+    /// The user taps [id], which is live on a secondary link; [meanwhile]
+    /// happens before that link is gone.
+    Future<void> taps(String id, Future<void> Function() meanwhile) async {
+      final gate = sec(id).disconnectGate = Completer<void>();
+      unawaited(s.connection.connect(id).catchError((Object _) {}));
+      await _settle();
+      expect(primary.primaryConnects, isNot(contains(id)));
+      await meanwhile();
+      await _settle();
+      gate.complete();
+      await _settle();
+    }
+
+    test('leaving a power bank\'s page does not call that off', () async {
+      final ml = await boot([bat('A'), bat('B'), pb('PB')], primaryId: 'PB');
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true;
+      expect(ml.heldIds, {'A', 'B'});
+      await taps('A', () async => ml.onDetailClosed('PB'));
+      expect(primary.primaryConnects, ['A']);
+      expect(s.connection.isOnlineFor('A'), isTrue);
+      expect(sec('B').paused, isFalse, reason: 'the power bank is gone');
+    });
+
+    test('nor does leaving a unit that is not of the chosen car', () async {
+      final ml = await boot([bat('A'), bat('B'), bat('X')], primaryId: 'X');
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true;
+      final car = (await s.vehicles.createCar('car')).id;
+      await s.vehicles.setDevices(car, ['A', 'B']);
+      await _settle();
+      expect(ml.heldIds, {'A', 'B'});
+      await taps('A', () async => ml.onDetailClosed('X'));
+      expect(primary.primaryConnects, ['A']);
+      expect(s.connection.connectedDeviceId, 'A');
+
+      // Nor is X taken for one the app has dropped: when the user lets go of it
+      // later on, it stays down.
+      await s.connection.connect('X');
+      await _settle();
+      final other = (await s.vehicles.createCar('other')).id;
+      await s.vehicles.setDevices(other, ['X']);
+      await s.vehicles.select(other);
+      await _settle();
+      await s.connection.disconnect();
+      await _settle();
+      expect(ml.heldIds, isEmpty);
+    });
+
+    test('nor does finding that the last one was not the unit it was taken for',
+        () async {
+      await boot([
+        const SavedDevice(
+            id: 'A',
+            alias: 'A',
+            mac: 'C0:00:00:00:00:01',
+            productClass: ProductClass.smartBattery),
+        bat('B'),
+      ]);
+      primary.acceptConnects = true;
+      await s.connection.connect('A');
+      await _settle();
+      await taps('B', () async {
+        primary._teleOut.add(TelemetrySample.empty()
+            .copyWith(deviceId: 'A', mac: 'C0:00:00:00:00:02'));
+      });
+      expect(s.connection.lastErrorFor('A'), 'wrong_device');
+      expect(primary.primaryConnects, ['A', 'B']);
+      expect(s.connection.isOnlineFor('B'), isTrue);
+    });
+
+    test('but the user can: then neither comes back by itself', () async {
+      final ml = await boot([bat('A'), bat('B')], primaryId: 'A');
+      primary.realisticDisconnect = true;
+      await taps('B', s.connection.disconnect);
+      expect(primary.primaryConnects, isEmpty);
+      primary.emitScan({'A', 'B'});
+      await _settle();
+      expect(ml.heldIds, isEmpty);
+    });
+
+    // The hand-off to B is what keeps B from being taken as a secondary again
+    // while its link is let go (2026.11.12/001). A retry of the unit before,
+    // which the tap has called off, must not claim it.
+    test('a retry it calls off leaves the hand-off alone', () async {
+      final ml = await boot([bat('A'), bat('B')], primaryId: 'A');
+      final letGo = Completer<void>();
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true
+        ..inTeardownWindow = () => letGo.future;
+      unawaited(s.connection.reconnectCurrent());
+      await _settle();
+      await taps('B', () async {
+        letGo.complete();
+        await _settle();
+        primary.emitScan({'B'});
+      });
+      expect(log.where((e) => e == 'connect B'), hasLength(1));
+      expect(primary.primaryConnects, ['B']);
+      expect(ml.heldIds, isNot(contains('B')));
+    });
+
+    // Nor its own unit, which the user has let go of since.
+    test('and one the user calls off leaves its unit let go', () async {
+      final ml = await boot([bat('A'), bat('B')], primaryId: 'A');
+      final letGo = Completer<void>();
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true
+        ..inTeardownWindow = () => letGo.future;
+      unawaited(s.connection.reconnectCurrent());
+      await _settle();
+      unawaited(s.connection.disconnect());
+      primary.emitScan({'A', 'B'});
+      await _settle();
+      letGo.complete();
+      await _settle();
+      await s.connection.connect('B');
+      await _settle();
+      primary.emitScan({'A', 'B'});
+      await _settle();
+      expect(primary.primaryConnects, ['B']);
+      expect(ml.heldIds, isEmpty);
+    });
+
+    // The first tap lets the unit's own link go, for the primary to take it.
+    // Called off, the unit is one of the others again, before that has ended.
+    test('the unit tapped first is linked again, once its last link has ended',
+        () async {
+      final ml = await boot([bat('A'), bat('B')]);
+      primary
+        ..acceptConnects = true
+        ..realisticDisconnect = true;
+      log.clear();
+      await taps('A', () async {
+        unawaited(s.connection.connect('B'));
+        await _settle();
+        expect(s.connection.isOnlineFor('B'), isTrue);
+        expect(log, isNot(contains('connect A')));
+      });
+      expect(log.where((e) => e == 'connect A'), hasLength(1));
+      expect(ml.heldIds, {'A'});
+      expect(primary.primaryConnects, ['B']);
+    });
+
+    test('nor is one that is tapped twice connected before that', () async {
+      final ml = await boot([bat('A'), bat('B')]);
+      primary.acceptConnects = true;
+      await taps('A', () async {
+        unawaited(s.connection.connect('A'));
+        await _settle();
+        expect(primary.primaryConnects, isEmpty);
+      });
+      expect(primary.primaryConnects, ['A']);
+      expect(ml.heldIds, {'B'});
+    });
+
+    test('and a power bank called off gives the others their polling back',
+        () async {
+      await boot([bat('A'), pb('PB')]);
+      unawaited(s.connection.connect('PB').catchError((Object _) {}));
+      expect(sec('A').paused, isTrue, reason: 'before the power bank connects');
+      await s.connection.disconnect();
+      await _settle();
+      expect(primary.primaryConnects, isEmpty);
+      expect(sec('A').paused, isFalse);
+    });
   });
 
   test('D1: a power bank as primary pauses the others; they resume after',
@@ -1615,6 +1794,42 @@ void main() {
       });
     });
 
+    // 2026-12-25. The page of a unit picks the unit's car and connects the unit;
+    // the car makes the power bank go, and that must not call the connect off.
+    test('a unit of a car is opened while the power bank is live', () async {
+      final ml = await bootCars();
+      await vehicles.select(VehicleRepo.personalId, source: 'home');
+      await _settle();
+      expect(s.connection.isOnlineFor('e'), isTrue);
+
+      final gate = primary.connectGate = Completer<void>();
+      unawaited(s.connection.connect('a'));
+      await vehicles.select(carA, source: 'device-page');
+      await _settle();
+      gate.complete();
+      await _settle();
+      expect(s.connection.isOnlineFor('a'), isTrue);
+      expect(ml.heldIds, {'b'});
+      expect(await notes(), isNot(contains(contains('release-primary'))));
+
+      // Nor does the power bank count as one the app let go: when it is opened
+      // again and the user disconnects it then, it stays disconnected.
+      primary.connectGate = null;
+      s.connection.setDetailVisible(true);
+      await vehicles.select(VehicleRepo.personalId, source: 'device-page');
+      await s.connection.connect('e');
+      s.connection.setDetailVisible(false);
+      await _settle();
+      expect(s.connection.isOnlineFor('e'), isTrue);
+      primary.primaryConnects.clear();
+      await s.connection.disconnect();
+      await _settle();
+      now = now.add(const Duration(minutes: 1));
+      ml.presenceTick();
+      await _settle();
+      expect(primary.primaryConnects, isEmpty);
+    });
+
     test('Q4: a non-member primary stays on switch, goes when its page closes',
         () async {
       final ml = await bootCars();
@@ -1641,6 +1856,22 @@ void main() {
       await s.connection.disconnect();
       await _settle();
       expect(ml.heldIds, {'b'}, reason: 'a is released by the user');
+      await vehicles.select(carB);
+      await _settle();
+      await vehicles.select(carA);
+      await _settle();
+      expect(ml.heldIds, {'a', 'b'});
+    });
+
+    test('V1: and so does one whose connect the user called off', () async {
+      final ml = await bootCars();
+      final gate = sec('a').disconnectGate = Completer<void>();
+      unawaited(s.connection.connect('a'));
+      await _settle();
+      await s.connection.disconnect();
+      gate.complete();
+      await _settle();
+      expect(ml.heldIds, {'b'});
       await vehicles.select(carB);
       await _settle();
       await vehicles.select(carA);
@@ -2457,6 +2688,26 @@ void main() {
         expect(ml.heldIds, isNot(contains('C')));
         expect(primary.primaryConnects, ['A', 'C']);
         expect(primary.dropped, isEmpty);
+      });
+
+      test('one that is being let go is not linked again before that',
+          () async {
+        holdConnects = Completer<void>();
+        final ml =
+            await launchedWaitingFor(null, four, kept: {'A', 'B', 'C'});
+        final gone = secondaries.last.disconnectGate = Completer<void>();
+        await s.settings.setMode(AppMode.advanced);
+        await _settle();
+        await s.settings.setMode(AppMode.personal);
+        await _settle();
+        final links = secondaries.length;
+        primary.bringsBack('D');
+        await _settle();
+        expect(secondaries, hasLength(links));
+        expect(ml.heldIds, {'B'});
+        gone.complete();
+        await _settle();
+        expect(ml.heldIds, {'B', 'C'});
       });
 
       test('a unit that has a link here already is none of them', () async {

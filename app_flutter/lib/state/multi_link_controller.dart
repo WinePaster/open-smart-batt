@@ -575,12 +575,22 @@ class MultiLinkController extends ChangeNotifier {
     _stoppedByUser = false;
     _leftOut.remove(deviceId);
     _released.remove(deviceId);
-    if (_links.containsKey(deviceId)) {
+    if (_links.containsKey(deviceId) || _leaving.containsKey(deviceId)) {
       await _release(deviceId, reason: 'handoff-to-primary');
     }
     // D1: exclusivity starts BEFORE the power bank connects — its connect and
     // discovery take the same global lock the others' polls would.
     if (classFor(deviceId) == ProductClass.powerBank) _holdForPowerBank();
+  }
+
+  /// The user lets go of the primary ([ConnectionController.disconnect]), or
+  /// calls off a hand-off that has not landed. Its unit is let go as well then,
+  /// like the one it was to replace.
+  void onPrimaryLetGo() {
+    final unlanded = _handoffTarget;
+    if (unlanded == null) return;
+    _handoffTarget = null;
+    _released.add(unlanded);
   }
 
   /// The device page for [deviceId] was closed. Leaving a power bank's page
@@ -594,6 +604,8 @@ class MultiLinkController extends ChangeNotifier {
   void onDetailClosed(String deviceId) {
     if (!_active) return;
     if (_conn.connectedDeviceId != deviceId) return;
+    // The next unit was tapped while this page was still sliding away.
+    if (_conn.isLeaving(deviceId)) return;
     final vehicle = activeVehicle;
     if (vehicle != null && !vehicle.contains(deviceId)) {
       unawaited(_dropPrimaryForVehicle(deviceId).then((_) {
@@ -956,7 +968,8 @@ class MultiLinkController extends ChangeNotifier {
     for (final id in ids) {
       _seenAt[id] = now;
     }
-    final taken = _wanted().intersection(ids.toSet());
+    final taken = _wanted().intersection(ids.toSet())
+      ..removeWhere(_leaving.containsKey);
     taken.forEach(_adopt);
     return taken;
   }
@@ -1005,10 +1018,9 @@ class MultiLinkController extends ChangeNotifier {
       return;
     }
     for (final id in want) {
-      if (!_links.containsKey(id)) {
-        _grantedAt.remove(id); // one adoption per pick
-        _adopt(id);
-      }
+      if (_links.containsKey(id) || _leaving.containsKey(id)) continue;
+      _grantedAt.remove(id); // one adoption per pick
+      _adopt(id);
     }
     _logHoldIfChanged(want: want);
   }
@@ -1062,7 +1074,7 @@ class MultiLinkController extends ChangeNotifier {
       } else if (!want.contains(id)) {
         why = auto || _granted(id) ? 'budget' : 'auto-off';
       } else {
-        continue; // adopted by this reconcile
+        continue; // adopted by this reconcile, or once its last link has ended
       }
       parts.add('${shortDeviceHash(id)}=$why');
     }
@@ -1450,8 +1462,10 @@ class MultiLinkController extends ChangeNotifier {
   }
 
   /// Let the primary go because of a vehicle switch: logged as such and kept
-  /// OUT of [_released] (see [_vehicleDropped]).
+  /// OUT of [_released] (see [_vehicleDropped]). Not if the user has just
+  /// tapped another unit, which replaces it anyway.
   Future<void> _dropPrimaryForVehicle(String id) async {
+    if (_conn.isLeaving(id)) return;
     _vehicleDropped = id;
     _tele.logExtraPacket(BlePacketEvent(LogDirection.event, const [],
         note: 'multilink: release-primary id=${shortDeviceHash(id)} '
@@ -1588,9 +1602,34 @@ class MultiLinkController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The units whose last link is still being let go. That can take 20 s, when
+  /// another connect keeps the phone busy.
+  ///
+  /// None of them is linked again before that (2026-12-25). Two links on one
+  /// unit see each other's events: the new one took the end of the old one for
+  /// its own and gave up, and its connect reached the phone all the same.
+  final Map<String, Completer<void>> _leaving = <String, Completer<void>>{};
+
+  /// Let go of the link to [id]. Ends when the link has, also if that was under
+  /// way already.
   Future<void> _release(String id, {required String reason}) async {
     final l = _links.remove(id);
-    if (l == null) return;
+    if (l == null) {
+      await _leaving[id]?.future;
+      return;
+    }
+    final gone = _leaving[id] = Completer<void>();
+    try {
+      await _end(l, reason: reason);
+    } finally {
+      _leaving.remove(id);
+      gone.complete();
+      _reconcile(); // it may have been wanted again meanwhile
+    }
+  }
+
+  Future<void> _end(_Secondary l, {required String reason}) async {
+    final id = l.id;
     l.releasing = true;
     l.retryTimer?.cancel();
     l.demoteTimer?.cancel();

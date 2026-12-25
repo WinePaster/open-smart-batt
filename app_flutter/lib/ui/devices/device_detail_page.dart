@@ -703,17 +703,25 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   /// connect it awaits is what replaces `_OfflineBody` with the dashboard. This
   /// element survives that swap; that one does not.
   Future<void> _connectAndName() async {
+    if (_connectingToName) return; // tapped twice: one connect, one dialog
+    _connectingToName = true;
     final conn = context.read<ConnectionController>();
     try {
       await conn.connect(widget.deviceId);
     } catch (_) {
       return; // the controller recorded the reason; the page rebuilds on it
+    } finally {
+      _connectingToName = false;
     }
     // A refused connect RETURNS rather than throws (bluetooth_off and friends
     // are answers, not exceptions) — so the error is checked, not just caught.
     if (!mounted || conn.lastErrorFor(widget.deviceId) != null) return;
+    // And one that was called off returns without an error.
+    if (conn.connectedDeviceId != widget.deviceId) return;
     await promptAndSaveDevice(context, widget.deviceId);
   }
+
+  bool _connectingToName = false;
 
   /// The only writer of [_tabIndex].
   ///
